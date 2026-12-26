@@ -1,0 +1,171 @@
+import { getDb } from "./db";
+import * as service from "./service";
+
+function seed() {
+  const db = getDb();
+  const existing = db
+    .query<{ count: number }, []>(`SELECT COUNT(*) AS count FROM people`)
+    .get();
+  if (existing && existing.count > 0) {
+    console.log(
+      `Database already has ${existing.count} people. Skipping seed.`,
+    );
+    return;
+  }
+
+  console.log("Seeding sample 3-generation family...");
+
+  // Generation 1 (Grandparents)
+  const edmund = service.createPerson({
+    first_name: "Edmund",
+    last_name: "Marlowski",
+    birth_date: "1921-03-14",
+    death_date: "1998-11-02",
+    bio: "Worked as a tool-and-die maker in Pittsburgh after serving in the Navy.",
+  });
+
+  const wanda = service.createPerson({
+    first_name: "Wanda",
+    last_name: "Tarnicki",
+    birth_date: "1924-08-22",
+    death_date: "2011-04-19",
+    bio: "Born in Buffalo, NY; moved to Pittsburgh in 1946 after marrying Edmund.",
+  });
+
+  // Generation 2 (Parents + Aunt)
+  const conrad = service.createPerson({
+    first_name: "Conrad",
+    last_name: "Marlowski",
+    birth_date: "1949-06-10",
+    bio: "High school history teacher and amateur photographer.",
+  });
+
+  const noreen = service.createPerson({
+    first_name: "Noreen",
+    last_name: "Holloway",
+    birth_date: "1951-01-29",
+    bio: "Pediatric nurse raised in Ohio.",
+  });
+
+  const cora = service.createPerson({
+    first_name: "Cora",
+    last_name: "Marlowski",
+    birth_date: "1954-10-05",
+    bio: "Family archivist who kept boxes of old letters and postcards.",
+  });
+
+  // Generation 3 (Grandchildren)
+  const tessa = service.createPerson({
+    first_name: "Tessa",
+    last_name: "Marlowski",
+    birth_date: "1981-04-17",
+    bio: "Architect living in Chicago.",
+  });
+
+  const dexter = service.createPerson({
+    first_name: "Dexter",
+    last_name: "Marlowski",
+    birth_date: "1984-09-03",
+    bio: "Software engineer researching the Marlowski-Tarnicki family history.",
+  });
+
+  // Relationships
+  service.addPartnership(edmund.id, wanda.id, "married", "1946-05-18");
+  service.addPartnership(conrad.id, noreen.id, "married", "1976-08-14");
+
+  service.addParentChild(edmund.id, conrad.id, "biological");
+  service.addParentChild(wanda.id, conrad.id, "biological");
+  service.addParentChild(edmund.id, cora.id, "biological");
+  service.addParentChild(wanda.id, cora.id, "biological");
+
+  service.addParentChild(conrad.id, tessa.id, "biological");
+  service.addParentChild(noreen.id, tessa.id, "biological");
+  service.addParentChild(conrad.id, dexter.id, "biological");
+  service.addParentChild(noreen.id, dexter.id, "biological");
+
+  // 3 messy hearsay / lead / evidence notes
+  const note1 = service.addNote({
+    title: "Aunt Cora's memory about Edmund's shipyard job",
+    body: "Cora thinks Grandpa Edmund worked at the Westinghouse plant in East Pittsburgh right after the war, maybe around 1947, before moving to a smaller machine shop in Braddock. She also mentioned he might have had an older brother who stayed in Erie.",
+    source: "Phone call with Aunt Cora (2025-11)",
+    kind: "hearsay",
+    status: "inbox",
+    person_ids: [edmund.id, cora.id],
+  });
+
+  const note2 = service.addNote({
+    title: "1940 US Census — Buffalo Ward 15",
+    body: "Found Wanda Tarnicki, age 15, living at 418 Fillmore Ave, Buffalo, NY with parents Casimir and Zofia Tarnicki. Occupation listed as student, completed 2 years of high school.",
+    source: "1940 US Federal Census, ED 64-312",
+    kind: "evidence",
+    status: "researching",
+    person_ids: [wanda.id],
+  });
+
+  const note3 = service.addNote({
+    title: "Wedding announcement clipping in attic box",
+    body: "Pittsburgh Press clipping dated May 20, 1946: 'Miss Wanda Tarnicki of Buffalo wed Mr. Edmund Marlowski at St. Stanislaus Church on Saturday morning. The couple will reside in Lawrenceville.'",
+    source: "Pittsburgh Press clipping (Cora's attic box)",
+    kind: "evidence",
+    status: "inbox",
+    person_ids: [edmund.id, wanda.id],
+  });
+
+  // 3 verified / unverified user facts
+  service.addFact({
+    person_id: wanda.id,
+    type: "residence",
+    value: "418 Fillmore Ave",
+    date: "1940",
+    place: "Buffalo, NY",
+    confidence: "verified",
+    created_by: "user",
+    note_ids: [note2.id],
+  });
+
+  service.addFact({
+    person_id: edmund.id,
+    type: "marriage_church",
+    value: "St. Stanislaus Church",
+    date: "1946-05-18",
+    place: "Pittsburgh, PA",
+    confidence: "verified",
+    created_by: "user",
+    note_ids: [note3.id],
+  });
+
+  service.addFact({
+    person_id: conrad.id,
+    type: "occupation",
+    value: "High school history teacher",
+    date: "1974",
+    place: "Pittsburgh, PA",
+    confidence: "unverified",
+    created_by: "user",
+  });
+
+  // 2 agent-proposed facts in the review queue
+  service.proposeFact({
+    person_id: edmund.id,
+    type: "employer",
+    value: "Westinghouse Electric (East Pittsburgh plant)",
+    date: "1947",
+    place: "East Pittsburgh, PA",
+    note_id: note1.id,
+  });
+
+  service.proposeFact({
+    person_id: wanda.id,
+    type: "residence",
+    value: "Lawrenceville neighborhood",
+    date: "1946",
+    place: "Pittsburgh, PA",
+    note_id: note3.id,
+  });
+
+  console.log(
+    "Seed complete: 7 people, 3 notes, 3 user facts, 2 agent-proposed facts.",
+  );
+}
+
+seed();
