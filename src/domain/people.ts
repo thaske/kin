@@ -1,8 +1,8 @@
 import { getDb } from "../db/database";
 import {
   assertOneOf,
-  cleanText,
   type CreatedBy,
+  cleanText,
   type Gender,
   parseGender,
   parsePartialDate,
@@ -55,10 +55,9 @@ export function listPeople(search?: string): PersonSummary[] {
   const query = cleanText(search);
   if (!query) {
     return db
-      .query<
-        PersonSummary,
-        []
-      >(`SELECT * FROM v_person_profile ORDER BY COALESCE(last_name, ''), first_name, id`)
+      .query<PersonSummary, []>(
+        `SELECT * FROM v_person_profile ORDER BY COALESCE(last_name, ''), first_name, id`,
+      )
       .all();
   }
   const like = `%${query}%`;

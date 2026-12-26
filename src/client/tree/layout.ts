@@ -23,6 +23,9 @@ export const NODE_HEIGHT = 144;
 const COUPLE_GAP = 32;
 const SIBLING_GAP = 56;
 const GEN_GAP = 72;
+const EXPANDER_CLEARANCE = 11;
+const BUS_LANE_STEP = 14;
+const BUS_BAND_PADDING = 26;
 
 type NodeRole =
   "focus" | "parent-left" | "parent-right" | "sibling" | "child" | "spouse";
@@ -59,7 +62,7 @@ interface CoupleBar {
   personBId: number;
 }
 
-interface FamilyBus {
+export interface FamilyBus {
   id: string;
   originX: number;
   originY: number;
@@ -92,6 +95,7 @@ interface MutableNode {
   generation: number;
   role: NodeRole;
   branchSide: BranchSide;
+  siblingExpanderSide: "left" | "right" | null;
   x: number;
   y: number;
   parentNodeKeys: string[];
@@ -104,7 +108,7 @@ interface ContourSpan {
 }
 
 interface CoupleUnit {
-  childNode: MutableNode;
+  childNodes: MutableNode[];
   branchSide: BranchSide;
   nodes: MutableNode[];
   leftParent: MutableNode;
@@ -120,11 +124,26 @@ function shiftNodes(nodes: MutableNode[], dx: number): void {
   for (const n of nodes) n.x += dx;
 }
 
+function nodeHorizontalBounds(n: MutableNode): {
+  left: number;
+  right: number;
+} {
+  return {
+    left:
+      n.x -
+      NODE_WIDTH / 2 -
+      (n.siblingExpanderSide === "left" ? EXPANDER_CLEARANCE : 0),
+    right:
+      n.x +
+      NODE_WIDTH / 2 +
+      (n.siblingExpanderSide === "right" ? EXPANDER_CLEARANCE : 0),
+  };
+}
+
 function computeContour(nodes: MutableNode[]): Map<number, ContourSpan> {
   const contour = new Map<number, ContourSpan>();
   for (const n of nodes) {
-    const left = n.x - NODE_WIDTH / 2;
-    const right = n.x + NODE_WIDTH / 2;
+    const { left, right } = nodeHorizontalBounds(n);
     const span = contour.get(n.generation);
     if (!span) {
       contour.set(n.generation, { minX: left, maxX: right });
@@ -185,6 +204,7 @@ function makeNode(
     generation,
     role,
     branchSide,
+    siblingExpanderSide: null,
     x,
     y: genY(generation),
     parentNodeKeys: [],
@@ -202,15 +222,38 @@ interface BuildContext {
   state: TreeViewState;
   allNodes: MutableNode[];
   nodeMap: Map<string, MutableNode>;
+  nodeByPersonId: Map<number, MutableNode>;
   visitedDesc: Set<number>;
-  visitedAnc: Set<number>;
   siblingsByAncKey: Map<string, MutableNode[]>;
 }
 
+function resolveSiblingExpanderSide(
+  graph: TreeGraph,
+  node: MutableNode,
+): "left" | "right" | null {
+  const isParent = node.role === "parent-left" || node.role === "parent-right";
+  if (node.role !== "focus" && !isParent) return null;
+  if (getSiblingIds(graph, node.personId).length === 0) return null;
+  return node.role === "parent-right" ||
+    (node.role === "focus" && node.person.gender === "female")
+    ? "right"
+    : "left";
+}
+
 function registerNode(ctx: BuildContext, node: MutableNode): MutableNode {
+  node.siblingExpanderSide = resolveSiblingExpanderSide(ctx.graph, node);
   ctx.allNodes.push(node);
   ctx.nodeMap.set(node.key, node);
+  if (!ctx.nodeByPersonId.has(node.personId)) {
+    ctx.nodeByPersonId.set(node.personId, node);
+  }
   return node;
+}
+
+function addParentNodeKey(child: MutableNode, parentKey: string): void {
+  if (!child.parentNodeKeys.includes(parentKey)) {
+    child.parentNodeKeys.push(parentKey);
+  }
 }
 
 function attachGroupSpouses(
@@ -220,6 +263,11 @@ function attachGroupSpouses(
 ): MutableNode[] {
   const spouseNodes: MutableNode[] = [];
   for (const spId of spouseIds) {
+    const existing = ctx.nodeByPersonId.get(spId);
+    if (existing) {
+      linkSpousePair(primary, existing);
+      continue;
+    }
     const sp = ctx.graph.peopleById.get(spId);
     if (!sp) continue;
     const spNode = registerNode(
@@ -268,7 +316,7 @@ function linkChildToParents(
   );
   for (const pn of candidateParents) {
     if (actualParentIds.has(pn.personId)) {
-      childNode.parentNodeKeys.push(pn.key);
+      addParentNodeKey(childNode, pn.key);
     }
   }
 }
@@ -282,6 +330,7 @@ function placeDownwardBlock(
   branchSide: BranchSide,
   anchorX: number,
 ): MutableNode[] {
+  if (ctx.nodeByPersonId.has(personId)) return [];
   const person = ctx.graph.peopleById.get(personId);
   if (!person) return [];
 
@@ -305,6 +354,11 @@ function placeDownwardBlock(
   const placedChildren: MutableNode[] = [];
 
   for (const cid of childIds) {
+    const existingChild = ctx.nodeByPersonId.get(cid);
+    if (existingChild) {
+      linkChildToParents(ctx.graph, existingChild, group);
+      continue;
+    }
     if (ctx.visitedDesc.has(cid)) continue;
     const cBlock = placeDownwardBlock(
       ctx,
@@ -422,6 +476,11 @@ function attachExtraParentSpouses(
 
   const extras: MutableNode[] = [];
   visibleSpouses.forEach((spId, idx) => {
+    const existing = ctx.nodeByPersonId.get(spId);
+    if (existing) {
+      linkSpousePair(parentNode, existing);
+      return;
+    }
     const sp = ctx.graph.peopleById.get(spId);
     if (!sp) return;
     const spNode = registerNode(
@@ -446,8 +505,7 @@ function mergeContour(
   nodes: MutableNode[],
 ): void {
   for (const n of nodes) {
-    const left = n.x - NODE_WIDTH / 2;
-    const right = n.x + NODE_WIDTH / 2;
+    const { left, right } = nodeHorizontalBounds(n);
     const span = target.get(n.generation);
     if (!span) {
       target.set(n.generation, { minX: left, maxX: right });
@@ -480,6 +538,7 @@ function attachUnitSideSiblings(
   const createdSibs: MutableNode[] = [];
 
   for (const sid of ordered) {
+    if (ctx.nodeByPersonId.has(sid)) continue;
     const contour = computeContour([...extraObstacles, ...unitNodes]);
     const block = placeDownwardBlock(
       ctx,
@@ -506,12 +565,53 @@ function attachUnitSideSiblings(
   }
 }
 
+function linkChildAndSiblingsToParents(
+  ctx: BuildContext,
+  childNode: MutableNode,
+  parents: MutableNode[],
+): void {
+  for (const p of parents) addParentNodeKey(childNode, p.key);
+  for (const sib of ctx.siblingsByAncKey.get(childNode.key) ?? []) {
+    linkChildToParents(ctx.graph, sib, parents);
+  }
+}
+
+function attachToExistingUnit(
+  ctx: BuildContext,
+  childNode: MutableNode,
+  parentNodes: MutableNode[],
+  unitByParentId: Map<number, CoupleUnit>,
+): void {
+  if (parentNodes.length === 2) {
+    linkSpousePair(parentNodes[0], parentNodes[1]);
+  }
+  linkChildAndSiblingsToParents(ctx, childNode, parentNodes);
+  const unit = parentNodes
+    .map((p) => unitByParentId.get(p.personId))
+    .find((u): u is CoupleUnit => Boolean(u));
+  if (!unit || unit.childNodes.includes(childNode)) return;
+  unit.childNodes.push(childNode);
+  if (
+    unit.branchSide !== "center" &&
+    childNode.branchSide !== "center" &&
+    unit.branchSide !== childNode.branchSide
+  ) {
+    unit.branchSide = "center";
+  }
+}
+
 function createSingleParentUnit(
   ctx: BuildContext,
   childNode: MutableNode,
   parentId: number,
-  existingBelow: MutableNode[],
+  unitByParentId: Map<number, CoupleUnit>,
 ): CoupleUnit | null {
+  const existing = ctx.nodeByPersonId.get(parentId);
+  if (existing) {
+    attachToExistingUnit(ctx, childNode, [existing], unitByParentId);
+    return null;
+  }
+
   const person = ctx.graph.peopleById.get(parentId);
   if (!person) return null;
   const side: BranchSide =
@@ -533,7 +633,8 @@ function createSingleParentUnit(
     ctx,
     makeNode(person, key, childNode.generation + 1, role, side, childNode.x),
   );
-  childNode.parentNodeKeys.push(pNode.key);
+  linkChildAndSiblingsToParents(ctx, childNode, [pNode]);
+
   const onLeft = role === "parent-left";
   const extras = attachExtraParentSpouses(
     ctx,
@@ -541,37 +642,65 @@ function createSingleParentUnit(
     undefined,
     onLeft ? -1 : 1,
   );
-  const unitNodes = [pNode, ...extras];
-  const below = childNode.branchSide === "center" ? existingBelow : [];
-  attachUnitSideSiblings(ctx, pNode, unitNodes, onLeft, below);
-
-  for (const sib of ctx.siblingsByAncKey.get(childNode.key) ?? []) {
-    linkChildToParents(ctx.graph, sib, [pNode]);
-  }
-
-  return {
-    childNode,
+  const unit: CoupleUnit = {
+    childNodes: [childNode],
     branchSide: side,
-    nodes: unitNodes,
+    nodes: [pNode, ...extras],
     leftParent: pNode,
     rightParent: null,
   };
+  unitByParentId.set(pNode.personId, unit);
+  return unit;
+}
+
+function linkReusedParents(
+  ctx: BuildContext,
+  childNode: MutableNode,
+  parentIds: number[],
+  unitByParentId: Map<number, CoupleUnit>,
+): { handled: boolean; unit: CoupleUnit | null } {
+  const existingLeft = ctx.nodeByPersonId.get(parentIds[0]);
+  const existingRight = ctx.nodeByPersonId.get(parentIds[1]);
+  if (!existingLeft && !existingRight) {
+    return { handled: false, unit: null };
+  }
+  if (existingLeft && existingRight) {
+    attachToExistingUnit(
+      ctx,
+      childNode,
+      [existingLeft, existingRight],
+      unitByParentId,
+    );
+    return { handled: true, unit: null };
+  }
+  const kept = existingLeft ?? existingRight;
+  const missingId = existingLeft ? parentIds[1] : parentIds[0];
+  const extraUnit = createSingleParentUnit(
+    ctx,
+    childNode,
+    missingId,
+    unitByParentId,
+  );
+  if (kept) {
+    const pair = extraUnit ? [kept, extraUnit.leftParent] : [kept];
+    attachToExistingUnit(ctx, childNode, pair, unitByParentId);
+  }
+  return { handled: true, unit: extraUnit };
 }
 
 function createParentCoupleUnit(
   ctx: BuildContext,
   childNode: MutableNode,
-  existingBelow: MutableNode[],
+  unitByParentId: Map<number, CoupleUnit>,
 ): CoupleUnit | null {
-  const parentIds = getOrderedParentIds(ctx.graph, childNode.personId).filter(
-    (pid) => !ctx.visitedAnc.has(pid),
-  );
+  const parentIds = getOrderedParentIds(ctx.graph, childNode.personId);
   if (parentIds.length === 0) return null;
-
-  for (const pid of parentIds) ctx.visitedAnc.add(pid);
   if (parentIds.length === 1) {
-    return createSingleParentUnit(ctx, childNode, parentIds[0], existingBelow);
+    return createSingleParentUnit(ctx, childNode, parentIds[0], unitByParentId);
   }
+
+  const reused = linkReusedParents(ctx, childNode, parentIds, unitByParentId);
+  if (reused.handled) return reused.unit;
 
   const pLeft = ctx.graph.peopleById.get(parentIds[0]);
   const pRight = ctx.graph.peopleById.get(parentIds[1]);
@@ -608,27 +737,48 @@ function createParentCoupleUnit(
   );
 
   linkSpousePair(leftNode, rightNode);
-  childNode.parentNodeKeys.push(leftNode.key, rightNode.key);
-  for (const sib of ctx.siblingsByAncKey.get(childNode.key) ?? []) {
-    linkChildToParents(ctx.graph, sib, [leftNode, rightNode]);
-  }
+  linkChildAndSiblingsToParents(ctx, childNode, [leftNode, rightNode]);
 
   const leftExtras = attachExtraParentSpouses(ctx, leftNode, pRight.id, -1);
   const rightExtras = attachExtraParentSpouses(ctx, rightNode, pLeft.id, 1);
-  const unitNodes = [...leftExtras, leftNode, rightNode, ...rightExtras];
 
-  // Dad's siblings always expand to his left; Mom's siblings always expand to her right
-  const below = childNode.branchSide === "center" ? existingBelow : [];
-  attachUnitSideSiblings(ctx, leftNode, unitNodes, true, below);
-  attachUnitSideSiblings(ctx, rightNode, unitNodes, false, below);
-
-  return {
-    childNode,
+  const unit: CoupleUnit = {
+    childNodes: [childNode],
     branchSide: childNode.branchSide,
-    nodes: unitNodes,
+    nodes: [...leftExtras, leftNode, rightNode, ...rightExtras],
     leftParent: leftNode,
     rightParent: rightNode,
   };
+  unitByParentId.set(leftNode.personId, unit);
+  unitByParentId.set(rightNode.personId, unit);
+  return unit;
+}
+
+function recenterSharedUnit(unit: CoupleUnit): void {
+  if (unit.childNodes.length <= 1) return;
+  const targetX =
+    unit.childNodes.reduce((sum, c) => sum + c.x, 0) / unit.childNodes.length;
+  const currentX = unit.rightParent
+    ? (unit.leftParent.x + unit.rightParent.x) / 2
+    : unit.leftParent.x;
+  shiftNodes(unit.nodes, targetX - currentX);
+}
+
+function attachSiblingsForUnits(
+  ctx: BuildContext,
+  units: CoupleUnit[],
+  existingBelow: MutableNode[],
+): void {
+  for (const unit of units) {
+    const below = unit.branchSide === "center" ? existingBelow : [];
+    if (unit.rightParent) {
+      attachUnitSideSiblings(ctx, unit.leftParent, unit.nodes, true, below);
+      attachUnitSideSiblings(ctx, unit.rightParent, unit.nodes, false, below);
+    } else {
+      const onLeft = unit.leftParent.role === "parent-left";
+      attachUnitSideSiblings(ctx, unit.leftParent, unit.nodes, onLeft, below);
+    }
+  }
 }
 
 function computeUnitShift(
@@ -649,10 +799,17 @@ function computeUnitShift(
   return shift;
 }
 
+function avgChildX(unit: CoupleUnit): number {
+  return (
+    unit.childNodes.reduce((sum, c) => sum + c.x, 0) / unit.childNodes.length
+  );
+}
+
 function packSideUnits(
   units: CoupleUnit[],
   parentGen: number,
   belowContour: Map<number, ContourSpan>,
+  centerSpan: ContourSpan | undefined,
   onLeft: boolean,
 ): void {
   const obstacle = new Map<number, ContourSpan>();
@@ -660,8 +817,16 @@ function packSideUnits(
     obstacle.set(g, { ...span });
   }
   obstacle.set(parentGen, {
-    minX: onLeft ? -SIBLING_GAP / 2 : Number.NEGATIVE_INFINITY,
-    maxX: onLeft ? Number.POSITIVE_INFINITY : SIBLING_GAP / 2,
+    minX: onLeft
+      ? centerSpan
+        ? centerSpan.minX - SIBLING_GAP
+        : -SIBLING_GAP / 2
+      : Number.NEGATIVE_INFINITY,
+    maxX: onLeft
+      ? Number.POSITIVE_INFINITY
+      : centerSpan
+        ? centerSpan.maxX + SIBLING_GAP
+        : SIBLING_GAP / 2,
   });
 
   for (const unit of units) {
@@ -689,15 +854,22 @@ function packCoupleUnits(
   const parentGen = units[0].leftParent.generation;
   const belowContour = computeContour(existingBelow);
 
+  const centerUnits = units.filter((u) => u.branchSide === "center");
+  const centerNodes = centerUnits.flatMap((u) => u.nodes);
+  const centerSpan = computeContour(centerNodes).get(parentGen);
+  if (centerNodes.length > 0) {
+    mergeContour(belowContour, centerNodes);
+  }
+
   const leftUnits = units
     .filter((u) => u.branchSide === "left")
-    .sort((a, b) => b.childNode.x - a.childNode.x);
+    .sort((a, b) => avgChildX(b) - avgChildX(a));
   const rightUnits = units
     .filter((u) => u.branchSide === "right")
-    .sort((a, b) => a.childNode.x - b.childNode.x);
+    .sort((a, b) => avgChildX(a) - avgChildX(b));
 
-  packSideUnits(leftUnits, parentGen, belowContour, true);
-  packSideUnits(rightUnits, parentGen, belowContour, false);
+  packSideUnits(leftUnits, parentGen, belowContour, centerSpan, true);
+  packSideUnits(rightUnits, parentGen, belowContour, centerSpan, false);
 }
 
 function collectFrontierUnits(
@@ -706,12 +878,21 @@ function collectFrontierUnits(
   existingBelow: MutableNode[],
 ): CoupleUnit[] {
   const units: CoupleUnit[] = [];
+  const unitByParentId = new Map<number, CoupleUnit>();
+
+  // Phase A: create or reuse all primary parent couples first so siblings
+  // who are already parents in this generation are never duplicated.
   for (const child of frontier) {
     const vis = getNodeVisibility(ctx.state, child.personId, child.generation);
     if (!vis.parents) continue;
-    const unit = createParentCoupleUnit(ctx, child, existingBelow);
+    const unit = createParentCoupleUnit(ctx, child, unitByParentId);
     if (unit) units.push(unit);
   }
+
+  for (const unit of units) recenterSharedUnit(unit);
+
+  // Phase B: attach side siblings for each couple (skipping anyone already placed).
+  attachSiblingsForUnits(ctx, units, existingBelow);
   return units;
 }
 
@@ -821,8 +1002,13 @@ function computeExpandersForNode(
   expanders.children = computeChildrenExpander(ctx, node, vis.children);
 
   if (node.role === "focus" || isParent) {
-    const sibCount = getSiblingIds(ctx.graph, node.personId).length;
-    if (sibCount > 0) {
+    const collapsibleSibs = getSiblingIds(ctx.graph, node.personId).filter(
+      (sid) => {
+        const placed = ctx.nodeByPersonId.get(sid);
+        return !placed || placed.role === "sibling";
+      },
+    );
+    if (collapsibleSibs.length > 0) {
       const side =
         node.role === "parent-right" ||
         (node.role === "focus" && node.person.gender === "female")
@@ -830,7 +1016,7 @@ function computeExpandersForNode(
           : "left";
       expanders.siblings = {
         expanded: vis.siblings,
-        count: sibCount,
+        count: collapsibleSibs.length,
         side,
       };
     }
@@ -902,51 +1088,76 @@ function resolveEdgeType(
   return edges[0]?.type ?? "biological";
 }
 
-function assignBandLanes(bandBuses: FamilyBus[]): void {
+interface PendingBus {
+  gKey: string;
+  parents: MutableNode[];
+  children: MutableNode[];
+  bandGen: number;
+  originX: number;
+  railMinX: number;
+  railMaxX: number;
+  lane: number;
+}
+
+function assignBandLanes(bandBuses: PendingBus[]): number {
   const PAD = 16;
   const withRails = bandBuses
     .filter((b) => b.railMaxX > b.railMinX)
     .sort((a, b) => a.railMinX - b.railMinX || a.originX - b.originX);
-  if (withRails.length < 2) return;
+  if (withRails.length < 2) return withRails.length;
 
   const laneEnds: number[] = [];
-  const assignments = new Map<FamilyBus, number>();
-
   for (const bus of withRails) {
     const laneIdx = laneEnds.findIndex((endX) => endX + PAD <= bus.railMinX);
     if (laneIdx >= 0) {
       laneEnds[laneIdx] = bus.railMaxX;
-      assignments.set(bus, laneIdx);
+      bus.lane = laneIdx;
     } else {
-      assignments.set(bus, laneEnds.length);
+      bus.lane = laneEnds.length;
       laneEnds.push(bus.railMaxX);
     }
   }
+  return laneEnds.length;
+}
 
-  const laneCount = laneEnds.length;
-  if (laneCount < 2) return;
-  const laneStep = Math.min(12, Math.floor(32 / (laneCount - 1)));
-  const centerOffset = ((laneCount - 1) * laneStep) / 2;
+function applyDynamicGenerationY(
+  nodes: MutableNode[],
+  laneCountByBand: Map<number, number>,
+): void {
+  if (nodes.length === 0) return;
 
-  for (const [bus, lane] of assignments) {
-    bus.railY = bus.railY - centerOffset + lane * laneStep;
+  let minGen = 0;
+  let maxGen = 0;
+  for (const n of nodes) {
+    minGen = Math.min(minGen, n.generation);
+    maxGen = Math.max(maxGen, n.generation);
+  }
+
+  const gapForBand = (bandGen: number): number => {
+    const lanes = laneCountByBand.get(bandGen) ?? 0;
+    if (lanes <= 1) return GEN_GAP;
+    return Math.max(
+      GEN_GAP,
+      BUS_BAND_PADDING * 2 + (lanes - 1) * BUS_LANE_STEP,
+    );
+  };
+
+  const yByGen = new Map<number, number>([[0, 0]]);
+  for (let g = 1; g <= maxGen; g++) {
+    const prevY = yByGen.get(g - 1) ?? 0;
+    yByGen.set(g, prevY - (NODE_HEIGHT + gapForBand(g)));
+  }
+  for (let g = -1; g >= minGen; g--) {
+    const prevY = yByGen.get(g + 1) ?? 0;
+    yByGen.set(g, prevY + (NODE_HEIGHT + gapForBand(g + 1)));
+  }
+
+  for (const n of nodes) {
+    n.y = yByGen.get(n.generation) ?? genY(n.generation);
   }
 }
 
-function assignBusRailLanes(buses: FamilyBus[]): void {
-  const byBand = new Map<number, FamilyBus[]>();
-  for (const bus of buses) {
-    const bandKey = Math.round(bus.railY);
-    const list = byBand.get(bandKey) ?? [];
-    list.push(bus);
-    byBand.set(bandKey, list);
-  }
-  for (const bandBuses of byBand.values()) {
-    assignBandLanes(bandBuses);
-  }
-}
-
-function buildFamilyBuses(ctx: BuildContext): FamilyBus[] {
+function buildFamilyBusesWithSpacing(ctx: BuildContext): FamilyBus[] {
   const groups = new Map<
     string,
     { parentKeys: string[]; children: MutableNode[] }
@@ -961,24 +1172,53 @@ function buildFamilyBuses(ctx: BuildContext): FamilyBus[] {
     group.children.push(node);
   }
 
-  const buses: FamilyBus[] = [];
+  const pending: PendingBus[] = [];
+  const byBand = new Map<number, PendingBus[]>();
+
   for (const [gKey, group] of groups) {
     const parents = group.parentKeys
       .map((k) => ctx.nodeMap.get(k))
       .filter((n): n is MutableNode => Boolean(n));
     if (parents.length === 0) continue;
 
-    const parentIds = parents.map((p) => p.personId);
-    const isCouple =
-      parents.length === 2 &&
-      parents[0].spouseNodeKeys.includes(parents[1].key);
-
     const originX = parents.reduce((sum, p) => sum + p.x, 0) / parents.length;
-    const originY = isCouple
-      ? (parents[0].y + parents[1].y) / 2
-      : Math.max(...parents.map((p) => p.y)) + NODE_HEIGHT / 2;
+    const allXs = [originX, ...group.children.map((c) => c.x)];
+    const bandGen = Math.min(...parents.map((p) => p.generation));
 
-    const drops = group.children.map((c) => ({
+    const item: PendingBus = {
+      gKey,
+      parents,
+      children: group.children,
+      bandGen,
+      originX,
+      railMinX: Math.min(...allXs),
+      railMaxX: Math.max(...allXs),
+      lane: 0,
+    };
+    pending.push(item);
+    const list = byBand.get(bandGen) ?? [];
+    list.push(item);
+    byBand.set(bandGen, list);
+  }
+
+  const laneCountByBand = new Map<number, number>();
+  for (const [bandGen, bandBuses] of byBand) {
+    laneCountByBand.set(bandGen, assignBandLanes(bandBuses));
+  }
+
+  applyDynamicGenerationY(ctx.allNodes, laneCountByBand);
+
+  return pending.map((item) => {
+    const parentIds = item.parents.map((p) => p.personId);
+    const isCouple =
+      item.parents.length === 2 &&
+      item.parents[0].spouseNodeKeys.includes(item.parents[1].key);
+
+    const originY = isCouple
+      ? (item.parents[0].y + item.parents[1].y) / 2
+      : Math.max(...item.parents.map((p) => p.y)) + NODE_HEIGHT / 2;
+
+    const drops = item.children.map((c) => ({
       childId: c.personId,
       childKey: c.key,
       x: c.x,
@@ -986,25 +1226,28 @@ function buildFamilyBuses(ctx: BuildContext): FamilyBus[] {
       type: resolveEdgeType(ctx.graph, parentIds, c.personId),
     }));
 
-    const parentBottom = Math.max(...parents.map((p) => p.y)) + NODE_HEIGHT / 2;
+    const parentBottom =
+      Math.max(...item.parents.map((p) => p.y)) + NODE_HEIGHT / 2;
     const minChildTop = Math.min(...drops.map((d) => d.topY));
-    const railY = parentBottom + (minChildTop - parentBottom) * 0.5;
-    const allXs = [originX, ...drops.map((d) => d.x)];
+    const bandCenterY = parentBottom + (minChildTop - parentBottom) * 0.5;
+    const laneCount = laneCountByBand.get(item.bandGen) ?? 1;
+    const centerOffset = ((Math.max(1, laneCount) - 1) * BUS_LANE_STEP) / 2;
+    const railY =
+      item.railMaxX > item.railMinX && laneCount > 1
+        ? bandCenterY - centerOffset + item.lane * BUS_LANE_STEP
+        : bandCenterY;
 
-    buses.push({
-      id: `bus-${gKey}`,
-      originX,
+    return {
+      id: `bus-${item.gKey}`,
+      originX: item.originX,
       originY,
       railY,
-      railMinX: Math.min(...allXs),
-      railMaxX: Math.max(...allXs),
+      railMinX: item.railMinX,
+      railMaxX: item.railMaxX,
       parentIds,
       drops,
-    });
-  }
-
-  assignBusRailLanes(buses);
-  return buses;
+    };
+  });
 }
 
 export function computeTreeLayout(
@@ -1032,8 +1275,8 @@ export function computeTreeLayout(
     state: { ...state, focusId },
     allNodes: [],
     nodeMap: new Map(),
+    nodeByPersonId: new Map(),
     visitedDesc: new Set(),
-    visitedAnc: new Set([focusId]),
     siblingsByAncKey: new Map(),
   };
 
@@ -1057,7 +1300,10 @@ export function computeTreeLayout(
     buildAncestorGenerations(ctx, focusNode, focusSiblings);
   }
 
-  // 4. Finalize nodes with expander metadata & connectors
+  // 4. Compute family buses & dynamic generation spacing, then finalize nodes & bars
+  const familyBuses = buildFamilyBusesWithSpacing(ctx);
+  const coupleBars = buildCoupleBars(ctx);
+
   const visibleIds = new Set(ctx.allNodes.map((n) => n.personId));
   const layoutNodes: LayoutNode[] = ctx.allNodes.map((n) => ({
     key: n.key,
@@ -1077,9 +1323,6 @@ export function computeTreeLayout(
       positions.set(n.personId, { x: n.x, y: n.y });
     }
   }
-
-  const coupleBars = buildCoupleBars(ctx);
-  const familyBuses = buildFamilyBuses(ctx);
 
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;

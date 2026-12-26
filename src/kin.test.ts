@@ -24,6 +24,13 @@ const {
 const { computeTreeLayout, NODE_HEIGHT, NODE_WIDTH } = await import(
   "./client/tree/layout"
 );
+const { buildBusPaths } = await import("./client/tree/TreeCanvasNodes");
+const {
+  applyPinchZoom,
+  applyWheelZoom,
+  getConnectorStrokeWidths,
+  getVisibleNodes,
+} = await import("./client/tree/viewport");
 
 afterAll(() => {
   rmSync(tempDir, { recursive: true, force: true });
@@ -972,5 +979,550 @@ describe("tree visibility, expand/collapse, and layout", () => {
     expect(pruned).not.toBeNull();
     expect(pruned?.entries.map((e) => e.focusId)).toEqual([1, 10]);
     expect(pruned?.index).toBe(1);
+  });
+
+  test("deduplicates shared ancestors and siblings in cousin-marriage pedigree collapse", () => {
+    const mk = (
+      id: number,
+      first: string,
+      last: string,
+      gender: "male" | "female",
+    ) => ({
+      id,
+      first_name: first,
+      last_name: last,
+      gender,
+      birth_date: null,
+      death_date: null,
+      photo_path: null,
+      fact_count: 0,
+      note_count: 0,
+      pending_hint_count: 0,
+    });
+
+    // Focus (1) -> Dad (2) + Mom (3) [first cousins]
+    // Dad (2) -> Father1 (4) + SisterA (5)
+    // Mom (3) -> Father2 (6) + SisterB (7)
+    // SisterA (5) and SisterB (7) share parents SharedGF (8) + SharedGM (9)
+    const data = {
+      people: [
+        mk(1, "Focus", "Child", "male"),
+        mk(2, "Dad", "Cousin", "male"),
+        mk(3, "Mom", "Cousin", "female"),
+        mk(4, "Otto", "Husband", "male"),
+        mk(5, "Zofia", "Sister", "female"),
+        mk(6, "Bruno", "Husband", "male"),
+        mk(7, "Greta", "Sister", "female"),
+        mk(8, "Anselm", "SharedGF", "male"),
+        mk(9, "Hedda", "SharedGM", "female"),
+      ],
+      parent_child: [
+        {
+          parent_id: 2,
+          child_id: 1,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 3,
+          child_id: 1,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 4,
+          child_id: 2,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 5,
+          child_id: 2,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 6,
+          child_id: 3,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 7,
+          child_id: 3,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 8,
+          child_id: 5,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 9,
+          child_id: 5,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 8,
+          child_id: 7,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 9,
+          child_id: 7,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+      ],
+      partnerships: [
+        {
+          id: 1,
+          person_a_id: 2,
+          person_b_id: 3,
+          type: "married" as const,
+          start_date: null,
+          end_date: null,
+        },
+        {
+          id: 2,
+          person_a_id: 4,
+          person_b_id: 5,
+          type: "married" as const,
+          start_date: null,
+          end_date: null,
+        },
+        {
+          id: 3,
+          person_a_id: 6,
+          person_b_id: 7,
+          type: "married" as const,
+          start_date: null,
+          end_date: null,
+        },
+        {
+          id: 4,
+          person_a_id: 8,
+          person_b_id: 9,
+          type: "married" as const,
+          start_date: null,
+          end_date: null,
+        },
+      ],
+    };
+
+    // In the default 4-gen window, Gen 2 (5 & 7) already have parents=true;
+    // also expand siblings on both sisters to verify neither sister is duplicated.
+    let state = createInitialTreeViewState(data, 1);
+    state = toggleNodeSiblings(state, 5, 2);
+    state = toggleNodeSiblings(state, 7, 2);
+    const layout = computeTreeLayout(data, state);
+
+    // Every person appears at most once (zero duplicate nodes)
+    const ids = layout.nodes.map((n) => n.personId);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.length).toBe(9);
+
+    // Shared parents (8 + 9) connect via a single family bus dropping to both sisters (5 and 7)
+    const sharedBus = layout.familyBuses.find(
+      (b) => b.parentIds.includes(8) && b.parentIds.includes(9),
+    );
+    expect(sharedBus).toBeDefined();
+    expect(
+      sharedBus?.drops.map((d) => d.childId).sort((a, b) => a - b),
+    ).toEqual([5, 7]);
+    assertNoOverlaps(layout);
+  });
+
+  test("adds extra horizontal clearance when adjacent nodes have facing sibling expanders", () => {
+    const mk = (id: number, first: string, gender: "male" | "female") => ({
+      ...makePerson(id, first),
+      gender,
+    });
+
+    // Focus (1) -> Father (2) + Mother (3)
+    // Father (2) -> PGF (4) + PGM (5)  [PGM (5) is parent-right => right sibling expander]
+    // Mother (3) -> MGF (6) + MGM (7)  [MGF (6) is parent-left => left sibling expander]
+    // Give PGM (5) a sibling (8) and MGF (6) a sibling (9), both collapsed, so 5 and 6 sit adjacent with facing expanders.
+    const baseData = {
+      people: [
+        mk(1, "Focus", "male"),
+        mk(2, "Father", "male"),
+        mk(3, "Mother", "female"),
+        mk(4, "PGF", "male"),
+        mk(5, "PGM", "female"),
+        mk(6, "MGF", "male"),
+        mk(7, "MGM", "female"),
+        mk(10, "PGM_Dad", "male"),
+        mk(11, "MGF_Dad", "male"),
+      ],
+      parent_child: [
+        {
+          parent_id: 2,
+          child_id: 1,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 3,
+          child_id: 1,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 4,
+          child_id: 2,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 5,
+          child_id: 2,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 6,
+          child_id: 3,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 7,
+          child_id: 3,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 10,
+          child_id: 5,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 11,
+          child_id: 6,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+      ],
+      partnerships: [
+        {
+          id: 1,
+          person_a_id: 2,
+          person_b_id: 3,
+          type: "married" as const,
+          start_date: null,
+          end_date: null,
+        },
+        {
+          id: 2,
+          person_a_id: 4,
+          person_b_id: 5,
+          type: "married" as const,
+          start_date: null,
+          end_date: null,
+        },
+        {
+          id: 3,
+          person_a_id: 6,
+          person_b_id: 7,
+          type: "married" as const,
+          start_date: null,
+          end_date: null,
+        },
+      ],
+    };
+
+    const withSibsData = {
+      ...baseData,
+      people: [
+        ...baseData.people,
+        mk(8, "PGM_Sib", "female"),
+        mk(9, "MGF_Sib", "male"),
+      ],
+      parent_child: [
+        ...baseData.parent_child,
+        {
+          parent_id: 10,
+          child_id: 8,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 11,
+          child_id: 9,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+      ],
+    };
+
+    const withoutFacing = computeTreeLayout(
+      baseData,
+      createInitialTreeViewState(baseData, 1),
+    );
+    const withFacing = computeTreeLayout(
+      withSibsData,
+      createInitialTreeViewState(withSibsData, 1),
+    );
+
+    const gapWithout =
+      (withoutFacing.positions.get(6)?.x ?? 0) -
+      (withoutFacing.positions.get(5)?.x ?? 0) -
+      NODE_WIDTH;
+    const gapWith =
+      (withFacing.positions.get(6)?.x ?? 0) -
+      (withFacing.positions.get(5)?.x ?? 0) -
+      NODE_WIDTH;
+
+    expect(gapWith).toBeGreaterThanOrEqual(gapWithout + 20);
+    assertNoOverlaps(withFacing);
+  });
+
+  test("widens generation vertical spacing dynamically when multiple bus rails overlap", () => {
+    // 3 overlapping buses in gen 1 -> gen 0 (focus with 3 partners having interleaved children,
+    // or focus + parents where 3 couples in gen 1 connect down to children in gen 0 spanning overlapping x ranges)
+    const mk = (id: number, first: string, gender: "male" | "female") => ({
+      ...makePerson(id, first),
+      gender,
+    });
+
+    // Focus (1) has 4 spouses (2, 3, 4, 5) visible via showAllSpouses;
+    // SpouseA has 4 children on the left, pushing SpouseB/C/D's children right of their origins
+    // so all 3 of their horizontal bus rails cross x=0 simultaneously (3 lanes).
+    const data = {
+      people: [
+        mk(1, "Focus", "male"),
+        mk(2, "SpouseA", "female"),
+        mk(3, "SpouseB", "female"),
+        mk(4, "SpouseC", "female"),
+        mk(5, "SpouseD", "female"),
+        mk(11, "ChildA1", "male"),
+        mk(12, "ChildA2", "male"),
+        mk(13, "ChildA3", "female"),
+        mk(14, "ChildA4", "female"),
+        mk(15, "ChildB", "male"),
+        mk(16, "ChildC", "male"),
+        mk(17, "ChildD", "male"),
+      ],
+      parent_child: [
+        {
+          parent_id: 1,
+          child_id: 11,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 2,
+          child_id: 11,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 1,
+          child_id: 12,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 2,
+          child_id: 12,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 1,
+          child_id: 13,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 2,
+          child_id: 13,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 1,
+          child_id: 14,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 2,
+          child_id: 14,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 1,
+          child_id: 15,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 3,
+          child_id: 15,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 1,
+          child_id: 16,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 4,
+          child_id: 16,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 1,
+          child_id: 17,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 5,
+          child_id: 17,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+      ],
+      partnerships: [
+        {
+          id: 1,
+          person_a_id: 1,
+          person_b_id: 2,
+          type: "married" as const,
+          start_date: "1990",
+          end_date: null,
+        },
+        {
+          id: 2,
+          person_a_id: 1,
+          person_b_id: 3,
+          type: "married" as const,
+          start_date: "1995",
+          end_date: null,
+        },
+        {
+          id: 3,
+          person_a_id: 1,
+          person_b_id: 4,
+          type: "married" as const,
+          start_date: "2000",
+          end_date: null,
+        },
+        {
+          id: 4,
+          person_a_id: 1,
+          person_b_id: 5,
+          type: "married" as const,
+          start_date: "2005",
+          end_date: null,
+        },
+      ],
+    };
+
+    const state = {
+      ...createInitialTreeViewState(data, 1),
+      showAllSpouses: true,
+    };
+    const layout = computeTreeLayout(data, state);
+    const focusY = layout.positions.get(1)?.y ?? 0;
+    const childY = layout.positions.get(11)?.y ?? 0;
+    const verticalGap = childY - focusY - NODE_HEIGHT;
+
+    // 3 overlapping lanes need at least 26*2 + 2*14 = 80px (> default 72px)
+    expect(verticalGap).toBeGreaterThan(72);
+    assertNoOverlaps(layout);
+  });
+
+  test("generates rounded SVG paths for family buses and supports viewport zoom/culling math", () => {
+    const bus = {
+      id: "bus-1",
+      originX: 0,
+      originY: 0,
+      railY: 40,
+      railMinX: -100,
+      railMaxX: 100,
+      parentIds: [1, 2],
+      drops: [
+        {
+          childId: 3,
+          childKey: "C3",
+          x: -100,
+          topY: 80,
+          type: "biological" as const,
+        },
+        {
+          childId: 4,
+          childKey: "C4",
+          x: 0,
+          topY: 80,
+          type: "biological" as const,
+        },
+        {
+          childId: 5,
+          childKey: "C5",
+          x: 100,
+          topY: 80,
+          type: "adoptive" as const,
+        },
+      ],
+    };
+    const geom = buildBusPaths(bus);
+    expect(geom.railPath).toBe("M -92 40 H 92");
+    expect(geom.dropPaths[0].d).toContain("Q -100 40 -100 48");
+    expect(geom.dropPaths[1].d).toBe("M 0 40 V 80");
+    expect(geom.dropPaths[2].d).toContain("Q 100 40 100 48");
+
+    // Proportional wheel zoom keeps cursor world-point anchored
+    const startCam = { x: 100, y: 50, scale: 1 };
+    const cursor = { x: 300, y: 200 };
+    const smallStep = applyWheelZoom(startCam, cursor, -20, 0);
+    const largeStep = applyWheelZoom(startCam, cursor, -120, 0);
+    expect(smallStep.scale).toBeGreaterThan(1);
+    expect(largeStep.scale).toBeGreaterThan(smallStep.scale);
+    const worldBeforeX = (cursor.x - startCam.x) / startCam.scale;
+    const worldAfterX = (cursor.x - largeStep.x) / largeStep.scale;
+    expect(Math.abs(worldBeforeX - worldAfterX)).toBeLessThan(1e-6);
+
+    // Pinch zoom doubles scale when finger distance doubles and preserves midpoint
+    const pinched = applyPinchZoom(
+      { x: 0, y: 0, scale: 1 },
+      { x: 100, y: 100 },
+      { x: 200, y: 100 },
+      { x: 50, y: 100 },
+      { x: 250, y: 100 },
+    );
+    expect(pinched.scale).toBeCloseTo(2, 5);
+    expect(pinched.x).toBeCloseTo(-150, 5);
+
+    // Zoom-adaptive strokes grow when zoomed out
+    const zoomedOut = getConnectorStrokeWidths(0.3);
+    const normal = getConnectorStrokeWidths(1);
+    expect(zoomedOut.bus).toBeGreaterThan(normal.bus);
+
+    // Viewport culling filters far off-screen nodes while retaining selected node
+    const data = buildFiveGenTree();
+    const layout = computeTreeLayout(data, createInitialTreeViewState(data, 1));
+    const farSelectedId = layout.nodes[layout.nodes.length - 1].personId;
+    const culled = getVisibleNodes(
+      layout.nodes,
+      { x: 0, y: 0, scale: 1 },
+      { width: 200, height: 200 },
+      farSelectedId,
+      0,
+    );
+    expect(culled.length).toBeLessThan(layout.nodes.length);
+    expect(culled.some((n) => n.personId === farSelectedId)).toBe(true);
   });
 });

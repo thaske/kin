@@ -10,98 +10,183 @@ import {
 import { Avatar } from "../components/ui/primitives";
 import { cn, formatLifespan, fullName } from "../lib/utils";
 import {
+  type FamilyBus,
   type LayoutNode,
   NODE_HEIGHT,
   NODE_WIDTH,
   type TreeLayout,
 } from "./layout";
+import { getConnectorStrokeWidths } from "./viewport";
+
+const BUS_CORNER_RADIUS = 8;
+
+export interface BusSvgGeometry {
+  stemPath: string;
+  railPath: string | null;
+  dropPaths: Array<{
+    childId: number;
+    childKey: string;
+    type: FamilyBus["drops"][number]["type"];
+    d: string;
+  }>;
+}
+
+export function buildBusPaths(bus: FamilyBus): BusSvgGeometry {
+  const { originX, originY, railY, railMinX, railMaxX, drops } = bus;
+  const railSpan = railMaxX - railMinX;
+
+  if (railSpan < 0.5) {
+    return {
+      stemPath: `M ${originX} ${originY} V ${railY}`,
+      railPath: null,
+      dropPaths: drops.map((drop) => ({
+        childId: drop.childId,
+        childKey: drop.childKey,
+        type: drop.type,
+        d: `M ${drop.x} ${railY} V ${drop.topY}`,
+      })),
+    };
+  }
+
+  const originAtLeft = Math.abs(originX - railMinX) < 0.5;
+  const originAtRight = Math.abs(originX - railMaxX) < 0.5;
+  const stemVert = Math.max(0, railY - originY);
+
+  let railStartX = railMinX;
+  let railEndX = railMaxX;
+  let stemPath = `M ${originX} ${originY} V ${railY}`;
+
+  if (originAtLeft) {
+    const r = Math.min(BUS_CORNER_RADIUS, railSpan / 2, stemVert);
+    if (r > 0.5) {
+      stemPath = `M ${originX} ${originY} V ${railY - r} Q ${originX} ${railY} ${originX + r} ${railY}`;
+      railStartX = Math.max(railStartX, railMinX + r);
+    }
+  } else if (originAtRight) {
+    const r = Math.min(BUS_CORNER_RADIUS, railSpan / 2, stemVert);
+    if (r > 0.5) {
+      stemPath = `M ${originX} ${originY} V ${railY - r} Q ${originX} ${railY} ${originX - r} ${railY}`;
+      railEndX = Math.min(railEndX, railMaxX - r);
+    }
+  }
+
+  const dropPaths = drops.map((drop) => {
+    const dropVert = Math.max(0, drop.topY - railY);
+    const atLeft = !originAtLeft && Math.abs(drop.x - railMinX) < 0.5;
+    const atRight = !originAtRight && Math.abs(drop.x - railMaxX) < 0.5;
+
+    if (atLeft) {
+      const r = Math.min(BUS_CORNER_RADIUS, railSpan / 2, dropVert);
+      if (r > 0.5) {
+        railStartX = Math.max(railStartX, railMinX + r);
+        return {
+          childId: drop.childId,
+          childKey: drop.childKey,
+          type: drop.type,
+          d: `M ${railMinX + r} ${railY} Q ${railMinX} ${railY} ${railMinX} ${railY + r} V ${drop.topY}`,
+        };
+      }
+    } else if (atRight) {
+      const r = Math.min(BUS_CORNER_RADIUS, railSpan / 2, dropVert);
+      if (r > 0.5) {
+        railEndX = Math.min(railEndX, railMaxX - r);
+        return {
+          childId: drop.childId,
+          childKey: drop.childKey,
+          type: drop.type,
+          d: `M ${railMaxX - r} ${railY} Q ${railMaxX} ${railY} ${railMaxX} ${railY + r} V ${drop.topY}`,
+        };
+      }
+    }
+
+    return {
+      childId: drop.childId,
+      childKey: drop.childKey,
+      type: drop.type,
+      d: `M ${drop.x} ${railY} V ${drop.topY}`,
+    };
+  });
+
+  const railPath =
+    railEndX - railStartX > 0.1
+      ? `M ${railStartX} ${railY} H ${railEndX}`
+      : null;
+
+  return { stemPath, railPath, dropPaths };
+}
 
 export function TreeEdgesSvg({
   layout,
   lineage,
+  scale = 1,
 }: {
   layout: TreeLayout;
   lineage: Set<number> | null;
+  scale?: number;
 }) {
+  const widths = getConnectorStrokeWidths(scale);
+
   return (
     <svg
       className="pointer-events-none overflow-visible"
       style={{ position: "absolute", left: 0, top: 0, width: 1, height: 1 }}
       aria-hidden="true"
     >
-      {/* Parent-child orthogonal buses */}
+      {/* Parent-child orthogonal buses with rounded corners */}
       {layout.familyBuses.map((bus) => {
         const busHighlighted =
           !lineage ||
           bus.parentIds.some((id) => lineage.has(id)) ||
           bus.drops.some((d) => lineage.has(d.childId));
+        const geom = buildBusPaths(bus);
 
         return (
           <g
             key={bus.id}
             opacity={busHighlighted ? 1 : 0.22}
             className="transition-opacity duration-200"
+            fill="none"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           >
             {/* Subtle canvas-colored halo so crossing lines stay visually distinct */}
-            <line
-              x1={bus.originX}
-              y1={bus.originY}
-              x2={bus.originX}
-              y2={bus.railY}
+            <path
+              d={geom.stemPath}
               stroke="#FAF9F6"
-              strokeWidth={5}
+              strokeWidth={widths.halo}
             />
-            {bus.railMaxX > bus.railMinX ? (
-              <line
-                x1={bus.railMinX}
-                y1={bus.railY}
-                x2={bus.railMaxX}
-                y2={bus.railY}
+            {geom.railPath ? (
+              <path
+                d={geom.railPath}
                 stroke="#FAF9F6"
-                strokeWidth={5}
+                strokeWidth={widths.halo}
               />
             ) : null}
-            {bus.drops.map((drop) => (
-              <line
+            {geom.dropPaths.map((drop) => (
+              <path
                 key={`halo-${bus.id}-${drop.childKey}`}
-                x1={drop.x}
-                y1={bus.railY}
-                x2={drop.x}
-                y2={drop.topY}
+                d={drop.d}
                 stroke="#FAF9F6"
-                strokeWidth={5}
+                strokeWidth={widths.halo}
               />
             ))}
 
-            <line
-              x1={bus.originX}
-              y1={bus.originY}
-              x2={bus.originX}
-              y2={bus.railY}
-              stroke="#9C9488"
-              strokeWidth={2}
-            />
-            {bus.railMaxX > bus.railMinX ? (
-              <line
-                x1={bus.railMinX}
-                y1={bus.railY}
-                x2={bus.railMaxX}
-                y2={bus.railY}
+            <path d={geom.stemPath} stroke="#9C9488" strokeWidth={widths.bus} />
+            {geom.railPath ? (
+              <path
+                d={geom.railPath}
                 stroke="#9C9488"
-                strokeWidth={2}
+                strokeWidth={widths.bus}
               />
             ) : null}
-            {bus.drops.map((drop) => {
+            {geom.dropPaths.map((drop) => {
               const dropHighlighted = !lineage || lineage.has(drop.childId);
               return (
-                <line
+                <path
                   key={`${bus.id}-${drop.childKey}`}
-                  x1={drop.x}
-                  y1={bus.railY}
-                  x2={drop.x}
-                  y2={drop.topY}
+                  d={drop.d}
                   stroke={dropHighlighted ? "#78716C" : "#C7C0B2"}
-                  strokeWidth={2}
+                  strokeWidth={widths.bus}
                   strokeDasharray={
                     drop.type === "biological" ? undefined : "5 4"
                   }
@@ -128,16 +213,16 @@ export function TreeEdgesSvg({
               x2={bar.x2}
               y2={bar.y}
               stroke="#B57B6E"
-              strokeWidth={2.5}
+              strokeWidth={widths.couple}
               strokeDasharray={bar.type === "married" ? undefined : "5 4"}
             />
             <circle
               cx={bar.midX}
               cy={bar.y}
-              r={4}
+              r={widths.ringRadius}
               fill="#FAF9F6"
               stroke="#B57B6E"
-              strokeWidth={2}
+              strokeWidth={widths.bus}
             />
           </g>
         );

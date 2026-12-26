@@ -52,12 +52,15 @@ import {
 } from "../tree/state";
 import { TreeBreadcrumbs } from "../tree/TreeBreadcrumbs";
 import { TreeEdgesSvg, TreePersonCard } from "../tree/TreeCanvasNodes";
-
-interface Camera {
-  x: number;
-  y: number;
-  scale: number;
-}
+import {
+  applyPinchZoom,
+  applyWheelZoom,
+  type Camera,
+  clampScale,
+  getVisibleNodes,
+  type Point,
+  type ViewportSize,
+} from "../tree/viewport";
 
 const EMPTY_LAYOUT: TreeLayout = {
   nodes: [],
@@ -108,14 +111,23 @@ function syncHistoryToUrlFocus(
 export function TreePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const containerRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{
-    active: boolean;
-    startX: number;
-    startY: number;
-    camX: number;
-    camY: number;
+  const pointersRef = useRef<Map<number, Point>>(new Map());
+  const gestureRef = useRef<{
+    mode: "none" | "pan" | "pinch";
     moved: boolean;
-  }>({ active: false, startX: 0, startY: 0, camX: 0, camY: 0, moved: false });
+    startCam: Camera;
+    panStart: Point;
+    pinchStart: [Point, Point];
+  }>({
+    mode: "none",
+    moved: false,
+    startCam: { x: 0, y: 0, scale: 1 },
+    panStart: { x: 0, y: 0 },
+    pinchStart: [
+      { x: 0, y: 0 },
+      { x: 0, y: 0 },
+    ],
+  });
   const fixedNodeRef = useRef<{ key: string; x: number; y: number } | null>(
     null,
   );
@@ -124,6 +136,12 @@ export function TreePage() {
   const lastSyncedFocusRef = useRef<number | null>(null);
 
   const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, scale: 1 });
+  const cameraRef = useRef(camera);
+  cameraRef.current = camera;
+  const [viewport, setViewport] = useState<ViewportSize>({
+    width: 0,
+    height: 0,
+  });
   const [animating, setAnimating] = useState(false);
   const [focusHistory, setFocusHistory] = useState<TreeFocusHistory | null>(
     null,
@@ -472,65 +490,131 @@ export function TreePage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [handleHistoryBack, handleHistoryForward]);
 
-  // Wheel zoom around cursor
+  // Track canvas container size for viewport culling
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const updateSize = () => {
+      setViewport({ width: el.clientWidth, height: el.clientHeight });
+    };
+    updateSize();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", updateSize);
+      return () => window.removeEventListener("resize", updateSize);
+    }
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Proportional wheel / trackpad zoom around cursor
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const rect = el.getBoundingClientRect();
-      const cursorX = e.clientX - rect.left;
-      const cursorY = e.clientY - rect.top;
-      const factor = e.deltaY < 0 ? 1.12 : 0.89;
-
-      setCamera((prev) => {
-        const nextScale = Math.max(0.25, Math.min(2.2, prev.scale * factor));
-        const ratio = nextScale / prev.scale;
-        return {
-          x: cursorX - (cursorX - prev.x) * ratio,
-          y: cursorY - (cursorY - prev.y) * ratio,
-          scale: nextScale,
-        };
-      });
+      const cursor: Point = {
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+      };
+      setCamera((prev) => applyWheelZoom(prev, cursor, e.deltaY, e.deltaMode));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
 
+  function getLocalPoint(e: PointerEvent<HTMLDivElement>): Point {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+
   function onPointerDown(e: PointerEvent<HTMLDivElement>) {
-    if (e.button !== 0) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     if ((e.target as HTMLElement).closest("button")) return;
-    dragRef.current = {
-      active: true,
-      startX: e.clientX,
-      startY: e.clientY,
-      camX: camera.x,
-      camY: camera.y,
-      moved: false,
-    };
+
+    const pt = getLocalPoint(e);
+    pointersRef.current.set(e.pointerId, pt);
     e.currentTarget.setPointerCapture(e.pointerId);
+
+    if (pointersRef.current.size === 1) {
+      gestureRef.current = {
+        mode: "pan",
+        moved: false,
+        startCam: cameraRef.current,
+        panStart: pt,
+        pinchStart: [pt, pt],
+      };
+    } else if (pointersRef.current.size === 2) {
+      const [p1, p2] = Array.from(pointersRef.current.values());
+      gestureRef.current = {
+        mode: "pinch",
+        moved: true,
+        startCam: cameraRef.current,
+        panStart: pt,
+        pinchStart: [p1, p2],
+      };
+    }
   }
 
   function onPointerMove(e: PointerEvent<HTMLDivElement>) {
-    if (!dragRef.current.active) return;
-    const dx = e.clientX - dragRef.current.startX;
-    const dy = e.clientY - dragRef.current.startY;
-    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) dragRef.current.moved = true;
-    setCamera((prev) => ({
-      ...prev,
-      x: dragRef.current.camX + dx,
-      y: dragRef.current.camY + dy,
-    }));
+    if (!pointersRef.current.has(e.pointerId)) return;
+    const pt = getLocalPoint(e);
+    pointersRef.current.set(e.pointerId, pt);
+
+    const gesture = gestureRef.current;
+    if (gesture.mode === "pinch" && pointersRef.current.size >= 2) {
+      const [p1, p2] = Array.from(pointersRef.current.values());
+      setCamera(
+        applyPinchZoom(
+          gesture.startCam,
+          gesture.pinchStart[0],
+          gesture.pinchStart[1],
+          p1,
+          p2,
+        ),
+      );
+      return;
+    }
+
+    if (gesture.mode === "pan" && pointersRef.current.size === 1) {
+      const dx = pt.x - gesture.panStart.x;
+      const dy = pt.y - gesture.panStart.y;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) gesture.moved = true;
+      setCamera((prev) => ({
+        ...prev,
+        x: gesture.startCam.x + dx,
+        y: gesture.startCam.y + dy,
+      }));
+    }
   }
 
   function onPointerUp(e: PointerEvent<HTMLDivElement>) {
-    if (!dragRef.current.active) return;
-    const wasClick = !dragRef.current.moved;
-    dragRef.current.active = false;
+    if (!pointersRef.current.has(e.pointerId)) return;
+    pointersRef.current.delete(e.pointerId);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    if (wasClick) setSelectedId(null);
+
+    const gesture = gestureRef.current;
+    if (pointersRef.current.size === 1) {
+      const [remaining] = Array.from(pointersRef.current.values());
+      gestureRef.current = {
+        mode: "pan",
+        moved: true,
+        startCam: cameraRef.current,
+        panStart: remaining,
+        pinchStart: [remaining, remaining],
+      };
+      return;
+    }
+
+    if (pointersRef.current.size === 0) {
+      const wasClick =
+        gesture.mode === "pan" && !gesture.moved && e.type === "pointerup";
+      gesture.mode = "none";
+      if (wasClick) setSelectedId(null);
+    }
   }
 
   function zoomBy(factor: number) {
@@ -538,7 +622,7 @@ export function TreePage() {
     if (!el) return;
     const cx = el.clientWidth / 2;
     const cy = el.clientHeight / 2;
-    const nextScale = Math.max(0.25, Math.min(2.2, camera.scale * factor));
+    const nextScale = clampScale(camera.scale * factor);
     const ratio = nextScale / camera.scale;
     animateCamera({
       x: cx - (cx - camera.x) * ratio,
@@ -546,6 +630,14 @@ export function TreePage() {
       scale: nextScale,
     });
   }
+
+  const renderedNodes = useMemo(
+    () =>
+      animating
+        ? layout.nodes
+        : getVisibleNodes(layout.nodes, camera, viewport, selectedId),
+    [animating, layout.nodes, camera, viewport, selectedId],
+  );
 
   const peopleCount = treeData?.people.length ?? 0;
   const visibleCount = layout.positions.size;
@@ -561,7 +653,8 @@ export function TreePage() {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        className="h-full w-full cursor-grab active:cursor-grabbing"
+        onPointerCancel={onPointerUp}
+        className="h-full w-full touch-none cursor-grab active:cursor-grabbing"
       >
         {isLoading ? (
           <div className="flex h-full items-center justify-center text-sm text-[#78716C]">
@@ -594,8 +687,12 @@ export function TreePage() {
               animating && "transition-transform duration-300 ease-out",
             )}
           >
-            <TreeEdgesSvg layout={layout} lineage={lineage} />
-            {layout.nodes.map((node) => (
+            <TreeEdgesSvg
+              layout={layout}
+              lineage={lineage}
+              scale={camera.scale}
+            />
+            {renderedNodes.map((node) => (
               <TreePersonCard
                 key={node.key}
                 node={node}
