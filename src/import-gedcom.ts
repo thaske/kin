@@ -8,7 +8,7 @@ import {
 
 function usage(): never {
   console.error(
-    "Usage: bun run import:gedcom <file.ged|file.zip> [--replace] [--dry-run]",
+    "Usage: bun run kin import-gedcom <file.ged|file.zip> [--replace] [--dry-run]",
   );
   process.exit(1);
 }
@@ -38,8 +38,8 @@ function parseCliArgs(args: string[]): {
   return { filePath, mode, dryRun };
 }
 
-function main(): void {
-  const { filePath, mode, dryRun } = parseCliArgs(process.argv.slice(2));
+export function runImportGedcom(args: string[]): void {
+  const { filePath, mode, dryRun } = parseCliArgs(args);
   const bytes = new Uint8Array(readFileSync(filePath));
   const gedcomText = extractGedcomFromBuffer(bytes, basename(filePath));
   const { summary, warnings } = importGedcom(gedcomText, { mode, dryRun });
@@ -58,4 +58,6 @@ function main(): void {
   }
 }
 
-main();
+if (import.meta.main) {
+  runImportGedcom(process.argv.slice(2));
+}

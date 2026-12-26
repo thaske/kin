@@ -4,7 +4,7 @@ import { addNote } from "./domain/notes";
 import { createPerson } from "./domain/people";
 import { addParentChild, addPartnership } from "./domain/relationships";
 
-function seed() {
+export function runSeed(): void {
   const db = getDb();
   const existing = db
     .query<{ count: number }, []>(`SELECT COUNT(*) AS count FROM people`)
@@ -171,4 +171,6 @@ function seed() {
   );
 }
 
-seed();
+if (import.meta.main) {
+  runSeed();
+}

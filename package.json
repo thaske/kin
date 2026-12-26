@@ -8,16 +8,8 @@
     "dev:client": "vite",
     "build": "vite build",
     "start": "bun src/server.ts",
-    "mcp": "bun src/mcp.ts",
-    "seed": "bun src/seed.ts",
-    "import:gedcom": "bun src/import-gedcom.ts",
-    "test": "bun test",
-    "typecheck": "tsc --noEmit",
-    "lint": "biome check .",
-    "format": "biome check --write .",
-    "arch": "depcruise src --config .dependency-cruiser.cjs",
-    "deadcode": "knip",
-    "check": "bun run build && bun run typecheck && bun run lint && bun run arch && bun run deadcode && bun test"
+    "kin": "bun src/cli.ts",
+    "check": "bun scripts/check.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",

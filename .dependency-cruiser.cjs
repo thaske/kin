@@ -16,7 +16,7 @@ module.exports = {
       comment:
         "src/db/ is infrastructure and must not depend on domain, storage, or web.",
       from: { path: "^src/db/" },
-      to: { path: "^src/(domain|storage|web|client|server|mcp|seed)" },
+      to: { path: "^src/(domain|storage|web|client|server|cli|mcp|seed)" },
     },
     {
       name: "validation-is-leaf",
@@ -32,7 +32,7 @@ module.exports = {
       comment:
         "Domain modules must not depend on web, storage, client, or entrypoint layers.",
       from: { path: "^src/domain/" },
-      to: { path: "^src/(web|storage|client|server|mcp|seed)" },
+      to: { path: "^src/(web|storage|client|server|cli|mcp|seed)" },
     },
     {
       name: "storage-no-domain-or-web",
@@ -62,7 +62,7 @@ module.exports = {
       from: {
         orphan: true,
         pathNot: [
-          "^src/(server|mcp|seed|import-gedcom|kin\\.test)\\.ts$",
+          "^src/(server|cli|kin\\.test)\\.ts$",
           "^src/client/main\\.tsx$",
           "^src/db/schema\\.sql$",
         ],
