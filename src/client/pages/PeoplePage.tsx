@@ -45,15 +45,14 @@ export function PeoplePage() {
       />
 
       <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-8">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <h1 className="font-serif text-3xl font-bold text-[#1C1917]">
-              People Directory
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">
+              People
             </h1>
-            <p className="mt-1 text-sm text-[#78716C]">
-              {people.length} {people.length === 1 ? "person" : "people"} in
-              your family archive
-            </p>
+            <span className="rounded-full bg-[#EFECE4] px-2 py-0.5 text-xs font-medium tabular-nums text-[#57534E]">
+              {people.length}
+            </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -99,62 +98,87 @@ export function PeoplePage() {
               </Button>
             </div>
           ) : (
-            <div className="divide-y divide-[#EFECE4]">
-              {sorted.map((person) => (
-                <div
-                  key={person.id}
-                  className="group flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-[#FAF9F6] transition-colors"
-                >
-                  <Link
-                    to={`/people/${person.id}`}
-                    className="flex items-center gap-3.5 min-w-0 flex-1"
-                  >
-                    <Avatar person={person} size="md" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline gap-2.5 flex-wrap">
-                        <span className="font-serif text-base font-semibold text-[#1C1917] group-hover:text-[#2D6A4F]">
-                          {fullName(person)}
-                        </span>
-                        <span className="text-xs text-[#78716C]">
-                          {formatLifespan(person.birth_date, person.death_date)}
-                        </span>
-                      </div>
-                      {person.bio ? (
-                        <p className="mt-0.5 text-xs text-[#57534E] truncate max-w-2xl">
-                          {person.bio}
-                        </p>
-                      ) : null}
-                    </div>
-                  </Link>
-
-                  <div className="flex items-center gap-4 shrink-0">
-                    <div className="hidden sm:flex items-center gap-3 text-xs text-[#78716C]">
-                      <span>{person.fact_count} facts</span>
-                      <span>·</span>
-                      <span>{person.note_count} notes</span>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <Link
-                        to={`/?focus=${person.id}`}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#DDD7CB] bg-white px-2.5 text-xs font-medium text-[#57534E] hover:bg-[#E6F4EC] hover:text-[#1B4332] hover:border-[#B7DEC8] transition-colors"
-                        title="Focus on Tree"
-                      >
-                        <GitFork className="h-3.5 w-3.5" />
-                        <span className="hidden md:inline">Tree</span>
-                      </Link>
-                      <Link
-                        to={`/people/${person.id}`}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#EFECE4] px-2.5 text-xs font-medium text-[#1C1917] hover:bg-[#2D6A4F] hover:text-white transition-colors"
-                      >
-                        <span>Profile</span>
-                        <ArrowUpRight className="h-3.5 w-3.5" />
-                      </Link>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[#EFECE4] bg-[#FAF9F6] text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
+                  <th className="py-2.5 pl-5 pr-4">Name</th>
+                  <th className="hidden sm:table-cell py-2.5 px-4 text-right w-24">
+                    Facts
+                  </th>
+                  <th className="hidden sm:table-cell py-2.5 px-4 text-right w-24">
+                    Notes
+                  </th>
+                  <th className="py-2.5 pl-4 pr-5 text-right w-40">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EFECE4]">
+                {sorted.map((person) => {
+                  const lifespan = formatLifespan(
+                    person.birth_date,
+                    person.death_date,
+                  );
+                  return (
+                    <tr
+                      key={person.id}
+                      className="group hover:bg-[#FAF9F6] transition-colors"
+                    >
+                      <td className="py-3 pl-5 pr-4">
+                        <Link
+                          to={`/people/${person.id}`}
+                          className="flex items-center gap-3.5 min-w-0"
+                        >
+                          <Avatar person={person} size="md" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-baseline gap-2.5 flex-wrap">
+                              <span className="text-sm font-semibold text-[#1C1917] group-hover:text-[#2D6A4F]">
+                                {fullName(person)}
+                              </span>
+                              {lifespan ? (
+                                <span className="text-xs text-[#78716C]">
+                                  {lifespan}
+                                </span>
+                              ) : null}
+                            </div>
+                            {person.bio ? (
+                              <p className="mt-0.5 text-xs text-[#57534E] truncate max-w-xl">
+                                {person.bio}
+                              </p>
+                            ) : null}
+                          </div>
+                        </Link>
+                      </td>
+                      <td className="hidden sm:table-cell py-3 px-4 text-right text-sm tabular-nums text-[#57534E]">
+                        {person.fact_count || "—"}
+                      </td>
+                      <td className="hidden sm:table-cell py-3 px-4 text-right text-sm tabular-nums text-[#57534E]">
+                        {person.note_count || "—"}
+                      </td>
+                      <td className="py-3 pl-4 pr-5 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <Link
+                            to={`/?focus=${person.id}`}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#DDD7CB] bg-white px-2.5 text-xs font-medium text-[#57534E] hover:bg-[#E6F4EC] hover:text-[#1B4332] hover:border-[#B7DEC8] transition-colors"
+                            title="Focus on Tree"
+                          >
+                            <GitFork className="h-3.5 w-3.5" />
+                            <span className="hidden md:inline">Tree</span>
+                          </Link>
+                          <Link
+                            to={`/people/${person.id}`}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#EFECE4] px-2.5 text-xs font-medium text-[#1C1917] hover:bg-[#2D6A4F] hover:text-white transition-colors"
+                          >
+                            <span>Profile</span>
+                            <ArrowUpRight className="h-3.5 w-3.5" />
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           )}
         </div>
       </main>

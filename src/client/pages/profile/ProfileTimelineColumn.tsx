@@ -46,7 +46,7 @@ function TimelineFactCard({
         <button
           type="button"
           onClick={onSelect}
-          className="w-full p-3.5 pr-9 text-left cursor-pointer"
+          className="w-full p-3.5 text-left cursor-pointer"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2 flex-wrap">
@@ -97,10 +97,10 @@ function TimelineFactCard({
         <button
           type="button"
           onClick={onDelete}
-          className="absolute right-2.5 top-3 rounded p-1 text-[#A8A29E] opacity-0 group-hover:opacity-100 hover:bg-red-50 hover:text-red-600 transition-all cursor-pointer"
+          className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full border border-[#E5E0D5] bg-white text-[#78716C] shadow-xs opacity-0 group-hover:opacity-100 focus:opacity-100 hover:border-red-200 hover:bg-red-50 hover:text-red-600 transition-all cursor-pointer"
           title="Delete fact"
         >
-          <Trash2 className="h-3.5 w-3.5" />
+          <Trash2 className="h-3 w-3" />
         </button>
       </div>
     </div>
@@ -135,14 +135,7 @@ export function ProfileTimelineColumn({
   return (
     <section className="rounded-2xl border border-[#E5E0D5] bg-white shadow-2xs overflow-hidden">
       <div className="flex items-center justify-between border-b border-[#EFECE4] px-4 py-3">
-        <div>
-          <h2 className="font-serif text-base font-semibold text-[#1C1917]">
-            Facts & Timeline
-          </h2>
-          <p className="text-[11px] text-[#78716C]">
-            Click a fact to highlight its linked sources
-          </p>
-        </div>
+        <h2 className="text-sm font-semibold text-[#1C1917]">Facts</h2>
         <Button variant="outline" size="sm" onClick={onAddFact}>
           <Plus className="h-3.5 w-3.5" />
           Add Fact
@@ -211,8 +204,7 @@ export function ProfileTimelineColumn({
 
           {facts.length === 0 && !person.birth_date && !person.death_date ? (
             <p className="py-6 text-center text-xs text-[#78716C]">
-              No timeline events yet. Add a birth date or life fact to start
-              building this timeline.
+              No facts yet.
             </p>
           ) : null}
         </div>

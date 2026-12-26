@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Calendar, Check, Leaf, MapPin, X } from "lucide-react";
 import { api, type FactWithNotes } from "../../api";
-import { Badge, Button } from "../../components/ui/primitives";
+import { Button } from "../../components/ui/primitives";
 import { formatDate, formatFactType } from "../../lib/utils";
 
 export function ProfileHintsTab({
@@ -39,12 +39,8 @@ export function ProfileHintsTab({
     return (
       <div className="rounded-2xl border border-[#E5E0D5] bg-white p-12 text-center">
         <Leaf className="mx-auto h-8 w-8 text-[#B7DEC8]" />
-        <h3 className="mt-3 font-serif text-lg font-semibold text-[#1C1917]">
-          No pending hints
-        </h3>
-        <p className="mt-1 text-sm text-[#78716C]">
-          When your research agent proposes new facts from notes or records,
-          they'll appear here for review.
+        <p className="mt-3 text-sm font-medium text-[#57534E]">
+          No pending hints.
         </p>
       </div>
     );
@@ -60,11 +56,8 @@ export function ProfileHintsTab({
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <Badge tone="leaf">
-                  <Leaf className="h-3 w-3" />
-                  Proposed Hint
-                </Badge>
-                <span className="font-serif text-base font-semibold text-[#1C1917]">
+                <Leaf className="h-4 w-4 text-[#2D6A4F]" />
+                <span className="text-sm font-semibold text-[#1C1917]">
                   {formatFactType(hint.type)}
                 </span>
               </div>
@@ -122,7 +115,7 @@ export function ProfileHintsTab({
                 onClick={() => rejectMutation.mutate(hint.id)}
               >
                 <X className="h-3.5 w-3.5" />
-                Ignore
+                Reject
               </Button>
             </div>
           </div>

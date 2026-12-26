@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  ArrowLeft,
   ArrowUpRight,
   Calendar,
   FileText,
@@ -22,7 +23,6 @@ import {
   AddRelativeDialog,
   type RelativeRole,
 } from "../components/AddRelativeDialog";
-import { PersonFormDialog } from "../components/PersonFormDialog";
 import {
   Avatar,
   Badge,
@@ -36,6 +36,7 @@ import {
   formatLifespan,
   fullName,
 } from "../lib/utils";
+import { InspectorEditForm } from "./InspectorEditForm";
 
 function RelativeRow({
   person,
@@ -139,10 +140,7 @@ function InspectorFamilySection({
       ) : null}
 
       {!hasAny ? (
-        <p className="text-xs text-[#78716C]">
-          No family connections yet. Use the buttons above to add parents, a
-          partner, or children.
-        </p>
+        <p className="text-xs text-[#78716C]">No family links yet.</p>
       ) : null}
     </div>
   );
@@ -169,7 +167,7 @@ function InspectorFactsSection({
         </Link>
       </div>
       {facts.length === 0 ? (
-        <p className="text-xs text-[#78716C]">No recorded facts yet.</p>
+        <p className="text-xs text-[#78716C]">No facts yet.</p>
       ) : (
         <div className="space-y-2">
           {facts.slice(0, 4).map((f) => (
@@ -223,7 +221,7 @@ function InspectorHero({
         <div className="flex items-start gap-3.5">
           <Avatar person={profile.person} size="lg" />
           <div className="min-w-0 flex-1">
-            <h2 className="font-serif text-xl font-bold text-[#1C1917] leading-tight">
+            <h2 className="text-xl font-bold tracking-tight text-[#1C1917] leading-tight">
               {fullName(profile.person)}
             </h2>
             <p className="mt-1 text-xs text-[#57534E]">
@@ -258,7 +256,7 @@ function InspectorHero({
 
       <div className="px-5 py-3.5 bg-[#FAF9F6]/60">
         <div className="text-[11px] font-semibold uppercase tracking-wider text-[#78716C] mb-2">
-          Expand Tree
+          Add relative
         </div>
         <div className="grid grid-cols-3 gap-1.5">
           <Button
@@ -294,6 +292,61 @@ function InspectorHero({
   );
 }
 
+function InspectorBody({
+  profile,
+  confirmedFacts,
+  editing,
+  onEdit,
+  onCancelEdit,
+  onFocusPerson,
+  onAddRelative,
+}: {
+  profile: PersonProfile;
+  confirmedFacts: FactWithNotes[];
+  editing: boolean;
+  onEdit: () => void;
+  onCancelEdit: () => void;
+  onFocusPerson: (id: number) => void;
+  onAddRelative: (role: RelativeRole) => void;
+}) {
+  return (
+    <div className="divide-y divide-[#EFECE4]">
+      {editing ? (
+        <InspectorEditForm
+          key={profile.person.id}
+          person={profile.person}
+          onCancel={onCancelEdit}
+          onSaved={onCancelEdit}
+        />
+      ) : (
+        <InspectorHero
+          profile={profile}
+          onEdit={onEdit}
+          onAddRelative={onAddRelative}
+        />
+      )}
+      <InspectorFamilySection profile={profile} onFocusPerson={onFocusPerson} />
+      <InspectorFactsSection
+        personId={profile.person.id}
+        facts={confirmedFacts}
+      />
+      <div className="px-5 py-3.5 flex items-center justify-between text-xs text-[#57534E]">
+        <span className="inline-flex items-center gap-1.5">
+          <FileText className="h-3.5 w-3.5 text-[#78716C]" />
+          {profile.notes.length} linked source note
+          {profile.notes.length === 1 ? "" : "s"}
+        </span>
+        <Link
+          to={`/people/${profile.person.id}?tab=sources`}
+          className="font-medium text-[#2D6A4F] hover:underline"
+        >
+          View notes →
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 export function PersonInspectorSheet({
   personId,
   onClose,
@@ -303,8 +356,10 @@ export function PersonInspectorSheet({
   onClose: () => void;
   onFocusPerson: (id: number) => void;
 }) {
-  const [editOpen, setEditOpen] = useState(false);
+  const [editingPersonId, setEditingPersonId] = useState<number | null>(null);
   const [relativeRole, setRelativeRole] = useState<RelativeRole | null>(null);
+
+  const editing = personId !== null && editingPersonId === personId;
 
   const { data: profile, isLoading } = useQuery({
     queryKey: ["person", personId],
@@ -321,81 +376,50 @@ export function PersonInspectorSheet({
       (f) => !(f.created_by === "agent" && f.confidence === "proposed"),
     ) ?? [];
 
+  const sheetTitle = editing ? (
+    <button
+      type="button"
+      onClick={() => setEditingPersonId(null)}
+      className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1C1917] hover:text-[#2D6A4F] cursor-pointer"
+    >
+      <ArrowLeft className="h-4 w-4" />
+      Edit Profile
+    </button>
+  ) : profile && pendingHints.length > 0 ? (
+    <Badge tone="leaf">
+      <Leaf className="h-3 w-3" />
+      {pendingHints.length} hint{pendingHints.length > 1 ? "s" : ""}
+    </Badge>
+  ) : (
+    <span />
+  );
+
   return (
     <>
-      <Sheet
-        open={personId !== null}
-        onClose={onClose}
-        title={
-          profile ? (
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-medium uppercase tracking-wider text-[#78716C]">
-                Quick View
-              </span>
-              {pendingHints.length > 0 ? (
-                <Badge tone="leaf">
-                  <Leaf className="h-3 w-3" />
-                  {pendingHints.length} hint{pendingHints.length > 1 ? "s" : ""}
-                </Badge>
-              ) : null}
-            </div>
-          ) : (
-            <span className="text-xs text-[#78716C]">Loading...</span>
-          )
-        }
-      >
+      <Sheet open={personId !== null} onClose={onClose} title={sheetTitle}>
         {isLoading || !profile ? (
           <div className="p-6 text-sm text-[#78716C]">Loading profile...</div>
         ) : (
-          <div className="divide-y divide-[#EFECE4]">
-            <InspectorHero
-              profile={profile}
-              onEdit={() => setEditOpen(true)}
-              onAddRelative={(role) => setRelativeRole(role)}
-            />
-            <InspectorFamilySection
-              profile={profile}
-              onFocusPerson={onFocusPerson}
-            />
-            <InspectorFactsSection
-              personId={profile.person.id}
-              facts={confirmedFacts}
-            />
-
-            <div className="px-5 py-3.5 flex items-center justify-between text-xs text-[#57534E]">
-              <span className="inline-flex items-center gap-1.5">
-                <FileText className="h-3.5 w-3.5 text-[#78716C]" />
-                {profile.notes.length} linked source note
-                {profile.notes.length === 1 ? "" : "s"}
-              </span>
-              <Link
-                to={`/people/${profile.person.id}?tab=sources`}
-                className="font-medium text-[#2D6A4F] hover:underline"
-              >
-                View notes →
-              </Link>
-            </div>
-          </div>
+          <InspectorBody
+            profile={profile}
+            confirmedFacts={confirmedFacts}
+            editing={editing}
+            onEdit={() => setEditingPersonId(personId)}
+            onCancelEdit={() => setEditingPersonId(null)}
+            onFocusPerson={onFocusPerson}
+            onAddRelative={(role) => setRelativeRole(role)}
+          />
         )}
       </Sheet>
 
-      {profile ? (
-        <>
-          <PersonFormDialog
-            open={editOpen}
-            onClose={() => setEditOpen(false)}
-            person={profile.person}
-          />
-          {relativeRole ? (
-            <AddRelativeDialog
-              open
-              onClose={() => setRelativeRole(null)}
-              personId={profile.person.id}
-              personName={fullName(profile.person)}
-              role={relativeRole}
-            />
-          ) : null}
-        </>
+      {profile && relativeRole ? (
+        <AddRelativeDialog
+          open
+          onClose={() => setRelativeRole(null)}
+          personId={profile.person.id}
+          personName={fullName(profile.person)}
+          role={relativeRole}
+        />
       ) : null}
     </>
   );

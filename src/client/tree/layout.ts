@@ -7,8 +7,8 @@ import type {
   TreePerson,
 } from "../api";
 
-export const NODE_WIDTH = 216;
-export const NODE_HEIGHT = 82;
+export const NODE_WIDTH = 212;
+export const NODE_HEIGHT = 72;
 const COUPLE_GAP = 34;
 const SIBLING_GAP = 42;
 const TREE_GAP = 88;

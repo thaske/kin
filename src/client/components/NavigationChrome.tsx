@@ -58,9 +58,7 @@ export function FloatingNavPill({
         <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#2D6A4F] text-white">
           <GitFork className="h-3.5 w-3.5" />
         </span>
-        <span className="font-serif text-base font-bold tracking-tight">
-          Kin
-        </span>
+        <span className="text-base font-bold tracking-tight">Kin</span>
       </Link>
 
       <div className="h-5 w-px bg-[#E5E0D5] mx-0.5" />
@@ -109,7 +107,7 @@ export function FloatingNavPill({
       >
         <Search className="h-3.5 w-3.5" />
         <span className="hidden md:inline">Jump to...</span>
-        <kbd className="hidden md:inline-block rounded border border-[#E5E0D5] bg-[#F7F5F0] px-1.5 py-0.5 text-[10px] font-mono text-[#78716C]">
+        <kbd className="hidden md:inline-block rounded border border-[#E5E0D5] bg-[#F7F5F0] px-1.5 py-0.5 text-[10px] font-medium text-[#78716C]">
           ⌘K
         </kbd>
       </button>
@@ -138,9 +136,7 @@ export function TopNavBar({
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#2D6A4F] text-white">
               <GitFork className="h-4 w-4" />
             </span>
-            <span className="font-serif text-lg font-bold tracking-tight">
-              Kin
-            </span>
+            <span className="text-lg font-bold tracking-tight">Kin</span>
           </Link>
 
           <nav className="flex items-center gap-1">
@@ -179,7 +175,7 @@ export function TopNavBar({
           >
             <Search className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Search people...</span>
-            <kbd className="hidden sm:inline rounded border border-[#E5E0D5] bg-white px-1 py-0.5 text-[10px] font-mono">
+            <kbd className="hidden sm:inline rounded border border-[#E5E0D5] bg-white px-1.5 py-0.5 text-[10px] font-medium">
               ⌘K
             </kbd>
           </button>

@@ -183,14 +183,11 @@ function TreePersonCard({
         <div className="truncate text-[13.5px] font-semibold text-[#1C1917] leading-snug">
           {fullName(person)}
         </div>
-        <div className="mt-0.5 truncate text-[11px] text-[#78716C]">
-          {formatLifespan(person.birth_date, person.death_date)}
-        </div>
-        <div className="mt-1 flex items-center gap-2 text-[10px] text-[#A8A29E]">
-          <span>{person.fact_count} facts</span>
-          <span>·</span>
-          <span>{person.note_count} notes</span>
-        </div>
+        {formatLifespan(person.birth_date, person.death_date) ? (
+          <div className="mt-0.5 truncate text-xs text-[#78716C]">
+            {formatLifespan(person.birth_date, person.death_date)}
+          </div>
+        ) : null}
       </div>
 
       {person.pending_hint_count > 0 ? (
@@ -426,21 +423,17 @@ export function TreePage() {
           </div>
         ) : peopleCount === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
-            <div className="max-w-sm rounded-2xl border border-[#DDD7CB] bg-white/95 p-8 shadow-lg">
-              <h1 className="font-serif text-2xl font-bold text-[#1C1917]">
-                Start your family tree
+            <div className="max-w-xs rounded-2xl border border-[#DDD7CB] bg-white/95 p-7 shadow-lg">
+              <h1 className="text-lg font-semibold tracking-tight text-[#1C1917]">
+                No people yet
               </h1>
-              <p className="mt-2 text-sm text-[#57534E]">
-                Add the first person to begin mapping generations, life facts,
-                and research notes.
-              </p>
               <Button
                 variant="primary"
-                className="mt-5"
+                className="mt-4"
                 onClick={() => setAddPersonOpen(true)}
               >
                 <UserPlus className="h-4 w-4" />
-                Add First Person
+                Add Person
               </Button>
             </div>
           </div>
@@ -479,7 +472,7 @@ export function TreePage() {
       <div className="fixed bottom-4 left-4 z-30 flex items-end gap-2">
         <div className="relative">
           {legendOpen ? (
-            <div className="mb-2 w-60 rounded-2xl border border-[#DDD7CB] bg-white/95 backdrop-blur-md p-3.5 text-xs text-[#44403C] shadow-xl space-y-2">
+            <div className="absolute bottom-full left-0 mb-2 w-56 rounded-xl border border-[#DDD7CB] bg-white/95 backdrop-blur-md p-3 text-xs text-[#44403C] shadow-xl space-y-2">
               <div className="font-semibold text-[#1C1917]">Tree Legend</div>
               <div className="flex items-center gap-2">
                 <span className="h-0.5 w-6 bg-[#78716C] inline-block" />
@@ -495,11 +488,8 @@ export function TreePage() {
               </div>
               <div className="flex items-center gap-2">
                 <Leaf className="h-3.5 w-3.5 text-[#2D6A4F]" />
-                <span>Pending agent hints</span>
+                <span>Pending hints</span>
               </div>
-              <p className="pt-1 text-[11px] text-[#78716C] border-t border-[#EFECE4]">
-                Drag to pan · Scroll to zoom · Click a person for Quick View
-              </p>
             </div>
           ) : null}
 

@@ -77,7 +77,7 @@ function NoteDetailPane({
             <Badge tone={toneForValue(note.status)}>{note.status}</Badge>
             <span className="text-xs text-[#78716C]">{note.created_at}</span>
           </div>
-          <h2 className="mt-2 font-serif text-2xl font-bold text-[#1C1917]">
+          <h2 className="mt-2 text-xl font-bold tracking-tight text-[#1C1917]">
             {note.title || `Note #${note.id}`}
           </h2>
           {note.source ? (
@@ -272,15 +272,10 @@ export function InboxPage() {
       <TopNavBar onOpenSearch={() => setSearchOpen(true)} />
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 pt-7">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div>
-            <h1 className="font-serif text-3xl font-bold text-[#1C1917]">
-              Research Inbox
-            </h1>
-            <p className="mt-1 text-sm text-[#78716C]">
-              Triage family stories, census clues, clippings, and source records
-            </p>
-          </div>
+        <div className="flex items-center justify-between gap-4">
+          <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">
+            Inbox
+          </h1>
 
           <Button variant="primary" onClick={() => setAddNoteOpen(true)}>
             <FilePlus2 className="h-4 w-4" />
@@ -346,7 +341,9 @@ export function InboxPage() {
               <div className="p-10 text-center">
                 <InboxIcon className="mx-auto h-7 w-7 text-[#C7C0B2]" />
                 <p className="mt-2 text-sm text-[#57534E]">
-                  No notes match your filters.
+                  {statusFilter || kindFilter || query.trim()
+                    ? "No matching notes."
+                    : "No notes yet."}
                 </p>
                 <Button
                   variant="outline"
@@ -359,7 +356,7 @@ export function InboxPage() {
                 </Button>
               </div>
             ) : (
-              <div className="divide-y divide-[#EFECE4] max-h-[72vh] overflow-y-auto">
+              <div className="p-1.5 space-y-1 max-h-[72vh] overflow-y-auto">
                 {notes.map((note) => {
                   const active = selectedNote?.id === note.id;
                   return (
@@ -368,9 +365,9 @@ export function InboxPage() {
                       type="button"
                       onClick={() => setSelectedId(note.id)}
                       className={cn(
-                        "w-full text-left p-4 transition-colors cursor-pointer",
+                        "w-full rounded-xl text-left p-3.5 transition-colors cursor-pointer",
                         active
-                          ? "bg-[#F3F9F5] border-l-4 border-l-[#2D6A4F]"
+                          ? "bg-[#EBF5EF] ring-1 ring-inset ring-[#B7DEC8]"
                           : "hover:bg-[#FAF9F6]",
                       )}
                     >
@@ -424,7 +421,7 @@ export function InboxPage() {
               />
             ) : (
               <div className="rounded-2xl border border-[#E5E0D5] bg-white p-12 text-center text-sm text-[#78716C]">
-                Select a note on the left to inspect or triage it.
+                Select a note.
               </div>
             )}
           </div>

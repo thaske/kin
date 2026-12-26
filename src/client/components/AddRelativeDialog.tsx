@@ -117,7 +117,7 @@ export function AddRelativeDialog({
       title={ROLE_LABELS[role]}
       subtitle={`For ${personName}`}
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-2.5">
         <ErrorAlert message={error} />
 
         <div className="grid grid-cols-2 rounded-xl bg-[#EFECE4] p-1">
@@ -146,30 +146,28 @@ export function AddRelativeDialog({
                   required
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
-                  placeholder="First name"
                 />
               </Field>
               <Field label="Last Name">
                 <Input
                   value={lastName}
                   onChange={(e) => setLastName(e.target.value)}
-                  placeholder="Last name"
                 />
               </Field>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Birth Date" hint="YYYY-MM-DD">
+              <Field label="Birth Date">
                 <Input
                   value={birthDate}
                   onChange={(e) => setBirthDate(e.target.value)}
-                  placeholder="e.g. 1952"
+                  placeholder="YYYY-MM-DD"
                 />
               </Field>
-              <Field label="Death Date" hint="Optional">
+              <Field label="Death Date">
                 <Input
                   value={deathDate}
                   onChange={(e) => setDeathDate(e.target.value)}
-                  placeholder="Optional"
+                  placeholder="YYYY-MM-DD"
                 />
               </Field>
             </div>
@@ -205,11 +203,11 @@ export function AddRelativeDialog({
                 <option value="partner">Partner</option>
               </Select>
             </Field>
-            <Field label="Start / Marriage Date" hint="Optional">
+            <Field label="Start / Marriage Date">
               <Input
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                placeholder="e.g. 1976-08-14"
+                placeholder="YYYY-MM-DD"
               />
             </Field>
           </div>
@@ -226,11 +224,16 @@ export function AddRelativeDialog({
           </Field>
         )}
 
-        <div className="flex justify-end gap-2 pt-2">
-          <Button variant="ghost" onClick={onClose}>
+        <div className="flex justify-end gap-1.5 pt-1">
+          <Button variant="ghost" size="sm" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" disabled={mutation.isPending}>
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            disabled={mutation.isPending}
+          >
             {mutation.isPending ? "Saving..." : ROLE_LABELS[role]}
           </Button>
         </div>

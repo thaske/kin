@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { api, type PendingReviewItem } from "../api";
 import { CommandSearch } from "../components/CommandSearch";
 import { TopNavBar } from "../components/NavigationChrome";
-import { Badge, Button } from "../components/ui/primitives";
+import { Button } from "../components/ui/primitives";
 import { formatDate, formatFactType } from "../lib/utils";
 
 function ReviewHintCard({
@@ -24,13 +24,10 @@ function ReviewHintCard({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
-            <Badge tone="leaf">
-              <Leaf className="h-3 w-3" />
-              Proposed Hint
-            </Badge>
+            <Leaf className="h-4 w-4 text-[#2D6A4F]" />
             <Link
               to={`/people/${item.person_id}`}
-              className="font-serif text-lg font-bold text-[#1C1917] hover:text-[#2D6A4F]"
+              className="text-base font-bold tracking-tight text-[#1C1917] hover:text-[#2D6A4F]"
             >
               {item.person_name}
             </Link>
@@ -87,7 +84,7 @@ function ReviewHintCard({
       </div>
 
       {item.note_body ? (
-        <div className="mt-4 rounded-xl border-l-3 border-l-[#2D6A4F] bg-[#FAF9F6] p-3.5 text-xs text-[#44403C]">
+        <div className="mt-4 rounded-xl border border-[#E5E0D5] bg-[#FAF9F6] p-3.5 text-xs text-[#44403C]">
           <div className="font-semibold text-[#1C1917]">
             {item.note_title || `Note #${item.note_id}`}
             {item.note_source ? (
@@ -144,18 +141,18 @@ export function ReviewPage() {
       <TopNavBar onOpenSearch={() => setSearchOpen(true)} />
 
       <main className="mx-auto max-w-4xl px-4 sm:px-6 pt-8">
-        <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E6F4EC] text-[#2D6A4F]">
-            <Leaf className="h-5 w-5" />
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E6F4EC] text-[#2D6A4F]">
+            <Leaf className="h-4 w-4" />
           </span>
-          <div>
-            <h1 className="font-serif text-3xl font-bold text-[#1C1917]">
-              Hints & Review Queue
-            </h1>
-            <p className="text-sm text-[#78716C]">
-              Facts proposed by your research agent from notes and records
-            </p>
-          </div>
+          <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">
+            Hints
+          </h1>
+          {items.length > 0 ? (
+            <span className="rounded-full bg-[#E6F4EC] px-2 py-0.5 text-xs font-medium tabular-nums text-[#1B4332]">
+              {items.length}
+            </span>
+          ) : null}
         </div>
 
         <div className="mt-6 space-y-4">
@@ -165,12 +162,9 @@ export function ReviewPage() {
             </div>
           ) : items.length === 0 ? (
             <div className="rounded-2xl border border-[#E5E0D5] bg-white p-14 text-center">
-              <Leaf className="mx-auto h-10 w-10 text-[#B7DEC8]" />
-              <h2 className="mt-3 font-serif text-xl font-semibold text-[#1C1917]">
-                All caught up!
-              </h2>
-              <p className="mt-1 text-sm text-[#78716C]">
-                No pending agent-proposed facts waiting for review.
+              <Leaf className="mx-auto h-9 w-9 text-[#B7DEC8]" />
+              <p className="mt-3 text-sm font-medium text-[#57534E]">
+                No pending hints.
               </p>
             </div>
           ) : (

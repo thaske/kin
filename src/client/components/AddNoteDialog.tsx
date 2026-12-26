@@ -85,21 +85,12 @@ export function AddNoteDialog({
   }
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title="Capture Research Note"
-      subtitle="Drop in family stories, census clues, clippings, or source documents."
-    >
-      <form onSubmit={handleSubmit} className="space-y-4">
+    <Dialog open={open} onClose={onClose} title="New Note">
+      <form onSubmit={handleSubmit} className="space-y-2.5">
         <ErrorAlert message={error} />
 
-        <Field label="Title" hint="Optional">
-          <Input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. 1940 US Census — Buffalo Ward 15"
-          />
+        <Field label="Title">
+          <Input value={title} onChange={(e) => setTitle(e.target.value)} />
         </Field>
 
         <Field label="Note *">
@@ -108,17 +99,12 @@ export function AddNoteDialog({
             rows={4}
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            placeholder="What did you hear, read, or find?"
           />
         </Field>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Source Citation">
-            <Input
-              value={source}
-              onChange={(e) => setSource(e.target.value)}
-              placeholder="e.g. Phone call with Aunt Cora"
-            />
+            <Input value={source} onChange={(e) => setSource(e.target.value)} />
           </Field>
           <Field label="Evidence Kind">
             <Select
@@ -165,11 +151,16 @@ export function AddNoteDialog({
           </Field>
         ) : null}
 
-        <div className="flex justify-end gap-2 pt-2">
-          <Button variant="ghost" onClick={onClose}>
+        <div className="flex justify-end gap-1.5 pt-1">
+          <Button variant="ghost" size="sm" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" disabled={mutation.isPending}>
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            disabled={mutation.isPending}
+          >
             {mutation.isPending ? "Saving..." : "Save Note"}
           </Button>
         </div>

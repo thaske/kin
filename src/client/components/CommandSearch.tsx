@@ -71,7 +71,7 @@ export function CommandSearch({
             placeholder="Jump to a person by name or bio..."
             className="w-full bg-transparent text-sm text-[#1C1917] placeholder:text-[#A8A29E] focus:outline-none"
           />
-          <kbd className="rounded border border-[#E5E0D5] bg-[#F7F5F0] px-1.5 py-0.5 text-[10px] font-mono text-[#78716C]">
+          <kbd className="rounded border border-[#E5E0D5] bg-[#F7F5F0] px-1.5 py-0.5 text-[10px] font-medium text-[#78716C]">
             ESC
           </kbd>
         </div>

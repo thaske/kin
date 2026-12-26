@@ -111,12 +111,7 @@ export function ProfileFamilyColumn({
   return (
     <section className="rounded-2xl border border-[#E5E0D5] bg-white shadow-2xs overflow-hidden">
       <div className="border-b border-[#EFECE4] px-4 py-3">
-        <h2 className="font-serif text-base font-semibold text-[#1C1917]">
-          Family
-        </h2>
-        <p className="text-[11px] text-[#78716C]">
-          Parents, spouses, children, and siblings
-        </p>
+        <h2 className="text-sm font-semibold text-[#1C1917]">Family</h2>
       </div>
 
       <div className="p-4 space-y-5">

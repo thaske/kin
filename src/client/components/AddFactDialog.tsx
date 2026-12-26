@@ -106,13 +106,8 @@ export function AddFactDialog({
   }
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title="Add Life Fact"
-      subtitle="Add a dated event or attribute to the chronological timeline."
-    >
-      <form onSubmit={handleSubmit} className="space-y-4">
+    <Dialog open={open} onClose={onClose} title="Add Fact">
+      <form onSubmit={handleSubmit} className="space-y-2.5">
         <ErrorAlert message={error} />
 
         {!fixedPersonId ? (
@@ -164,24 +159,19 @@ export function AddFactDialog({
             required
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            placeholder="e.g. 418 Fillmore Ave, or High school history teacher"
           />
         </Field>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="Date" hint="YYYY-MM-DD">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <Field label="Date">
             <Input
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              placeholder="e.g. 1940"
+              placeholder="YYYY-MM-DD"
             />
           </Field>
           <Field label="Place">
-            <Input
-              value={place}
-              onChange={(e) => setPlace(e.target.value)}
-              placeholder="e.g. Buffalo, NY"
-            />
+            <Input value={place} onChange={(e) => setPlace(e.target.value)} />
           </Field>
         </div>
 
@@ -210,11 +200,16 @@ export function AddFactDialog({
           </Field>
         ) : null}
 
-        <div className="flex justify-end gap-2 pt-2">
-          <Button variant="ghost" onClick={onClose}>
+        <div className="flex justify-end gap-1.5 pt-1">
+          <Button variant="ghost" size="sm" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" disabled={mutation.isPending}>
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            disabled={mutation.isPending}
+          >
             {mutation.isPending ? "Saving..." : "Add Fact"}
           </Button>
         </div>

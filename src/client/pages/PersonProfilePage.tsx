@@ -105,7 +105,7 @@ function ProfileHero({
             </div>
 
             <div>
-              <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#1C1917] tracking-tight">
+              <h1 className="text-2xl sm:text-3xl font-bold text-[#1C1917] tracking-tight">
                 {fullName(person)}
               </h1>
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[#57534E]">
@@ -254,7 +254,7 @@ export function PersonProfilePage() {
       <div className="min-h-screen bg-[#F7F5F0]">
         <TopNavBar onOpenSearch={() => setSearchOpen(true)} />
         <div className="mx-auto max-w-7xl px-6 py-16 text-center">
-          <h1 className="font-serif text-2xl font-bold text-[#1C1917]">
+          <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">
             Person not found
           </h1>
           <Link
@@ -327,7 +327,7 @@ export function PersonProfilePage() {
             <div className="flex items-center justify-between border-b border-[#EFECE4] pb-4">
               <div className="flex items-center gap-2">
                 <BookOpen className="h-5 w-5 text-[#2D6A4F]" />
-                <h2 className="font-serif text-2xl font-bold text-[#1C1917]">
+                <h2 className="text-xl font-bold tracking-tight text-[#1C1917]">
                   LifeStory of {fullName(profile.person)}
                 </h2>
               </div>
@@ -342,19 +342,16 @@ export function PersonProfilePage() {
             </div>
 
             {profile.person.bio ? (
-              <p className="mt-5 font-serif text-lg leading-relaxed text-[#292524] whitespace-pre-wrap">
+              <p className="mt-5 text-[15px] leading-relaxed text-[#292524] whitespace-pre-wrap">
                 {profile.person.bio}
               </p>
             ) : (
-              <p className="mt-5 text-sm text-[#78716C]">
-                No biography written yet. Click "Edit Bio" to add a narrative
-                for {profile.person.first_name}.
-              </p>
+              <p className="mt-5 text-sm text-[#78716C]">No biography yet.</p>
             )}
 
             <div className="mt-8 pt-6 border-t border-[#EFECE4] flex items-center justify-between">
               <span className="text-xs text-[#78716C]">
-                Danger zone: deleting removes this person and their facts.
+                Deleting removes this person and their facts.
               </span>
               <Button
                 variant="danger"
@@ -381,7 +378,7 @@ export function PersonProfilePage() {
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <FileText className="h-5 w-5 text-[#2D6A4F]" />
-                <h2 className="font-serif text-xl font-bold text-[#1C1917]">
+                <h2 className="text-lg font-bold tracking-tight text-[#1C1917]">
                   All Linked Sources & Notes
                 </h2>
                 <Badge tone="stone">{profile.notes.length}</Badge>

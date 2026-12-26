@@ -146,7 +146,7 @@ export function Select({
   return (
     <select
       className={cn(
-        "w-full rounded-lg border border-[#DDD7CB] bg-white px-3 py-2 text-sm text-[#1C1917] focus:border-[#2D6A4F] focus:outline-none focus:ring-2 focus:ring-[#2D6A4F]/15",
+        "select-chevron w-full rounded-lg border border-[#DDD7CB] bg-white pl-3 pr-9 py-2 text-sm text-[#1C1917] focus:border-[#2D6A4F] focus:outline-none focus:ring-2 focus:ring-[#2D6A4F]/15 cursor-pointer",
         className,
       )}
       {...props}
@@ -164,7 +164,7 @@ export function Field({
   children: ReactNode;
 }) {
   return (
-    <div className="space-y-1">
+    <div className="space-y-0.5">
       <div className="flex items-baseline justify-between">
         <span className="text-xs font-medium text-[#44403C]">{label}</span>
         {hint ? (
@@ -224,7 +224,7 @@ export function Avatar({
   return (
     <div
       className={cn(
-        "rounded-full flex items-center justify-center font-serif font-semibold border border-black/5 shrink-0 select-none",
+        "rounded-full flex items-center justify-center font-semibold border border-black/5 shrink-0 select-none",
         sizeClass,
         colorClass,
         className,
@@ -241,7 +241,7 @@ export function Dialog({
   title,
   subtitle,
   children,
-  maxWidth = "max-w-lg",
+  maxWidth = "max-w-md",
 }: {
   open: boolean;
   onClose: () => void;
@@ -262,7 +262,7 @@ export function Dialog({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3">
       <button
         type="button"
         aria-label="Close dialog"
@@ -271,29 +271,32 @@ export function Dialog({
       />
       <div
         className={cn(
-          "relative z-10 w-full rounded-2xl border border-[#E5E0D5] bg-[#FAF9F6] shadow-2xl overflow-hidden",
+          "relative z-10 w-full rounded-lg border border-[#E5E0D5] bg-[#FAF9F6] shadow-2xl overflow-hidden",
           maxWidth,
         )}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-[#E8E3D9] bg-white px-5 py-4">
-          <div>
-            <h3 className="font-serif text-lg font-semibold text-[#1C1917]">
+        <div className="flex items-center justify-between gap-2 border-b border-[#E8E3D9] bg-white px-3 py-2">
+          <div className="flex items-baseline gap-2 min-w-0">
+            <h3 className="text-sm font-semibold tracking-tight text-[#1C1917]">
               {title}
             </h3>
             {subtitle ? (
-              <p className="text-xs text-[#78716C] mt-0.5">{subtitle}</p>
+              <span className="text-xs text-[#78716C] truncate">
+                {subtitle}
+              </span>
             ) : null}
           </div>
           <Button
             variant="ghost"
             size="icon"
+            className="h-7 w-7"
             onClick={onClose}
             aria-label="Close"
           >
-            <X className="h-4 w-4" />
+            <X className="h-3.5 w-3.5" />
           </Button>
         </div>
-        <div className="max-h-[80vh] overflow-y-auto p-5">{children}</div>
+        <div className="max-h-[85vh] overflow-y-auto p-3">{children}</div>
       </div>
     </div>
   );

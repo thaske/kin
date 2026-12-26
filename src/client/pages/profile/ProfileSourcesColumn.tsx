@@ -120,14 +120,14 @@ export function ProfileSourcesColumn({
     <section className="rounded-2xl border border-[#E5E0D5] bg-white shadow-2xs overflow-hidden">
       <div className="flex items-center justify-between border-b border-[#EFECE4] px-4 py-3">
         <div>
-          <h2 className="font-serif text-base font-semibold text-[#1C1917]">
+          <h2 className="text-sm font-semibold text-[#1C1917]">
             Sources & Notes ({notes.length})
           </h2>
-          <p className="text-[11px] text-[#78716C]">
-            {selectedFact
-              ? `Highlighting sources for "${selectedFact.type}"`
-              : "Documents, census leads, and family stories"}
-          </p>
+          {selectedFact ? (
+            <p className="text-[11px] text-[#2D6A4F]">
+              Linked to "{selectedFact.type}"
+            </p>
+          ) : null}
         </div>
         <Button variant="outline" size="sm" onClick={onAddNote}>
           <Plus className="h-3.5 w-3.5" />
@@ -139,9 +139,7 @@ export function ProfileSourcesColumn({
         {notes.length === 0 ? (
           <div className="rounded-xl border border-dashed border-[#DDD7CB] bg-[#FAF9F6] p-6 text-center">
             <FileText className="mx-auto h-6 w-6 text-[#A8A29E]" />
-            <p className="mt-2 text-xs text-[#78716C]">
-              No sources or notes linked to this person yet.
-            </p>
+            <p className="mt-2 text-xs text-[#78716C]">No linked notes.</p>
             <Button
               variant="outline"
               size="sm"

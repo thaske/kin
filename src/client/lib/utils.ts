@@ -60,7 +60,7 @@ export function formatLifespan(
   if (b && d) return `${b} – ${d}`;
   if (b) return `b. ${b}`;
   if (d) return `d. ${d}`;
-  return "Dates unknown";
+  return "";
 }
 
 export function ageAtEvent(

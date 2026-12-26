@@ -1,7 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useState } from "react";
+import { Camera } from "lucide-react";
+import {
+  type ChangeEvent,
+  type FormEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { api, type Person } from "../api";
 import {
+  Avatar,
   Button,
   Dialog,
   ErrorAlert,
@@ -22,12 +30,14 @@ export function PersonFormDialog({
   onSaved?: (saved: Person) => void;
 }) {
   const qc = useQueryClient();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [birthDate, setBirthDate] = useState("");
   const [deathDate, setDeathDate] = useState("");
   const [bio, setBio] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -40,6 +50,16 @@ export function PersonFormDialog({
     setPhoto(null);
     setError(null);
   }, [open, person]);
+
+  useEffect(() => {
+    if (!photo) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(photo);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photo]);
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -66,6 +86,11 @@ export function PersonFormDialog({
     onError: (err: Error) => setError(err.message),
   });
 
+  function handlePhotoPick(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) setPhoto(file);
+  }
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
@@ -77,42 +102,76 @@ export function PersonFormDialog({
       open={open}
       onClose={onClose}
       title={person ? "Edit Profile" : "Add Person"}
-      subtitle="Dates accept YYYY, YYYY-MM, or YYYY-MM-DD."
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-3">
         <ErrorAlert message={error} />
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="First Name *">
-            <Input
-              required
-              value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
-              placeholder="e.g. Edmund"
-            />
-          </Field>
-          <Field label="Last Name">
-            <Input
-              value={lastName}
-              onChange={(e) => setLastName(e.target.value)}
-              placeholder="e.g. Marlowski"
-            />
-          </Field>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="relative group shrink-0 rounded-full cursor-pointer"
+            title="Upload portrait photo"
+          >
+            {previewUrl ? (
+              <img
+                src={previewUrl}
+                alt="Portrait preview"
+                className="h-14 w-14 rounded-full object-cover border border-[#E5E0D5]"
+              />
+            ) : (
+              <Avatar
+                person={{
+                  id: person?.id ?? 0,
+                  first_name: firstName || person?.first_name || "?",
+                  last_name: lastName || person?.last_name || null,
+                  photo_path: person?.photo_path ?? null,
+                }}
+                size="lg"
+              />
+            )}
+            <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white opacity-0 group-hover:opacity-100 transition-opacity">
+              <Camera className="h-4 w-4" />
+            </span>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handlePhotoPick}
+            className="hidden"
+          />
+
+          <div className="grid grid-cols-2 gap-2.5 flex-1">
+            <Field label="First Name *">
+              <Input
+                required
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+              />
+            </Field>
+            <Field label="Last Name">
+              <Input
+                value={lastName}
+                onChange={(e) => setLastName(e.target.value)}
+              />
+            </Field>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="Birth Date" hint="YYYY-MM-DD">
+        <div className="grid grid-cols-2 gap-2.5">
+          <Field label="Birth Date">
             <Input
               value={birthDate}
               onChange={(e) => setBirthDate(e.target.value)}
-              placeholder="1921-03-14"
+              placeholder="YYYY-MM-DD"
             />
           </Field>
-          <Field label="Death Date" hint="Optional">
+          <Field label="Death Date">
             <Input
               value={deathDate}
               onChange={(e) => setDeathDate(e.target.value)}
-              placeholder="1998-11-02"
+              placeholder="YYYY-MM-DD"
             />
           </Field>
         </div>
@@ -122,24 +181,19 @@ export function PersonFormDialog({
             rows={3}
             value={bio}
             onChange={(e) => setBio(e.target.value)}
-            placeholder="Brief life summary, occupations, places lived..."
           />
         </Field>
 
-        <Field label="Portrait Photo" hint="PNG / JPG / WebP">
-          <input
-            type="file"
-            accept="image/*"
-            onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
-            className="block w-full text-xs text-[#57534E] file:mr-3 file:rounded-lg file:border file:border-[#DDD7CB] file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-[#292524] hover:file:bg-[#F7F5F0]"
-          />
-        </Field>
-
-        <div className="flex justify-end gap-2 pt-2">
-          <Button variant="ghost" onClick={onClose}>
+        <div className="flex justify-end gap-1.5 pt-1">
+          <Button variant="ghost" size="sm" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" disabled={mutation.isPending}>
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            disabled={mutation.isPending}
+          >
             {mutation.isPending
               ? "Saving..."
               : person
