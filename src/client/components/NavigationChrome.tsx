@@ -53,12 +53,16 @@ export function FloatingNavPill({
     <div className="fixed left-4 top-4 z-30 flex items-center gap-1.5 rounded-2xl border border-[#DDD7CB] bg-white/92 backdrop-blur-md p-1.5 shadow-lg">
       <Link
         to="/"
-        className="flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-[#1B4332] hover:bg-[#F2EFE9] transition-colors"
+        className="flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[#1B4332] hover:bg-[#F2EFE9] transition-colors"
       >
-        <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#2D6A4F] text-white">
-          <GitFork className="h-3.5 w-3.5" />
+        <img
+          src="/logo.png"
+          alt=""
+          className="h-5 w-5 shrink-0 object-contain"
+        />
+        <span className="font-serif text-lg font-semibold leading-none tracking-tight">
+          kin
         </span>
-        <span className="text-base font-bold tracking-tight">Kin</span>
       </Link>
 
       <div className="h-5 w-px bg-[#E5E0D5] mx-0.5" />
@@ -131,12 +135,16 @@ export function TopNavBar({
         <div className="flex items-center gap-5">
           <Link
             to="/"
-            className="flex items-center gap-2 text-[#1B4332] hover:opacity-90"
+            className="flex items-center gap-1.5 text-[#1B4332] hover:opacity-90"
           >
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#2D6A4F] text-white">
-              <GitFork className="h-4 w-4" />
+            <img
+              src="/logo.png"
+              alt=""
+              className="h-6 w-6 shrink-0 object-contain"
+            />
+            <span className="font-serif text-xl font-semibold leading-none tracking-tight">
+              kin
             </span>
-            <span className="text-lg font-bold tracking-tight">Kin</span>
           </Link>
 
           <nav className="flex items-center gap-1">
