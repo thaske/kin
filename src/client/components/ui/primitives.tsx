@@ -403,3 +403,59 @@ export function ErrorAlert({ message }: { message?: string | null }) {
     </div>
   );
 }
+
+const URL_REGEX = /https?:\/\/[^\s<>"{}|\\^`[\]]+/g;
+
+function trimTrailingPunctuation(raw: string): {
+  url: string;
+  trailing: string;
+} {
+  let url = raw;
+  while (url.length > 0) {
+    const last = url[url.length - 1];
+    if (/[.,;:!?]/.test(last)) {
+      url = url.slice(0, -1);
+      continue;
+    }
+    if (
+      last === ")" &&
+      (url.match(/\(/g)?.length ?? 0) < (url.match(/\)/g)?.length ?? 0)
+    ) {
+      url = url.slice(0, -1);
+      continue;
+    }
+    break;
+  }
+  return { url, trailing: raw.slice(url.length) };
+}
+
+export function LinkedText({ text }: { text: string }) {
+  const parts: ReactNode[] = [];
+  let lastIndex = 0;
+
+  for (const match of text.matchAll(URL_REGEX)) {
+    const start = match.index ?? 0;
+    if (start > lastIndex) {
+      parts.push(text.slice(lastIndex, start));
+    }
+    const raw = match[0];
+    const { url, trailing } = trimTrailingPunctuation(raw);
+    parts.push(
+      <a
+        key={`${start}-${url}`}
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-[#2D6A4F] underline decoration-[#2D6A4F]/40 underline-offset-2 hover:text-[#1B4332] hover:decoration-[#1B4332] [overflow-wrap:anywhere]"
+      >
+        {url}
+      </a>,
+    );
+    if (trailing) parts.push(trailing);
+    lastIndex = start + raw.length;
+  }
+
+  if (lastIndex === 0) return text;
+  if (lastIndex < text.length) parts.push(text.slice(lastIndex));
+  return <>{parts}</>;
+}

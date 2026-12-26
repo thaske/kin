@@ -27,7 +27,7 @@ import {
 import { CommandSearch } from "../components/CommandSearch";
 import { TopNavBar } from "../components/NavigationChrome";
 import { PersonFormDialog } from "../components/PersonFormDialog";
-import { Avatar, Badge, Button } from "../components/ui/primitives";
+import { Avatar, Badge, Button, LinkedText } from "../components/ui/primitives";
 import { cn, formatDate, fullName } from "../lib/utils";
 import { ProfileFamilyColumn } from "./profile/ProfileFamilyColumn";
 import { ProfileHintsTab } from "./profile/ProfileHintsTab";
@@ -342,8 +342,8 @@ export function PersonProfilePage() {
             </div>
 
             {profile.person.bio ? (
-              <p className="mt-5 text-[15px] leading-relaxed text-[#292524] whitespace-pre-wrap">
-                {profile.person.bio}
+              <p className="mt-5 text-[15px] leading-relaxed text-[#292524] whitespace-pre-wrap [overflow-wrap:anywhere]">
+                <LinkedText text={profile.person.bio} />
               </p>
             ) : (
               <p className="mt-5 text-sm text-[#78716C]">No biography yet.</p>

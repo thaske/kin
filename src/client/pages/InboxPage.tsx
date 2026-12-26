@@ -27,6 +27,7 @@ import {
   Badge,
   Button,
   Input,
+  LinkedText,
   Select,
   toneForValue,
 } from "../components/ui/primitives";
@@ -71,18 +72,18 @@ function NoteDetailPane({
   return (
     <div className="rounded-2xl border border-[#E5E0D5] bg-white p-6 shadow-2xs space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EFECE4] pb-4">
-        <div>
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
             <Badge tone={toneForValue(note.kind)}>{note.kind}</Badge>
             <Badge tone={toneForValue(note.status)}>{note.status}</Badge>
             <span className="text-xs text-[#78716C]">{note.created_at}</span>
           </div>
-          <h2 className="mt-2 text-xl font-bold tracking-tight text-[#1C1917]">
+          <h2 className="mt-2 text-xl font-bold tracking-tight text-[#1C1917] [overflow-wrap:anywhere]">
             {note.title || `Note #${note.id}`}
           </h2>
           {note.source ? (
-            <p className="mt-1 text-xs font-medium text-[#78716C]">
-              Source: {note.source}
+            <p className="mt-1 text-xs font-medium text-[#78716C] [overflow-wrap:anywhere]">
+              Source: <LinkedText text={note.source} />
             </p>
           ) : null}
         </div>
@@ -105,8 +106,8 @@ function NoteDetailPane({
         </div>
       </div>
 
-      <div className="rounded-xl bg-[#FAF9F6] border border-[#EFECE4] p-4 text-sm leading-relaxed text-[#292524] whitespace-pre-wrap">
-        {note.body}
+      <div className="rounded-xl bg-[#FAF9F6] border border-[#EFECE4] p-4 text-sm leading-relaxed text-[#292524] whitespace-pre-wrap [overflow-wrap:anywhere]">
+        <LinkedText text={note.body} />
       </div>
 
       {note.file_path ? (
@@ -332,7 +333,7 @@ export function InboxPage() {
         </div>
 
         <div className="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-5 rounded-2xl border border-[#E5E0D5] bg-white shadow-2xs overflow-hidden">
+          <div className="lg:col-span-5 min-w-0 rounded-2xl border border-[#E5E0D5] bg-white shadow-2xs overflow-hidden">
             {isLoading ? (
               <div className="p-8 text-center text-sm text-[#78716C]">
                 Loading notes...
@@ -384,7 +385,7 @@ export function InboxPage() {
                           </Badge>
                         </div>
                       </div>
-                      <p className="mt-1.5 text-xs text-[#57534E] line-clamp-2">
+                      <p className="mt-1.5 text-xs text-[#57534E] line-clamp-2 [overflow-wrap:anywhere]">
                         {note.body}
                       </p>
                       <div className="mt-2 flex items-center gap-2 text-[11px] text-[#78716C]">
@@ -402,7 +403,7 @@ export function InboxPage() {
             )}
           </div>
 
-          <div className="lg:col-span-7">
+          <div className="lg:col-span-7 min-w-0">
             {selectedNote ? (
               <NoteDetailPane
                 note={selectedNote}

@@ -29,6 +29,7 @@ import {
   Avatar,
   Badge,
   Button,
+  LinkedText,
   Sheet,
   toneForValue,
 } from "../components/ui/primitives";
@@ -263,8 +264,8 @@ function InspectorHero({
         </div>
 
         {profile.person.bio ? (
-          <p className="mt-3 text-xs leading-relaxed text-[#44403C]">
-            {profile.person.bio}
+          <p className="mt-3 text-xs leading-relaxed text-[#44403C] [overflow-wrap:anywhere]">
+            <LinkedText text={profile.person.bio} />
           </p>
         ) : null}
 

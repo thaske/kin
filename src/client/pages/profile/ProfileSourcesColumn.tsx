@@ -1,7 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, FileText, Link2, Paperclip, Plus } from "lucide-react";
 import { api, type FactWithNotes, type Note } from "../../api";
-import { Badge, Button, toneForValue } from "../../components/ui/primitives";
+import {
+  Badge,
+  Button,
+  LinkedText,
+  toneForValue,
+} from "../../components/ui/primitives";
 import { cn, isImageFile } from "../../lib/utils";
 
 function SourceNoteCard({
@@ -38,13 +43,13 @@ function SourceNoteCard({
       </div>
 
       {note.source ? (
-        <p className="mt-1 text-[11px] font-medium text-[#78716C]">
-          Source: {note.source}
+        <p className="mt-1 text-[11px] font-medium text-[#78716C] [overflow-wrap:anywhere]">
+          Source: <LinkedText text={note.source} />
         </p>
       ) : null}
 
-      <p className="mt-2 text-xs leading-relaxed text-[#44403C] whitespace-pre-wrap line-clamp-4">
-        {note.body}
+      <p className="mt-2 text-xs leading-relaxed text-[#44403C] whitespace-pre-wrap line-clamp-4 [overflow-wrap:anywhere]">
+        <LinkedText text={note.body} />
       </p>
 
       {note.file_path ? (

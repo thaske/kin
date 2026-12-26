@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { api, type PendingReviewItem } from "../api";
 import { CommandSearch } from "../components/CommandSearch";
 import { TopNavBar } from "../components/NavigationChrome";
-import { Button } from "../components/ui/primitives";
+import { Button, LinkedText } from "../components/ui/primitives";
 import { formatDate, formatFactType } from "../lib/utils";
 
 function ReviewHintCard({
@@ -85,17 +85,17 @@ function ReviewHintCard({
 
       {item.note_body ? (
         <div className="mt-4 rounded-xl border border-[#E5E0D5] bg-[#FAF9F6] p-3.5 text-xs text-[#44403C]">
-          <div className="font-semibold text-[#1C1917]">
+          <div className="font-semibold text-[#1C1917] [overflow-wrap:anywhere]">
             {item.note_title || `Note #${item.note_id}`}
             {item.note_source ? (
               <span className="font-normal text-[#78716C]">
                 {" "}
-                — {item.note_source}
+                — <LinkedText text={item.note_source} />
               </span>
             ) : null}
           </div>
-          <p className="mt-1 whitespace-pre-wrap leading-relaxed">
-            {item.note_body}
+          <p className="mt-1 whitespace-pre-wrap leading-relaxed [overflow-wrap:anywhere]">
+            <LinkedText text={item.note_body} />
           </p>
         </div>
       ) : null}
