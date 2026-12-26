@@ -52,14 +52,17 @@ export function useTreeFocus(treeData: TreeData | undefined) {
   const [selection, setSelectedId] = useState<number | null>(null);
   // Goes up each time the tree is re-centred, so the camera knows to refit.
   const [fitRequest, setFitRequest] = useState(0);
-  const syncedFocusRef = useRef<number | null>(null);
+  // The URL lags behind our own moves, so only a change in it is news.
+  const seenUrlFocusRef = useRef<number | null>(null);
+  const seenDefaultRef = useRef<number | null>(null);
 
   const peopleById = useMemo(
     () => new Map((treeData?.people ?? []).map((p) => [p.id, p])),
     [treeData],
   );
   const defaultFocusId = useMemo(
-    () => (treeData ? pickDefaultFocusId(treeData) : null),
+    () =>
+      treeData ? (treeData.self_id ?? pickDefaultFocusId(treeData)) : null,
     [treeData],
   );
   const selectedId =
@@ -80,7 +83,6 @@ export function useTreeFocus(treeData: TreeData | undefined) {
 
   const syncUrl = useCallback(
     (personId: number, replace: boolean) => {
-      syncedFocusRef.current = personId;
       setSearchParams(
         personId === defaultFocusId ? {} : { focus: String(personId) },
         { replace },
@@ -92,12 +94,24 @@ export function useTreeFocus(treeData: TreeData | undefined) {
   // Start on the person in the URL, or the default one, once people exist.
   useEffect(() => {
     if (!treeData || history || urlFocus === null) return;
-    syncedFocusRef.current = urlFocus;
+    seenUrlFocusRef.current = urlFocus;
+    seenDefaultRef.current = defaultFocusId;
     recentre(
       createFocusHistory(createInitialTreeViewState(treeData, urlFocus)),
       focusParam,
     );
-  }, [treeData, history, urlFocus, focusParam, recentre]);
+  }, [treeData, history, urlFocus, focusParam, defaultFocusId, recentre]);
+
+  // A bare URL means the default person. When that becomes someone else, as
+  // after "This is me", name the current person instead of moving the tree.
+  useEffect(() => {
+    if (!history || defaultFocusId === seenDefaultRef.current) return;
+    seenDefaultRef.current = defaultFocusId;
+    const { focusId } = history.entries[history.index];
+    if (!peopleById.has(focusId)) return;
+    seenUrlFocusRef.current = urlFocus;
+    syncUrl(focusId, true);
+  }, [history, peopleById, defaultFocusId, urlFocus, syncUrl]);
 
   // Drop people who no longer exist from the trail.
   useEffect(() => {
@@ -118,8 +132,8 @@ export function useTreeFocus(treeData: TreeData | undefined) {
   // Follow browser Back/Forward and links to `?focus=<id>`.
   useEffect(() => {
     if (!treeData || !history || urlFocus === null) return;
-    if (urlFocus === syncedFocusRef.current) return;
-    syncedFocusRef.current = urlFocus;
+    if (urlFocus === seenUrlFocusRef.current) return;
+    seenUrlFocusRef.current = urlFocus;
     if (history.entries[history.index].focusId === urlFocus) return;
 
     const next = moveHistoryTo(history, treeData, urlFocus);

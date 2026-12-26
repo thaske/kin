@@ -180,6 +180,27 @@ export function deletePerson(id: number): void {
   getDb().query(`DELETE FROM people WHERE id = ?`).run(id);
 }
 
+/** The person using Kin, or null until they pick themselves. */
+export function getSelfId(): number | null {
+  const row = getDb()
+    .query<{ person_id: number }, []>(`SELECT person_id FROM self`)
+    .get();
+  return row?.person_id ?? null;
+}
+
+export function setSelf(personId: number | null): void {
+  if (personId === null) {
+    getDb().query(`DELETE FROM self`).run();
+    return;
+  }
+  if (!getPersonById(personId)) {
+    throw new Error(`Person #${personId} does not exist.`);
+  }
+  getDb()
+    .query(`INSERT OR REPLACE INTO self (id, person_id) VALUES (1, ?)`)
+    .run(personId);
+}
+
 /** Whether any person photo or note attachment still points at this upload. */
 export function isUploadInUse(filename: string): boolean {
   const row = getDb()

@@ -105,6 +105,8 @@ export interface TreeData {
   people: TreePerson[];
   parent_child: ParentChildEdge[];
   partnerships: Partnership[];
+  /** The person using Kin, once they have said "This is me". */
+  self_id: number | null;
 }
 
 export type GedcomImportMode = "merge" | "replace";

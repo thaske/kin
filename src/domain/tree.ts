@@ -1,5 +1,6 @@
 import { getDb } from "../db/database";
 import type { TreeData, TreePerson } from "../shared/types";
+import { getSelfId } from "./people";
 import { listParentChildEdges, listPartnerships } from "./relationships";
 
 export function getTreeData(): TreeData {
@@ -25,5 +26,6 @@ export function getTreeData(): TreeData {
     people,
     parent_child: listParentChildEdges(),
     partnerships: listPartnerships(),
+    self_id: getSelfId(),
   };
 }

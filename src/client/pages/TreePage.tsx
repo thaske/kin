@@ -25,7 +25,7 @@ import { TreeEdgesSvg, TreePersonCard } from "../tree/TreeCanvasNodes";
 import { TreeControls, TreeStatusTray } from "../tree/TreeOverlays";
 import { useTreeCamera } from "../tree/useTreeCamera";
 import { useTreeFocus } from "../tree/useTreeFocus";
-import { getVisibleNodes } from "../tree/viewport";
+import { getVisibleNodes, type Point } from "../tree/viewport";
 
 const EMPTY_LAYOUT: TreeLayout = {
   nodes: [],
@@ -107,30 +107,36 @@ export function TreePage() {
     fitView,
     zoomBy,
     centerOn,
+    bringIntoView,
     anchorNode,
     pointerHandlers,
   } = useTreeCamera(layout, fitRequest, () => setSelectedId(null));
 
-  /** Selects someone, re-centring the tree if they are not currently shown. */
-  const focusPerson = useCallback(
-    (personId: number) => {
+  /**
+   * Selects someone, re-centring the tree if they are not currently shown.
+   * The view otherwise stays put unless `move` has to bring their card in.
+   */
+  const showPerson = useCallback(
+    (personId: number, move: (position: Point) => void) => {
       const position = layout.positions.get(personId);
       if (!position) {
         centerTreeOn(personId, true);
         return;
       }
       setSelectedId(personId);
-      centerOn(position);
+      move(position);
     },
-    [layout, centerTreeOn, centerOn, setSelectedId],
+    [layout, centerTreeOn, setSelectedId],
   );
+  const selectPerson = (personId: number) =>
+    showPerson(personId, bringIntoView);
 
   // Someone was just added or picked in search; wait until the tree has them.
   useEffect(() => {
     if (revealId === null || !viewState || !peopleById.has(revealId)) return;
     clearReveal();
-    focusPerson(revealId);
-  }, [revealId, viewState, peopleById, clearReveal, focusPerson]);
+    showPerson(revealId, centerOn);
+  }, [revealId, viewState, peopleById, clearReveal, showPerson, centerOn]);
 
   function toggle(
     node: LayoutNode,
@@ -180,7 +186,8 @@ export function TreePage() {
             node={node}
             selected={selectedId === node.personId}
             dimmed={Boolean(lineage && !lineage.has(node.personId))}
-            onSelect={focusPerson}
+            onSelect={selectPerson}
+            onRecentre={(id) => centerTreeOn(id, true)}
             onFocusTree={centerTreeOn}
             onToggleParents={(n) =>
               toggle(n, (v) => toggleNodeParents(v, n.personId, n.generation))
@@ -243,10 +250,11 @@ export function TreePage() {
       />
 
       <PersonInspectorSheet
+        treeData={treeData}
         personId={selectedId}
         focusPersonId={viewState?.focusId ?? null}
         onClose={() => setSelectedId(null)}
-        onFocusPerson={focusPerson}
+        onSelectPerson={selectPerson}
         onSetFocusTree={(id) => centerTreeOn(id, true)}
       />
       <NoteDialog

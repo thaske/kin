@@ -1,44 +1,48 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ArrowUpRight,
-  Calendar,
-  FileText,
+  ChevronDown,
   GitFork,
-  Leaf,
-  MapPin,
   Pencil,
   UserPlus,
-  Users,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { formatDate } from "../../shared/dates";
 import type {
   FactWithNotes,
   PersonProfile,
-  RelatedPerson,
   RelationKind,
+  TreeData,
 } from "../../shared/types";
 import { api } from "../api";
 import { AddRelativeDialog } from "../components/AddRelativeDialog";
+import { FactDialog } from "../components/FactDialog";
+import { NoteDialog } from "../components/NoteDialog";
 import { PersonForm } from "../components/PersonForm";
 import {
   Avatar,
-  Badge,
   Button,
   LinkedText,
   LoadError,
   Sheet,
-  toneForValue,
 } from "../components/ui/primitives";
+import { formatLifespan, fullName, isPendingHint } from "../lib/utils";
 import {
-  formatFactType,
-  formatLifespan,
-  fullName,
-  isPendingHint,
-} from "../lib/utils";
+  InspectorGaps,
+  InspectorHints,
+  InspectorLife,
+  InspectorNotes,
+} from "./InspectorSections";
+import {
+  buildLifeStory,
+  findGaps,
+  getAliases,
+  type ProfileGap,
+} from "./lifeEvents";
+import { describeRelationship } from "./relationship";
+import { buildTreeGraph } from "./state";
 
 const RELATIONS: Array<{ relation: RelationKind; label: string }> = [
   { relation: "parent", label: "Parent" },
@@ -47,177 +51,131 @@ const RELATIONS: Array<{ relation: RelationKind; label: string }> = [
   { relation: "sibling", label: "Sibling" },
 ];
 
-function RelativeRow({
-  person,
-  subtitle,
-  onFocus,
+function AddRelativeMenu({
+  onAdd,
 }: {
-  person: RelatedPerson;
-  subtitle?: string;
-  onFocus: (id: number) => void;
+  onAdd: (relation: RelationKind) => void;
 }) {
-  return (
-    <button
-      type="button"
-      onClick={() => onFocus(person.id)}
-      className="flex w-full items-center gap-2.5 rounded-xl border border-transparent px-2.5 py-2 text-left hover:border-line hover:bg-panel transition-colors cursor-pointer"
-    >
-      <Avatar person={person} size="sm" />
-      <div className="min-w-0 flex-1">
-        <div className="text-sm font-medium text-ink truncate">
-          {fullName(person)}
-        </div>
-        <div className="text-[11px] text-ink-subtle truncate">
-          {subtitle ?? formatLifespan(person.birth_date, person.death_date)}
-        </div>
-      </div>
-    </button>
-  );
-}
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
 
-function InspectorFamilySection({
-  profile,
-  onFocusPerson,
-}: {
-  profile: PersonProfile;
-  onFocusPerson: (id: number) => void;
-}) {
-  const hasAny =
-    profile.parents.length > 0 ||
-    profile.partners.length > 0 ||
-    profile.children.length > 0 ||
-    profile.siblings.length > 0;
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!containerRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // Escape closes just the menu, not the panel around it.
+      e.stopPropagation();
+      setOpen(false);
+      toggleRef.current?.focus();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
 
   return (
-    <div className="p-5 space-y-4">
-      <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-ink-subtle">
-        <Users className="h-3.5 w-3.5" />
-        Immediate Family
-      </div>
-
-      {profile.parents.length > 0 ? (
-        <div>
-          <div className="text-[11px] font-medium text-ink-subtle mb-1">
-            Parents
-          </div>
-          {profile.parents.map((p) => (
-            <RelativeRow key={p.id} person={p} onFocus={onFocusPerson} />
-          ))}
-        </div>
-      ) : null}
-
-      {profile.partners.length > 0 ? (
-        <div>
-          <div className="text-[11px] font-medium text-ink-subtle mb-1">
-            Spouse / Partner
-          </div>
-          {profile.partners.map((p) => (
-            <RelativeRow
-              key={p.id}
-              person={p}
-              subtitle={
-                p.start_date
-                  ? `${p.relation_type === "married" ? "m." : "partner"} ${formatDate(p.start_date)}`
-                  : formatLifespan(p.birth_date, p.death_date)
-              }
-              onFocus={onFocusPerson}
-            />
-          ))}
-        </div>
-      ) : null}
-
-      {profile.children.length > 0 ? (
-        <div>
-          <div className="text-[11px] font-medium text-ink-subtle mb-1">
-            Children ({profile.children.length})
-          </div>
-          {profile.children.map((c) => (
-            <RelativeRow key={c.id} person={c} onFocus={onFocusPerson} />
-          ))}
-        </div>
-      ) : null}
-
-      {profile.siblings.length > 0 ? (
-        <div>
-          <div className="text-[11px] font-medium text-ink-subtle mb-1">
-            Siblings ({profile.siblings.length})
-          </div>
-          {profile.siblings.map((s) => (
-            <RelativeRow key={s.id} person={s} onFocus={onFocusPerson} />
-          ))}
-        </div>
-      ) : null}
-
-      {!hasAny ? (
-        <p className="text-xs text-ink-subtle">No family links yet.</p>
-      ) : null}
-    </div>
-  );
-}
-
-function InspectorFactsSection({
-  personId,
-  facts,
-}: {
-  personId: number;
-  facts: FactWithNotes[];
-}) {
-  return (
-    <div className="p-5 space-y-2.5">
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
-          Key Facts ({facts.length})
-        </span>
-        <Link
-          to={`/people/${personId}`}
-          className="text-xs font-medium text-leaf hover:underline"
-        >
-          Timeline →
-        </Link>
-      </div>
-      {facts.length === 0 ? (
-        <p className="text-xs text-ink-subtle">No facts yet.</p>
-      ) : (
-        <div className="space-y-2">
-          {facts.slice(0, 4).map((f) => (
-            <div
-              key={f.id}
-              className="rounded-xl border border-line-soft bg-panel p-3"
+    <div ref={containerRef} className="relative">
+      <Button
+        ref={toggleRef}
+        size="sm"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <UserPlus className="h-3.5 w-3.5" />
+        Add relative
+        <ChevronDown className="h-3 w-3 text-ink-subtle" />
+      </Button>
+      {open ? (
+        <div className="absolute left-0 top-full z-10 mt-1 w-full rounded-xl border border-line-strong bg-white p-1 shadow-xl">
+          {RELATIONS.map(({ relation, label }) => (
+            <button
+              key={relation}
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onAdd(relation);
+              }}
+              className="block w-full cursor-pointer rounded-lg px-2.5 py-1.5 text-left text-xs text-ink hover:bg-hover"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-ink">
-                  {formatFactType(f.type)}
-                </span>
-                <Badge tone={toneForValue(f.confidence)}>{f.confidence}</Badge>
-              </div>
-              <p className="mt-1 text-xs text-ink-soft">{f.value}</p>
-              {f.date || f.place ? (
-                <div className="mt-1.5 flex flex-wrap gap-3 text-[11px] text-ink-subtle">
-                  {f.date ? (
-                    <span className="inline-flex items-center gap-1">
-                      <Calendar className="h-3 w-3" />
-                      {formatDate(f.date)}
-                    </span>
-                  ) : null}
-                  {f.place ? (
-                    <span className="inline-flex items-center gap-1">
-                      <MapPin className="h-3 w-3" />
-                      {f.place}
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
+              {label}
+            </button>
           ))}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
 
-function InspectorHero({
+/** How this person relates to the user, or a way to say "This is me". */
+function InspectorRelationship({
+  person,
+  treeData,
+}: {
+  person: PersonProfile["person"];
+  treeData: TreeData;
+}) {
+  const selfId = treeData.self_id;
+  const setSelf = useMutation({ mutationFn: api.setSelf });
+  const relationship = useMemo(
+    () =>
+      selfId === null
+        ? null
+        : describeRelationship(buildTreeGraph(treeData), selfId, person.id),
+    [treeData, selfId, person.id],
+  );
+  const linkClass =
+    "cursor-pointer text-xs font-medium text-leaf hover:underline disabled:opacity-50";
+
+  if (selfId === null) {
+    if (person.death_date) return null;
+    return (
+      <button
+        type="button"
+        className={`mt-1 block ${linkClass}`}
+        title="Show how everyone is related to you, and start the tree here"
+        disabled={setSelf.isPending}
+        onClick={() => setSelf.mutate(person.id)}
+      >
+        This is me
+      </button>
+    );
+  }
+  if (selfId === person.id) {
+    return (
+      <p className="mt-1 flex items-baseline gap-2 text-sm font-medium text-leaf-dark">
+        This is you
+        <button
+          type="button"
+          className={linkClass}
+          disabled={setSelf.isPending}
+          onClick={() => setSelf.mutate(null)}
+        >
+          Not me
+        </button>
+      </p>
+    );
+  }
+  return relationship ? (
+    <p className="mt-1 text-sm font-medium text-leaf-dark">
+      Your {relationship}
+    </p>
+  ) : (
+    <p className="mt-1 text-xs text-ink-subtle">
+      No close link to you in this tree
+    </p>
+  );
+}
+
+function InspectorIdentity({
   profile,
-  pendingHintsCount,
+  treeData,
   isFocusPerson,
   onClose,
   onEdit,
@@ -225,191 +183,209 @@ function InspectorHero({
   onSetFocusTree,
 }: {
   profile: PersonProfile;
-  pendingHintsCount: number;
+  treeData: TreeData;
   isFocusPerson: boolean;
   onClose: () => void;
   onEdit: () => void;
   onAddRelative: (relation: RelationKind) => void;
-  onSetFocusTree?: (id: number) => void;
+  onSetFocusTree: (id: number) => void;
 }) {
-  const lifespan = formatLifespan(
-    profile.person.birth_date,
-    profile.person.death_date,
+  const { person } = profile;
+  const lifespan = formatLifespan(person.birth_date, person.death_date);
+  const aliases = getAliases(profile);
+
+  return (
+    <div className="p-5">
+      <div className="flex items-start gap-3.5">
+        <Avatar person={person} size="lg" />
+        <div className="min-w-0 flex-1 pt-0.5 [overflow-wrap:anywhere]">
+          <h2 className="text-xl font-bold leading-tight tracking-tight text-ink">
+            {fullName(person)}
+          </h2>
+          <InspectorRelationship person={person} treeData={treeData} />
+          {lifespan ? (
+            <p className="mt-1 text-xs text-ink-muted">{lifespan}</p>
+          ) : null}
+          {aliases.length > 0 ? (
+            <p className="mt-0.5 text-xs text-ink-subtle">
+              Also known as {aliases.join(", ")}
+            </p>
+          ) : null}
+          <Link
+            to={`/people/${person.id}`}
+            className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-leaf hover:underline"
+          >
+            Open full profile
+            <ArrowUpRight className="h-3 w-3" />
+          </Link>
+        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="-mr-1.5 -mt-1 shrink-0"
+          onClick={onClose}
+          aria-label="Close panel"
+        >
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
+
+      {person.bio ? (
+        <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-ink-soft [overflow-wrap:anywhere]">
+          <LinkedText text={person.bio} />
+        </p>
+      ) : null}
+
+      <div className="mt-4 flex flex-wrap items-center gap-1.5">
+        <Button size="sm" onClick={onEdit}>
+          <Pencil className="h-3.5 w-3.5" />
+          Edit
+        </Button>
+        <AddRelativeMenu onAdd={onAddRelative} />
+        {isFocusPerson ? null : (
+          <Button
+            size="sm"
+            title={`Draw the tree around ${person.first_name}`}
+            onClick={() => onSetFocusTree(person.id)}
+          >
+            <GitFork className="h-3.5 w-3.5 rotate-180" />
+            Center tree
+          </Button>
+        )}
+      </div>
+    </div>
   );
+}
+
+type InspectorDialog =
+  | { kind: "relative"; relation: RelationKind }
+  | { kind: "fact"; fact?: FactWithNotes }
+  | { kind: "note" };
+
+function InspectorDialogs({
+  profile,
+  dialog,
+  onClose,
+}: {
+  profile: PersonProfile;
+  dialog: InspectorDialog | null;
+  onClose: () => void;
+}) {
+  switch (dialog?.kind) {
+    case "relative":
+      return (
+        <AddRelativeDialog
+          profile={profile}
+          relation={dialog.relation}
+          onClose={onClose}
+        />
+      );
+    case "fact":
+      return (
+        <FactDialog
+          open
+          onClose={onClose}
+          personId={profile.person.id}
+          fact={dialog.fact}
+        />
+      );
+    case "note":
+      return (
+        <NoteDialog
+          open
+          onClose={onClose}
+          defaultPersonId={profile.person.id}
+        />
+      );
+    default:
+      return null;
+  }
+}
+
+/** Everything about one person that the tree itself does not show. */
+function InspectorBody({
+  profile,
+  treeData,
+  isFocusPerson,
+  onClose,
+  onEdit,
+  onSelectPerson,
+  onSetFocusTree,
+}: {
+  profile: PersonProfile;
+  treeData: TreeData;
+  isFocusPerson: boolean;
+  onClose: () => void;
+  onEdit: () => void;
+  onSelectPerson: (id: number) => void;
+  onSetFocusTree: (id: number) => void;
+}) {
+  const [dialog, setDialog] = useState<InspectorDialog | null>(null);
+  const addRelative = (relation: RelationKind) =>
+    setDialog({ kind: "relative", relation });
+  const fillGap = (gap: ProfileGap) =>
+    gap === "birth" || gap === "death" ? onEdit() : addRelative("parent");
 
   return (
     <>
-      <div className="p-5 bg-gradient-to-b from-panel to-white">
-        <div className="flex items-start gap-3.5">
-          <Avatar person={profile.person} size="lg" />
-          <div className="min-w-0 flex-1 pt-0.5">
-            <h2 className="text-xl font-bold tracking-tight text-ink leading-tight">
-              {fullName(profile.person)}
-            </h2>
-            {lifespan ? (
-              <p className="mt-1 text-xs text-ink-muted">{lifespan}</p>
-            ) : null}
-            {pendingHintsCount > 0 ? (
-              <div className="mt-2">
-                <Badge tone="leaf">
-                  <Leaf className="h-3 w-3" />
-                  {pendingHintsCount} hint{pendingHintsCount > 1 ? "s" : ""}
-                </Badge>
-              </div>
-            ) : null}
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="-mr-1.5 -mt-1 shrink-0"
-            onClick={onClose}
-            aria-label="Close panel"
-          >
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
-
-        {profile.person.bio ? (
-          <p className="mt-3 text-xs leading-relaxed text-ink-soft [overflow-wrap:anywhere]">
-            <LinkedText text={profile.person.bio} />
-          </p>
-        ) : null}
-
-        <div className="mt-4 flex items-center gap-2">
-          <Link
-            to={`/people/${profile.person.id}`}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-leaf px-3 py-2 text-xs font-medium text-white hover:bg-leaf-dark transition-colors"
-          >
-            Open Full Profile
-            <ArrowUpRight className="h-3.5 w-3.5" />
-          </Link>
-          <Button variant="outline" size="sm" onClick={onEdit}>
-            <Pencil className="h-3.5 w-3.5" />
-            Edit
-          </Button>
-        </div>
-
-        {onSetFocusTree && !isFocusPerson ? (
-          <Button
-            variant="outline"
-            size="sm"
-            className="mt-2 w-full justify-center"
-            onClick={() => onSetFocusTree(profile.person.id)}
-          >
-            <GitFork className="h-3.5 w-3.5 rotate-180" />
-            Center tree on {profile.person.first_name}
-          </Button>
-        ) : null}
+      <div className="divide-y divide-line-soft">
+        <InspectorIdentity
+          profile={profile}
+          treeData={treeData}
+          isFocusPerson={isFocusPerson}
+          onClose={onClose}
+          onEdit={onEdit}
+          onAddRelative={addRelative}
+          onSetFocusTree={onSetFocusTree}
+        />
+        <InspectorHints
+          hints={profile.facts.filter(isPendingHint)}
+          notes={profile.notes}
+        />
+        <InspectorLife
+          story={buildLifeStory(profile)}
+          onAddFact={() => setDialog({ kind: "fact" })}
+          onEditFact={(fact) => setDialog({ kind: "fact", fact })}
+          onEditPerson={onEdit}
+          onOpenPerson={onSelectPerson}
+        />
+        <InspectorNotes
+          notes={profile.notes}
+          onAddNote={() => setDialog({ kind: "note" })}
+        />
+        <InspectorGaps
+          gaps={findGaps(profile, new Date().getFullYear())}
+          person={profile.person}
+          onFill={fillGap}
+        />
       </div>
-
-      <div className="px-5 py-3.5 bg-panel/60">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-subtle mb-2">
-          Add relative
-        </div>
-        <div className="grid grid-cols-2 gap-1.5">
-          {RELATIONS.map(({ relation, label }) => (
-            <Button
-              key={relation}
-              size="sm"
-              className="justify-center px-2"
-              onClick={() => onAddRelative(relation)}
-            >
-              <UserPlus className="h-3 w-3" />
-              {label}
-            </Button>
-          ))}
-        </div>
-      </div>
+      <InspectorDialogs
+        profile={profile}
+        dialog={dialog}
+        onClose={() => setDialog(null)}
+      />
     </>
   );
 }
 
-function InspectorBody({
-  profile,
-  confirmedFacts,
-  pendingHintsCount,
-  editing,
-  isFocusPerson,
-  onClose,
-  onEdit,
-  onCancelEdit,
-  onFocusPerson,
-  onSetFocusTree,
-  onAddRelative,
-}: {
-  profile: PersonProfile;
-  confirmedFacts: FactWithNotes[];
-  pendingHintsCount: number;
-  editing: boolean;
-  isFocusPerson: boolean;
-  onClose: () => void;
-  onEdit: () => void;
-  onCancelEdit: () => void;
-  onFocusPerson: (id: number) => void;
-  onSetFocusTree?: (id: number) => void;
-  onAddRelative: (relation: RelationKind) => void;
-}) {
-  return (
-    <div className="divide-y divide-line-soft">
-      {editing ? (
-        <div className="p-5">
-          <PersonForm
-            key={profile.person.id}
-            person={profile.person}
-            onCancel={onCancelEdit}
-            onSaved={onCancelEdit}
-          />
-        </div>
-      ) : (
-        <InspectorHero
-          profile={profile}
-          pendingHintsCount={pendingHintsCount}
-          isFocusPerson={isFocusPerson}
-          onClose={onClose}
-          onEdit={onEdit}
-          onAddRelative={onAddRelative}
-          onSetFocusTree={onSetFocusTree}
-        />
-      )}
-      <InspectorFamilySection profile={profile} onFocusPerson={onFocusPerson} />
-      <InspectorFactsSection
-        personId={profile.person.id}
-        facts={confirmedFacts}
-      />
-      <div className="px-5 py-3.5 flex items-center justify-between text-xs text-ink-muted">
-        <span className="inline-flex items-center gap-1.5">
-          <FileText className="h-3.5 w-3.5 text-ink-subtle" />
-          {profile.notes.length} linked source note
-          {profile.notes.length === 1 ? "" : "s"}
-        </span>
-        <Link
-          to={`/people/${profile.person.id}?tab=sources`}
-          className="font-medium text-leaf hover:underline"
-        >
-          View notes →
-        </Link>
-      </div>
-    </div>
-  );
-}
-
 export function PersonInspectorSheet({
+  treeData,
   personId,
   focusPersonId,
   onClose,
-  onFocusPerson,
+  onSelectPerson,
   onSetFocusTree,
 }: {
+  treeData: TreeData | undefined;
   personId: number | null;
-  focusPersonId?: number | null;
+  focusPersonId: number | null;
   onClose: () => void;
-  onFocusPerson: (id: number) => void;
-  onSetFocusTree?: (id: number) => void;
+  onSelectPerson: (id: number) => void;
+  onSetFocusTree: (id: number) => void;
 }) {
   const [editingPersonId, setEditingPersonId] = useState<number | null>(null);
-  const [relation, setRelation] = useState<RelationKind | null>(null);
-
   const editing = personId !== null && editingPersonId === personId;
+  const stopEditing = () => setEditingPersonId(null);
 
   const {
     data: profile,
@@ -421,14 +397,10 @@ export function PersonInspectorSheet({
     enabled: personId !== null,
   });
 
-  const facts = profile?.facts ?? [];
-  const pendingHints = facts.filter(isPendingHint);
-  const confirmedFacts = facts.filter((f) => !isPendingHint(f));
-
   const sheetTitle = editing ? (
     <button
       type="button"
-      onClick={() => setEditingPersonId(null)}
+      onClick={stopEditing}
       className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink hover:text-leaf cursor-pointer"
     >
       <ArrowLeft className="h-4 w-4" />
@@ -436,50 +408,61 @@ export function PersonInspectorSheet({
     </button>
   ) : undefined;
 
-  return (
-    <>
-      <Sheet open={personId !== null} onClose={onClose} title={sheetTitle}>
-        {!profile ? (
-          <div className="flex items-start justify-between p-5 text-sm text-ink-subtle">
-            {error ? (
-              <LoadError error={error} onRetry={refetch} />
-            ) : (
-              <span>Loading profile...</span>
-            )}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="-mr-1.5"
-              onClick={onClose}
-              aria-label="Close panel"
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-        ) : (
-          <InspectorBody
-            profile={profile}
-            confirmedFacts={confirmedFacts}
-            pendingHintsCount={pendingHints.length}
-            editing={editing}
-            isFocusPerson={focusPersonId === profile.person.id}
-            onClose={onClose}
-            onEdit={() => setEditingPersonId(personId)}
-            onCancelEdit={() => setEditingPersonId(null)}
-            onFocusPerson={onFocusPerson}
-            onSetFocusTree={onSetFocusTree}
-            onAddRelative={setRelation}
+  function renderContent() {
+    if (!profile || !treeData) {
+      return (
+        <div className="flex items-start justify-between p-5 text-sm text-ink-subtle">
+          {error ? (
+            <LoadError error={error} onRetry={refetch} />
+          ) : (
+            <span>Loading profile...</span>
+          )}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="-mr-1.5"
+            onClick={onClose}
+            aria-label="Close panel"
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+      );
+    }
+    if (editing) {
+      return (
+        <div className="p-5">
+          <PersonForm
+            key={profile.person.id}
+            person={profile.person}
+            onCancel={stopEditing}
+            onSaved={stopEditing}
           />
-        )}
-      </Sheet>
+        </div>
+      );
+    }
+    return (
+      <InspectorBody
+        profile={profile}
+        treeData={treeData}
+        isFocusPerson={focusPersonId === profile.person.id}
+        onClose={onClose}
+        onEdit={() => setEditingPersonId(personId)}
+        onSelectPerson={onSelectPerson}
+        onSetFocusTree={onSetFocusTree}
+      />
+    );
+  }
 
-      {profile && relation ? (
-        <AddRelativeDialog
-          profile={profile}
-          relation={relation}
-          onClose={() => setRelation(null)}
-        />
-      ) : null}
-    </>
+  return (
+    // Keyed so that each person starts scrolled to the top.
+    <Sheet
+      key={personId}
+      open={personId !== null}
+      onClose={onClose}
+      title={sheetTitle}
+    >
+      {renderContent()}
+    </Sheet>
   );
 }

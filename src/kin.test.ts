@@ -34,7 +34,12 @@ const {
   applyWheelZoom,
   getConnectorStrokeWidths,
   getVisibleNodes,
+  panCardIntoView,
 } = await import("./client/tree/viewport");
+const { buildLifeStory, findGaps, getAliases } = await import(
+  "./client/tree/lifeEvents"
+);
+const { describeRelationship } = await import("./client/tree/relationship");
 
 afterAll(() => {
   rmSync(tempDir, { recursive: true, force: true });
@@ -629,7 +634,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
         end_date: null,
       },
     ];
-    return { people, parent_child, partnerships };
+    return { people, parent_child, partnerships, self_id: null };
   }
 
   function assertNoOverlaps(layout: ReturnType<typeof computeTreeLayout>) {
@@ -795,6 +800,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
           created_by: "user" as const,
         },
       ],
+      self_id: null,
       partnerships: [
         {
           id: 1,
@@ -893,6 +899,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
           created_by: "user" as const,
         },
       ],
+      self_id: null,
       partnerships: [
         {
           id: 1,
@@ -1080,6 +1087,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
           created_by: "user" as const,
         },
       ],
+      self_id: null,
       partnerships: [
         {
           id: 1,
@@ -1211,6 +1219,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
           created_by: "user" as const,
         },
       ],
+      self_id: null,
       partnerships: [
         {
           id: 1,
@@ -1397,6 +1406,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
           created_by: "user" as const,
         },
       ],
+      self_id: null,
       partnerships: [
         {
           id: 1,
@@ -1526,6 +1536,374 @@ describe("tree visibility, expand/collapse, and layout", () => {
     );
     expect(culled.length).toBeLessThan(layout.nodes.length);
     expect(culled.some((n) => n.personId === farSelectedId)).toBe(true);
+  });
+});
+
+describe("person inspector", () => {
+  type Profile = Parameters<typeof buildLifeStory>[0];
+  type Relative = Profile["partners"][number];
+  type ProfileFact = Profile["facts"][number];
+
+  let nextId = 100;
+  const base = {
+    last_name: null,
+    birth_date: null,
+    death_date: null,
+    bio: null,
+    photo_path: null,
+    gender: null,
+    external_id: null,
+    created_by: "user" as const,
+  };
+  const relative = (
+    first_name: string,
+    relation_type: string,
+    rest: Partial<Relative> = {},
+  ): Relative => ({
+    ...base,
+    id: nextId++,
+    first_name,
+    relation_type,
+    ...rest,
+  });
+  const fact = (
+    type: string,
+    value: string,
+    rest: Partial<ProfileFact> = {},
+  ): ProfileFact => ({
+    id: nextId++,
+    person_id: 1,
+    type,
+    value,
+    date: null,
+    place: null,
+    confidence: "verified",
+    created_by: "user",
+    notes: [],
+    ...rest,
+  });
+  const profile = (
+    rest: Omit<Partial<Profile>, "person"> & {
+      person?: Partial<Profile["person"]>;
+    } = {},
+  ): Profile => ({
+    parents: [],
+    children: [],
+    partners: [],
+    siblings: [],
+    facts: [],
+    notes: [],
+    ...rest,
+    person: { ...base, id: 1, first_name: "Ada", ...rest.person },
+  });
+  const titles = (events: ReturnType<typeof buildLifeStory>["dated"]) =>
+    events.map((e) => [e.title, e.person?.name].filter(Boolean).join(" "));
+
+  test("tells one life from facts, marriages and children in order", () => {
+    const { dated, undated } = buildLifeStory(
+      profile({
+        person: { birth_date: "1900-06-01", death_date: "1971" },
+        partners: [
+          relative("Ben", "married", { start_date: "1925-03-02" }),
+          relative("Cy", "partner", { start_date: "1950" }),
+          relative("Dov", "married"),
+        ],
+        children: [
+          relative("Eve", "biological", {
+            birth_date: "1971-02-01",
+            gender: "female",
+          }),
+          relative("Flo", "step", { birth_date: "1920" }),
+          relative("Gus", "biological"),
+        ],
+        facts: [
+          fact("burial", "Mount Hope"),
+          fact("occupation", "Baker"),
+          fact("birth", "Rome", { place: "Rome" }),
+          fact("marriage", "License index", { date: "1925" }),
+          fact("residence", "Hinted", {
+            created_by: "agent",
+            confidence: "proposed",
+          }),
+          fact("aka", "Adele"),
+        ],
+      }),
+    );
+    // Neither the marriage nor the birth and death appear twice.
+    expect(titles(dated)).toEqual([
+      "Birth",
+      "Married Ben",
+      "Partner of Cy",
+      "Daughter born Eve",
+      "Death",
+      "Burial",
+    ]);
+    expect(dated[0].date).toBe("1900-06-01");
+    expect(dated[2].age).toBe("50");
+    expect(titles(undated)).toEqual(["Occupation"]);
+  });
+
+  test("does not guess which marriage a fact is about", () => {
+    const { dated } = buildLifeStory(
+      profile({
+        partners: [
+          relative("Ben", "married", { start_date: "1925" }),
+          relative("Cy", "married", { start_date: "1940" }),
+        ],
+        facts: [fact("marriage", "Rome", { date: "1933" })],
+      }),
+    );
+    expect(titles(dated)).toEqual(["Married Ben", "Marriage", "Married Cy"]);
+  });
+
+  test("shows a place that the value repeats only once", () => {
+    const details = (value: string, place: string | null) =>
+      buildLifeStory(profile({ facts: [fact("residence", value, { place })] }))
+        .undated[0].details;
+    expect(details("Bronx, NY", "Bronx, NY")).toEqual(["Bronx, NY"]);
+    expect(details("Bronx, NY — (1991-2020)", "Bronx, NY")).toEqual([
+      "Bronx, NY",
+      "(1991-2020)",
+    ]);
+    expect(details("1930 Census", "Bronx, NY")).toEqual([
+      "1930 Census",
+      "Bronx, NY",
+    ]);
+    expect(details("Yorkshire", "York")).toEqual(["Yorkshire", "York"]);
+    expect(details("Residence", null)).toEqual([]);
+  });
+
+  test("lists what is missing without assuming anyone has died", () => {
+    expect(findGaps(profile(), 2026)).toEqual(["birth", "parents"]);
+    const mother = relative("Mo", "biological");
+    const born = (birth_date: string) =>
+      profile({ person: { birth_date }, parents: [mother] });
+    expect(findGaps(born("1980"), 2026)).toEqual(["parent"]);
+    expect(findGaps(born("1880"), 2026)).toEqual(["death", "parent"]);
+    expect(getAliases(profile({ facts: [fact("aka", "Adele")] }))).toEqual([
+      "Adele",
+    ]);
+  });
+
+  test("the camera only moves for cards that are hidden", () => {
+    const viewport = { width: 1400, height: 800 };
+    const insets = { top: 80, right: 430, bottom: 80, left: 20 };
+    const camera = { x: 0, y: 0, scale: 1 };
+    const pan = (x: number, y: number) =>
+      panCardIntoView(camera, viewport, { x, y }, insets);
+
+    expect(pan(500, 400)).toBe(camera);
+    // Under the panel: moves left until the card just clears it, no further.
+    expect(pan(1200, 400)).toEqual({
+      x: 970 - (1200 + NODE_WIDTH / 2),
+      y: 0,
+      scale: 1,
+    });
+    expect(pan(500, 0).y).toBe(80 + NODE_HEIGHT / 2);
+  });
+});
+
+describe("relationship to me", () => {
+  const ME = 1;
+  type Data = Parameters<typeof buildTreeGraph>[0];
+  type Partnering = Data["partnerships"][number];
+
+  /** Builds a tree from [parents, children] families and couples. */
+  function describeIn(
+    genders: Record<number, "male" | "female" | null>,
+    families: Array<[number[], number[], ("adoptive" | "step")?]>,
+    couples: Array<[number, number, Partial<Partnering>?]> = [],
+    deaths: Record<number, string> = {},
+  ) {
+    const people = Object.entries(genders).map(([id, gender]) => ({
+      id: Number(id),
+      first_name: `P${id}`,
+      last_name: null,
+      birth_date: null,
+      death_date: deaths[Number(id)] ?? null,
+      photo_path: null,
+      gender,
+      fact_count: 0,
+      note_count: 0,
+      pending_hint_count: 0,
+    }));
+    const parent_child = families.flatMap(([parents, children, type]) =>
+      parents.flatMap((parent_id) =>
+        children.map((child_id) => ({
+          parent_id,
+          child_id,
+          type: type ?? ("biological" as const),
+          created_by: "user" as const,
+        })),
+      ),
+    );
+    const partnerships = couples.map(([a, b, rest], i) => ({
+      id: i + 1,
+      person_a_id: Math.min(a, b),
+      person_b_id: Math.max(a, b),
+      type: "married" as const,
+      start_date: null,
+      end_date: null,
+      ...rest,
+    }));
+    const graph = buildTreeGraph({
+      people,
+      parent_child,
+      partnerships,
+      self_id: ME,
+    });
+    return (id: number) => describeRelationship(graph, ME, id);
+  }
+
+  test("names blood relatives", () => {
+    const of = describeIn(
+      {
+        1: null,
+        2: "male",
+        3: "female",
+        4: "male",
+        5: "male",
+        6: "male",
+        7: "male",
+        10: "female",
+        11: "male",
+        12: null,
+        13: "female",
+        14: "male",
+        15: "male",
+        20: "female",
+        21: null,
+        22: "male",
+        30: "female",
+        40: null,
+      },
+      [
+        [
+          [2, 3],
+          [1, 10],
+        ],
+        [[4], [2, 11]],
+        [[5], [4, 13]],
+        [[6], [5]],
+        [[7], [6]],
+        [[11], [12]],
+        [[12], [14]],
+        [[13], [15]],
+        [[10], [20]],
+        [[1], [21]],
+        [[21], [22]],
+        [[22], [30]],
+      ],
+    );
+    expect(of(ME)).toBeNull();
+    expect(of(2)).toBe("father");
+    expect(of(4)).toBe("grandfather");
+    expect(of(5)).toBe("great-grandfather");
+    expect(of(6)).toBe("great-great-grandfather");
+    expect(of(7)).toBe("3rd great-grandfather");
+    expect(of(10)).toBe("sister");
+    expect(of(20)).toBe("niece");
+    expect(of(11)).toBe("uncle");
+    expect(of(13)).toBe("great-aunt");
+    expect(of(12)).toBe("first cousin");
+    expect(of(14)).toBe("first cousin once removed");
+    expect(of(15)).toBe("first cousin once removed");
+    expect(of(21)).toBe("child");
+    expect(of(22)).toBe("grandson");
+    expect(of(30)).toBe("great-granddaughter");
+    expect(of(40)).toBeNull();
+  });
+
+  test("only calls siblings half when both have two known parents", () => {
+    const genders = { 1: null, 2: "male", 3: "female", 4: "female" } as const;
+    const people = { ...genders, 5: "male", 6: "male" } as const;
+    const of = describeIn(people, [
+      [[2, 3], [1]],
+      [[2, 4], [5]],
+      [[2], [6]],
+    ]);
+    expect(of(5)).toBe("half-brother");
+    expect(of(6)).toBe("brother");
+  });
+
+  test("names relatives by marriage, adoption and step links", () => {
+    const of = describeIn(
+      {
+        1: "male",
+        2: "female",
+        3: "female",
+        4: "male",
+        5: "male",
+        6: "female",
+        7: "male",
+        8: "female",
+        9: "male",
+        10: "female",
+        11: "male",
+        12: "female",
+        13: "male",
+      },
+      [
+        [[3], [2, 4]],
+        [[5], [1, 7]],
+        [[6], [9]],
+        [[13], [5, 11]],
+        [[10], [1], "adoptive"],
+        [[1], [8], "step"],
+      ],
+      [
+        [1, 2],
+        [5, 6],
+        [11, 12],
+      ],
+    );
+    expect(of(2)).toBe("wife");
+    expect(of(3)).toBe("mother-in-law");
+    expect(of(4)).toBe("brother-in-law");
+    expect(of(6)).toBe("stepmother");
+    expect(of(9)).toBe("stepbrother");
+    expect(of(8)).toBe("stepdaughter");
+    expect(of(10)).toBe("mother");
+    expect(of(12)).toBe("uncle's wife");
+  });
+
+  test("tells a separation from being widowed", () => {
+    const genders = { 1: null, 2: "female", 3: "female" } as const;
+    const ended = [[1, 2, { end_date: "1990-05" }]] as [
+      number,
+      number,
+      Partial<Partnering>,
+    ][];
+    const family: [number[], number[]][] = [[[3], [2]]];
+    const separated = describeIn(genders, family, ended);
+    expect(separated(2)).toBe("former wife");
+    expect(separated(3)).toBe("former wife's mother");
+    const widowed = describeIn(genders, family, ended, { 2: "1990" });
+    expect(widowed(2)).toBe("wife");
+    expect(widowed(3)).toBe("mother-in-law");
+  });
+
+  test("is stored once, and forgotten with the person", async () => {
+    const put = (person_id: number | null) =>
+      app.request("/api/self", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ person_id }),
+      });
+    const a = domain.createPerson({ first_name: "Self A" });
+    const b = domain.createPerson({ first_name: "Self B" });
+
+    expect(domain.getTreeData().self_id).toBeNull();
+    expect((await put(a.id)).status).toBe(200);
+    expect((await put(b.id)).status).toBe(200);
+    expect(domain.getTreeData().self_id).toBe(b.id);
+    expect((await put(999_999)).status).toBe(400);
+    domain.deletePerson(b.id);
+    expect(domain.getTreeData().self_id).toBeNull();
+    await put(a.id);
+    await put(null);
+    expect(domain.getTreeData().self_id).toBeNull();
+    domain.deletePerson(a.id);
   });
 });
 

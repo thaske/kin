@@ -110,6 +110,9 @@ export const api = {
   updatePerson: (id: number, data: FormData) =>
     request<Person>(`/api/people/${id}`, { method: "PATCH", body: data }),
 
+  setSelf: (personId: number | null) =>
+    jsonRequest<Ok>("/api/self", "PUT", { person_id: personId }),
+
   addRelative: (personId: number, data: RelativeInput) =>
     jsonRequest<Person>(`/api/people/${personId}/relatives`, "POST", data),
 

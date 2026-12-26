@@ -26,6 +26,8 @@ export const createPersonSchema = z.object({
 });
 export const updatePersonSchema = createPersonSchema.partial();
 
+export const selfSchema = z.object({ person_id: idSchema.nullable() });
+
 export const addRelativeSchema = z.object({
   relation: z.enum(["parent", "child", "partner", "sibling"]),
   person_id: idSchema.optional(),

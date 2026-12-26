@@ -484,6 +484,7 @@ export function TreePersonCard({
   selected,
   dimmed,
   onSelect,
+  onRecentre,
   onToggleParents,
   onToggleChildren,
   onToggleSiblings,
@@ -494,6 +495,8 @@ export function TreePersonCard({
   selected: boolean;
   dimmed: boolean;
   onSelect: (id: number) => void;
+  /** Double-click: draw the tree around this person. */
+  onRecentre: (id: number) => void;
   onToggleParents: (node: LayoutNode) => void;
   onToggleChildren: (node: LayoutNode) => void;
   onToggleSiblings: (node: LayoutNode) => void;
@@ -521,6 +524,7 @@ export function TreePersonCard({
           e.stopPropagation();
           onSelect(person.id);
         }}
+        onDoubleClick={() => onRecentre(person.id)}
         title={fullName(person)}
         className={cn(
           "group flex h-full w-full flex-col items-center rounded-xl border p-1.5 text-center transition-all duration-200 cursor-pointer",

@@ -18,6 +18,7 @@ import {
   applyWheelZoom,
   type Camera,
   type Point,
+  panCardIntoView,
   type ViewportSize,
   zoomAround,
 } from "./viewport";
@@ -26,6 +27,10 @@ const ANIMATION_MS = 300;
 const CLICK_SLOP_PX = 3;
 const FIT_PADDING_PX = 110;
 const INSPECTOR_WIDTH_PX = 390;
+/** Below this the inspector covers most of the tree, so nothing avoids it. */
+const INSPECTOR_BESIDE_TREE_PX = 900;
+/** Room for the floating toolbars above and below the tree. */
+const CARD_INSETS = { top: 76, right: 24, bottom: 76, left: 24 };
 
 type Gesture =
   | { mode: "none" }
@@ -138,13 +143,31 @@ export function useTreeCamera(
       const el = containerRef.current;
       if (!el) return;
       const { clientWidth: w, clientHeight: h } = el;
-      const centerX = w > 900 ? (w - INSPECTOR_WIDTH_PX) / 2 : w / 2;
+      const centerX =
+        w > INSPECTOR_BESIDE_TREE_PX ? (w - INSPECTOR_WIDTH_PX) / 2 : w / 2;
       const scale = Math.max(cameraRef.current.scale, 0.92);
       animateTo({
         x: centerX - pos.x * scale,
         y: h / 2 - pos.y * scale,
         scale,
       });
+    },
+    [animateTo],
+  );
+
+  /** Moves only as far as needed to show a card next to the inspector. */
+  const bringIntoView = useCallback(
+    (pos: Point) => {
+      const el = containerRef.current;
+      if (!el) return;
+      const { clientWidth: width, clientHeight: height } = el;
+      const inspector =
+        width > INSPECTOR_BESIDE_TREE_PX ? INSPECTOR_WIDTH_PX + 16 : 0;
+      const next = panCardIntoView(cameraRef.current, { width, height }, pos, {
+        ...CARD_INSETS,
+        right: CARD_INSETS.right + inspector,
+      });
+      if (next !== cameraRef.current) animateTo(next);
     },
     [animateTo],
   );
@@ -305,6 +328,7 @@ export function useTreeCamera(
     fitView,
     zoomBy,
     centerOn,
+    bringIntoView,
     anchorNode,
     pointerHandlers: {
       onPointerDown,

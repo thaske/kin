@@ -157,3 +157,50 @@ export function getConnectorStrokeWidths(scale: number): {
   const ringRadius = Math.min(6.5, Math.max(4, 2.8 / safeScale));
   return { bus, couple, halo, ringRadius };
 }
+
+export interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/** The smallest shift that puts `size` around `center` between the bounds. */
+function shiftInto(
+  center: number,
+  size: number,
+  min: number,
+  max: number,
+): number {
+  // Something larger than the space can only be centred in it.
+  if (size > max - min) return (min + max) / 2 - center;
+  if (center - size / 2 < min) return min - (center - size / 2);
+  if (center + size / 2 > max) return max - (center + size / 2);
+  return 0;
+}
+
+/**
+ * Pans just enough to bring a person's card fully into the part of the screen
+ * that `insets` leave free. Returns the same camera when it is already there.
+ */
+export function panCardIntoView(
+  camera: Camera,
+  viewport: ViewportSize,
+  position: Point,
+  insets: Insets,
+): Camera {
+  const dx = shiftInto(
+    camera.x + position.x * camera.scale,
+    NODE_WIDTH * camera.scale,
+    insets.left,
+    viewport.width - insets.right,
+  );
+  const dy = shiftInto(
+    camera.y + position.y * camera.scale,
+    NODE_HEIGHT * camera.scale,
+    insets.top,
+    viewport.height - insets.bottom,
+  );
+  if (dx === 0 && dy === 0) return camera;
+  return { ...camera, x: camera.x + dx, y: camera.y + dy };
+}

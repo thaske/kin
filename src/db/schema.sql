@@ -33,6 +33,12 @@ CREATE TABLE IF NOT EXISTS partnerships (
   CHECK (person_a_id < person_b_id)
 );
 
+-- At most one row: which person is the one using Kin ("This is me").
+CREATE TABLE IF NOT EXISTS self (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS notes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT,

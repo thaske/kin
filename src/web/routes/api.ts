@@ -22,6 +22,7 @@ import {
   getPersonById,
   isUploadInUse,
   listPeople,
+  setSelf,
   updatePerson,
 } from "../../domain/people";
 import { getPersonProfile } from "../../domain/profile";
@@ -55,6 +56,7 @@ import {
   importSchema,
   linkNoteSchema,
   noteFilterSchema,
+  selfSchema,
   tagPersonSchema,
   updateFactSchema,
   updateNoteSchema,
@@ -134,6 +136,13 @@ function registerPeopleApi(api: Hono): void {
     const photo = getPersonById(personId)?.photo_path;
     deletePerson(personId);
     await removeUnusedUpload(photo);
+    return c.json({ ok: true });
+  });
+}
+
+function registerSelfApi(api: Hono): void {
+  api.put("/self", async (c) => {
+    setSelf(selfSchema.parse(await c.req.json()).person_id);
     return c.json({ ok: true });
   });
 }
@@ -306,6 +315,7 @@ export function createApiRoutes(): Hono {
 
   api.get("/tree", (c) => c.json(getTreeData()));
   registerPeopleApi(api);
+  registerSelfApi(api);
   registerRelationshipsApi(api);
   registerFactsApi(api);
   registerNotesApi(api);
