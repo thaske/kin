@@ -311,6 +311,7 @@ export function TreePage() {
       <TreeStatusTray
         visibleCount={layout.positions.size}
         peopleCount={peopleById.size}
+        inspectorOpen={selectedId !== null}
         onHome={
           defaultFocusId !== null
             ? () => centerTreeOn(defaultFocusId)

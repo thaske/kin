@@ -16,16 +16,24 @@ import { cn } from "../lib/utils";
 export function TreeStatusTray({
   visibleCount,
   peopleCount,
+  inspectorOpen,
   onHome,
 }: {
   visibleCount: number;
   peopleCount: number;
+  inspectorOpen: boolean;
   onHome?: () => void;
 }) {
   const [legendOpen, setLegendOpen] = useState(false);
 
   return (
-    <div className="fixed bottom-4 left-4 z-30 flex items-end gap-2">
+    <div
+      className={cn(
+        "fixed bottom-4 left-4 z-30 flex items-end gap-2",
+        // Sits above the controls wherever the two do not fit side by side.
+        inspectorOpen ? "max-xl:bottom-19" : "max-md:bottom-19",
+      )}
+    >
       <div className="relative">
         {legendOpen ? (
           <div className="absolute bottom-full left-0 mb-2 w-60 rounded-xl border border-line-strong bg-white/95 backdrop-blur-md p-3 text-xs text-ink-soft shadow-xl space-y-2">

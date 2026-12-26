@@ -227,8 +227,8 @@ export function TreeBreadcrumbs({
       className={cn(
         "fixed bottom-[58px] left-4 z-30 flex items-center gap-1 rounded-2xl border border-line-strong bg-white/92 backdrop-blur-md p-1 shadow-lg transition-all duration-200",
         inspectorOpen
-          ? "max-w-[calc(100vw-434px)]"
-          : "max-w-[calc(100vw-32px)]",
+          ? "max-w-[calc(100vw-434px)] max-xl:bottom-[118px]"
+          : "max-w-[calc(100vw-32px)] max-md:bottom-[118px]",
       )}
     >
       <div className="flex items-center gap-0.5">
