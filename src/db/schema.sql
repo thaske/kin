@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS partnerships (
   type TEXT DEFAULT 'married' CHECK (type IN ('married', 'partner')),
   start_date TEXT,
   end_date TEXT,
+  created_by TEXT DEFAULT 'user' CHECK (created_by IN ('user', 'agent')),
   CHECK (person_a_id < person_b_id)
 );
 

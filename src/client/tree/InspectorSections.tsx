@@ -7,7 +7,12 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatDate } from "../../shared/dates";
-import type { FactWithNotes, Note, PersonProfile } from "../../shared/types";
+import type {
+  FactWithNotes,
+  Note,
+  Person,
+  PersonProfile,
+} from "../../shared/types";
 import { HintCard } from "../components/HintCard";
 import { Button, LinkedText } from "../components/ui/primitives";
 import { cn } from "../lib/utils";
@@ -50,9 +55,11 @@ function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
 export function InspectorHints({
   hints,
   notes,
+  person,
 }: {
   hints: FactWithNotes[];
   notes: Note[];
+  person: Person;
 }) {
   if (hints.length === 0) return null;
   const noteById = new Map(notes.map((note) => [note.id, note]));
@@ -65,6 +72,7 @@ export function InspectorHints({
             factId={hint.id}
             fact={hint}
             notes={hint.notes.map((note) => noteById.get(note.id) ?? note)}
+            vitals={person}
           />
         ))}
       </div>

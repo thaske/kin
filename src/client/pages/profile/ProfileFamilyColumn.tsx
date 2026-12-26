@@ -1,4 +1,4 @@
-import { Plus, X } from "lucide-react";
+import { Plus, Sparkles, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { formatDate } from "../../../shared/dates";
 import type {
@@ -37,6 +37,12 @@ function FamilyMemberRow({
               {fullName(person)}
             </span>
             {badge ? <Badge tone="stone">{badge}</Badge> : null}
+            {person.link_created_by === "agent" ? (
+              <Badge tone="stone">
+                <Sparkles className="h-2.5 w-2.5" />
+                agent
+              </Badge>
+            ) : null}
           </div>
           <div className="text-[11px] text-ink-subtle truncate">
             {subtitle ?? formatLifespan(person.birth_date, person.death_date)}

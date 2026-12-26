@@ -1,7 +1,7 @@
 import { getDb } from "../db/database";
 import type { InboxNote, Note, NoteKind, NoteStatus } from "../shared/types";
 import { requirePerson } from "./people";
-import { assertOneOf, cleanText, requireText } from "./validation";
+import { assertOneOf, cleanText, fillBlanks, requireText } from "./validation";
 
 const VALID_NOTE_KINDS = new Set<NoteKind>(["hearsay", "lead", "evidence"]);
 const VALID_NOTE_STATUSES = new Set<NoteStatus>([
@@ -211,6 +211,27 @@ export function updateNote(noteId: number, input: UpdateNoteInput): InboxNote {
   const updated = getInboxNoteById(noteId);
   if (!updated) throw new Error(`Note #${noteId} not found.`);
   return updated;
+}
+
+/** Lets an agent work on a note without replacing what it already says. */
+export function extendNote(
+  noteId: number,
+  input: {
+    title?: string | null;
+    source?: string | null;
+    status?: NoteStatus;
+    append?: string | null;
+  },
+): InboxNote {
+  const note = requireNote(noteId);
+  const changes: UpdateNoteInput = fillBlanks<Note>(note, {
+    title: cleanText(input.title),
+    source: cleanText(input.source),
+  });
+  if (input.status) changes.status = input.status;
+  const addition = cleanText(input.append);
+  if (addition) changes.body = `${note.body}\n\n${addition}`;
+  return updateNote(noteId, changes);
 }
 
 export function linkNoteToPerson(noteId: number, personId: number): void {

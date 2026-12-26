@@ -341,6 +341,7 @@ function InspectorBody({
         <InspectorHints
           hints={profile.facts.filter(isPendingHint)}
           notes={profile.notes}
+          person={profile.person}
         />
         <InspectorLife
           story={buildLifeStory(profile)}

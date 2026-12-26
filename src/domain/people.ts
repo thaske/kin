@@ -3,6 +3,7 @@ import type { CreatedBy, Gender, Person, PersonSummary } from "../shared/types";
 import {
   assertOneOf,
   cleanText,
+  fillBlanks,
   parseGender,
   parsePartialDate,
   requireText,
@@ -174,6 +175,21 @@ export function updatePerson(id: number, input: UpdatePersonInput): Person {
 
   if (!updated) throw new Error(`Failed to update person #${id}.`);
   return updated;
+}
+
+/** Lets an agent add missing details without replacing existing ones. */
+export function fillPersonDetails(
+  id: number,
+  input: Omit<UpdatePersonInput, "first_name" | "photo_path">,
+): Person {
+  const changes = fillBlanks<Person>(requirePerson(id), {
+    last_name: cleanText(input.last_name),
+    birth_date: parsePartialDate(input.birth_date, "birth_date"),
+    death_date: parsePartialDate(input.death_date, "death_date"),
+    bio: cleanText(input.bio),
+    gender: parseGender(input.gender),
+  });
+  return updatePerson(id, changes);
 }
 
 export function deletePerson(id: number): void {

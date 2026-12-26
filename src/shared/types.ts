@@ -26,6 +26,8 @@ export interface PersonSummary extends Person {
 
 export interface RelatedPerson extends Person {
   relation_type: string;
+  /** Who added the link, as opposed to the person. Siblings have no link. */
+  link_created_by?: CreatedBy;
   partnership_id?: number;
   start_date?: string | null;
   end_date?: string | null;
@@ -99,6 +101,7 @@ export interface Partnership {
   type: PartnershipType;
   start_date: string | null;
   end_date: string | null;
+  created_by: CreatedBy;
 }
 
 export interface TreeData {
@@ -132,6 +135,8 @@ export interface PendingReviewItem {
   fact_id: number;
   person_id: number;
   person_name: string;
+  birth_date: string | null;
+  death_date: string | null;
   type: string;
   value: string;
   date: string | null;

@@ -197,6 +197,8 @@ export function proposeFact(input: ProposeFactInput): Fact {
 
 export function linkFactToNote(factId: number, noteId: number): void {
   requireNote(noteId);
+  const fact = getDb().query(`SELECT 1 FROM facts WHERE id = ?`).get(factId);
+  if (!fact) throw new Error(`Fact #${factId} not found.`);
   getDb()
     .query(`INSERT OR IGNORE INTO fact_notes (fact_id, note_id) VALUES (?, ?)`)
     .run(factId, noteId);

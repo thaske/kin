@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Calendar, Check, Leaf, MapPin, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { formatDate } from "../../shared/dates";
-import type { Fact } from "../../shared/types";
+import type { Fact, Person } from "../../shared/types";
 import { api } from "../api";
 import { useUndoableRemoval } from "../lib/useUndoableRemoval";
 import { formatFactType } from "../lib/utils";
@@ -15,15 +15,36 @@ interface HintNote {
   source?: string | null;
 }
 
+type Vitals = Pick<Person, "birth_date" | "death_date">;
+
+/** Says how accepting a birth or death hint changes the person's own date. */
+function describeDateChange(
+  fact: Pick<Fact, "type" | "date">,
+  vitals: Vitals,
+): string | null {
+  if (!fact.date || (fact.type !== "birth" && fact.type !== "death")) {
+    return null;
+  }
+  const current = fact.type === "birth" ? vitals.birth_date : vitals.death_date;
+  if (current === fact.date) return null;
+  const next = formatDate(fact.date);
+  return current
+    ? `Accepting as likely changes the ${fact.type} date from ${formatDate(current)} to ${next}.`
+    : `Accepting sets the ${fact.type} date to ${next}.`;
+}
+
 export function HintCard({
   factId,
   fact,
   notes,
+  vitals,
   person,
 }: {
   factId: number;
   fact: Pick<Fact, "person_id" | "type" | "value" | "date" | "place">;
   notes: HintNote[];
+  /** The dates the person has now. */
+  vitals: Vitals;
   /** Shown as the heading where hints of several people are mixed. */
   person?: { id: number; name: string };
 }) {
@@ -47,6 +68,7 @@ export function HintCard({
           note_ids: notes.map((note) => note.id),
         }),
     });
+  const dateChange = describeDateChange(fact, vitals);
   const busy = approve.isPending || removal.isPending;
 
   return (
@@ -84,6 +106,9 @@ export function HintCard({
               </span>
             ) : null}
           </div>
+          {dateChange ? (
+            <p className="mt-1.5 text-xs text-ink-muted">{dateChange}</p>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

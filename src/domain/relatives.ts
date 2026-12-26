@@ -1,5 +1,6 @@
 import { getDb } from "../db/database";
 import type {
+  CreatedBy,
   ParentChildType,
   PartnershipType,
   Person,
@@ -22,22 +23,34 @@ export interface AddRelativeInput {
 }
 
 /** Creates (if needed) and links a relative; nothing is saved if either fails. */
-export function addRelative(personId: number, input: AddRelativeInput): Person {
+export function addRelative(
+  personId: number,
+  input: AddRelativeInput,
+  createdBy: CreatedBy = "user",
+): Person {
   return getDb().transaction(() => {
     requirePerson(personId);
     const relative =
       input.person_id !== undefined
         ? requirePerson(input.person_id)
-        : createPerson(input.person ?? { first_name: "" });
+        : createPerson({
+            ...(input.person ?? { first_name: "" }),
+            created_by: createdBy,
+          });
 
     switch (input.relation) {
       case "parent":
-        addParentChild(relative.id, personId, input.parent_type);
+        addParentChild(relative.id, personId, input.parent_type, createdBy);
         break;
       case "child":
-        addParentChild(personId, relative.id, input.parent_type);
+        addParentChild(personId, relative.id, input.parent_type, createdBy);
         if (input.other_parent_id) {
-          addParentChild(input.other_parent_id, relative.id, input.parent_type);
+          addParentChild(
+            input.other_parent_id,
+            relative.id,
+            input.parent_type,
+            createdBy,
+          );
         }
         break;
       case "partner":
@@ -47,6 +60,7 @@ export function addRelative(personId: number, input: AddRelativeInput): Person {
           input.partnership_type,
           input.start_date,
           input.end_date,
+          createdBy,
         );
         break;
       case "sibling": {
@@ -61,6 +75,7 @@ export function addRelative(personId: number, input: AddRelativeInput): Person {
             parent.id,
             relative.id,
             parent.relation_type as ParentChildType,
+            createdBy,
           );
         }
         break;

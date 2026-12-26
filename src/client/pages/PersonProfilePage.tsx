@@ -8,6 +8,7 @@ import {
   Leaf,
   Pencil,
   Plus,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { type ChangeEvent, useRef, useState } from "react";
@@ -117,6 +118,12 @@ function ProfileHero({
               <h1 className="text-2xl sm:text-3xl font-bold text-ink tracking-tight">
                 {fullName(person)}
               </h1>
+              {person.created_by === "agent" ? (
+                <Badge tone="stone">
+                  <Sparkles className="h-2.5 w-2.5" />
+                  added by agent
+                </Badge>
+              ) : null}
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-muted">
                 <span className="inline-flex items-center gap-1.5">
                   <Calendar className="h-3.5 w-3.5 text-ink-subtle" />
@@ -247,7 +254,13 @@ function LifeStory({ person, onEdit }: { person: Person; onEdit: () => void }) {
   );
 }
 
-function HintList({ hints }: { hints: FactWithNotes[] }) {
+function HintList({
+  hints,
+  person,
+}: {
+  hints: FactWithNotes[];
+  person: Person;
+}) {
   if (hints.length === 0) return <NoHints />;
   return (
     <div className="space-y-4">
@@ -257,6 +270,7 @@ function HintList({ hints }: { hints: FactWithNotes[] }) {
           factId={hint.id}
           fact={hint}
           notes={hint.notes}
+          vitals={person}
         />
       ))}
     </div>
@@ -430,7 +444,7 @@ export function PersonProfilePage() {
 
         {activeTab === "hints" ? (
           <div className="mx-auto max-w-3xl">
-            <HintList hints={pendingHints} />
+            <HintList hints={pendingHints} person={profile.person} />
           </div>
         ) : null}
       </main>

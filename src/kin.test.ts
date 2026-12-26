@@ -582,6 +582,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
         person_a_id: 1,
         person_b_id: 2,
         type: "married" as const,
+        created_by: "user" as const,
         start_date: "2020",
         end_date: null,
       },
@@ -590,6 +591,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
         person_a_id: 10,
         person_b_id: 11,
         type: "married" as const,
+        created_by: "user" as const,
         start_date: "1995",
         end_date: null,
       },
@@ -598,6 +600,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
         person_a_id: 10,
         person_b_id: 15,
         type: "married" as const,
+        created_by: "user" as const,
         start_date: "1990",
         end_date: "1993",
       },
@@ -606,6 +609,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
         person_a_id: 12,
         person_b_id: 13,
         type: "married" as const,
+        created_by: "user" as const,
         start_date: "1996",
         end_date: null,
       },
@@ -614,6 +618,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
         person_a_id: 20,
         person_b_id: 21,
         type: "married" as const,
+        created_by: "user" as const,
         start_date: "1968",
         end_date: null,
       },
@@ -622,6 +627,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
         person_a_id: 30,
         person_b_id: 31,
         type: "married" as const,
+        created_by: "user" as const,
         start_date: "1940",
         end_date: null,
       },
@@ -630,6 +636,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
         person_a_id: 40,
         person_b_id: 41,
         type: "married" as const,
+        created_by: "user" as const,
         start_date: "1912",
         end_date: null,
       },
@@ -756,6 +763,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
       person_a_id: 25,
       person_b_id: 26,
       type: "married",
+      created_by: "user",
       start_date: "1970",
       end_date: null,
     });
@@ -807,6 +815,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
           person_a_id: 1,
           person_b_id: 2,
           type: "married" as const,
+          created_by: "user" as const,
           start_date: null,
           end_date: null,
         },
@@ -815,6 +824,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
           person_a_id: 3,
           person_b_id: 4,
           type: "married" as const,
+          created_by: "user" as const,
           start_date: null,
           end_date: null,
         },
@@ -906,6 +916,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
           person_a_id: 10,
           person_b_id: 2,
           type: "married" as const,
+          created_by: "user" as const,
           start_date: null,
           end_date: null,
         },
@@ -914,6 +925,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
           person_a_id: 3,
           person_b_id: 4,
           type: "married" as const,
+          created_by: "user" as const,
           start_date: null,
           end_date: null,
         },
@@ -922,6 +934,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
           person_a_id: 6,
           person_b_id: 7,
           type: "married" as const,
+          created_by: "user" as const,
           start_date: null,
           end_date: null,
         },
@@ -1189,6 +1202,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
           person_a_id: 2,
           person_b_id: 3,
           type: "married" as const,
+          created_by: "user" as const,
           start_date: null,
           end_date: null,
         },
@@ -1197,6 +1211,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
           person_a_id: 4,
           person_b_id: 5,
           type: "married" as const,
+          created_by: "user" as const,
           start_date: null,
           end_date: null,
         },
@@ -1205,6 +1220,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
           person_a_id: 6,
           person_b_id: 7,
           type: "married" as const,
+          created_by: "user" as const,
           start_date: null,
           end_date: null,
         },
@@ -1213,6 +1229,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
           person_a_id: 8,
           person_b_id: 9,
           type: "married" as const,
+          created_by: "user" as const,
           start_date: null,
           end_date: null,
         },
@@ -1321,6 +1338,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
           person_a_id: 2,
           person_b_id: 3,
           type: "married" as const,
+          created_by: "user" as const,
           start_date: null,
           end_date: null,
         },
@@ -1329,6 +1347,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
           person_a_id: 4,
           person_b_id: 5,
           type: "married" as const,
+          created_by: "user" as const,
           start_date: null,
           end_date: null,
         },
@@ -1337,6 +1356,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
           person_a_id: 6,
           person_b_id: 7,
           type: "married" as const,
+          created_by: "user" as const,
           start_date: null,
           end_date: null,
         },
@@ -1508,6 +1528,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
           person_a_id: 1,
           person_b_id: 2,
           type: "married" as const,
+          created_by: "user" as const,
           start_date: "1990",
           end_date: null,
         },
@@ -1516,6 +1537,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
           person_a_id: 1,
           person_b_id: 3,
           type: "married" as const,
+          created_by: "user" as const,
           start_date: "1995",
           end_date: null,
         },
@@ -1524,6 +1546,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
           person_a_id: 1,
           person_b_id: 4,
           type: "married" as const,
+          created_by: "user" as const,
           start_date: "2000",
           end_date: null,
         },
@@ -1532,6 +1555,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
           person_a_id: 1,
           person_b_id: 5,
           type: "married" as const,
+          created_by: "user" as const,
           start_date: "2005",
           end_date: null,
         },
@@ -1838,6 +1862,7 @@ describe("relationship to me", () => {
       person_a_id: Math.min(a, b),
       person_b_id: Math.max(a, b),
       type: "married" as const,
+      created_by: "user" as const,
       start_date: null,
       end_date: null,
       ...rest,
@@ -2252,4 +2277,220 @@ describe("GEDCOM export", () => {
       domain.listFactsForPerson(pa2.id).find((f) => f.value === "Baker"),
     ).toMatchObject({ date: "1912", place: "Lucca" });
   });
+});
+
+describe("MCP server", () => {
+  async function connect() {
+    const { createMcpServer } = await import("./mcp");
+    const { Client } = await import(
+      "@modelcontextprotocol/sdk/client/index.js"
+    );
+    const { InMemoryTransport } = await import(
+      "@modelcontextprotocol/sdk/inMemory.js"
+    );
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await createMcpServer().connect(serverSide);
+    const client = new Client({ name: "test", version: "1" });
+    await client.connect(clientSide);
+
+    const request = async (name: string, args: Record<string, unknown>) => {
+      const result = await client.callTool({ name, arguments: args });
+      const content = result.content as Array<{ type: string; text: string }>;
+      return { content, isError: result.isError === true };
+    };
+    return {
+      request,
+      call: async (name: string, args: Record<string, unknown> = {}) => {
+        const { content, isError } = await request(name, args);
+        if (isError) throw new Error(content[0].text);
+        return JSON.parse(content[0].text);
+      },
+      fail: async (name: string, args: Record<string, unknown>) => {
+        const { content, isError } = await request(name, args);
+        expect(isError).toBe(true);
+        return content[0].text;
+      },
+    };
+  }
+
+  test("agents grow the tree under their own name", async () => {
+    const { call, fail } = await connect();
+    const kid = domain.createPerson({ first_name: "Mcp Kid" });
+    const dad = domain.createPerson({ first_name: "Mcp Dad" });
+    domain.addParentChild(dad.id, kid.id, "adoptive");
+
+    const mum = await call("add_relative", {
+      person_id: kid.id,
+      relation: "parent",
+      new_person: { first_name: "Mcp Mum", birth_date: "about 1890" },
+    });
+    expect(mum).toMatchObject({ created_by: "agent", birth_date: "1890~" });
+    await call("add_relative", {
+      person_id: dad.id,
+      relation: "partner",
+      relative_id: mum.id,
+    });
+    const profile = await call("get_person_profile", { person_id: kid.id });
+    expect(
+      Object.fromEntries(
+        profile.parents.map((p: { id: number; link_created_by: string }) => [
+          p.id,
+          p.link_created_by,
+        ]),
+      ),
+    ).toEqual({ [dad.id]: "user", [mum.id]: "agent" });
+    const tree = await call("get_tree");
+    expect(
+      tree.partnerships.find(
+        (p: { person_b_id: number }) => p.person_b_id === mum.id,
+      ).created_by,
+    ).toBe("agent");
+
+    // Links the user made can be neither retyped nor removed.
+    expect(
+      await fail("add_relative", {
+        person_id: kid.id,
+        relation: "parent",
+        relative_id: dad.id,
+      }),
+    ).toContain('already "adoptive"');
+    await fail("remove_relationship", {
+      person_id: kid.id,
+      relative_id: dad.id,
+      relation: "parent",
+    });
+    await call("remove_relationship", {
+      person_id: kid.id,
+      relative_id: mum.id,
+      relation: "parent",
+    });
+    expect(domain.getParentsOf(kid.id).map((p) => p.id)).toEqual([dad.id]);
+
+    // A relative is either new or existing, never both or neither.
+    await fail("add_relative", { person_id: kid.id, relation: "child" });
+  });
+
+  test("agents fill blanks, and corrections wait for approval", async () => {
+    const { call, fail } = await connect();
+    const person = domain.createPerson({
+      first_name: "Mcp Ann",
+      birth_date: "1900",
+    });
+    expect(
+      await fail("update_person", {
+        person_id: person.id,
+        birth_date: "1901",
+        bio: "Baker",
+      }),
+    ).toContain("birth_date is already");
+    expect(domain.getPersonById(person.id)?.bio).toBeNull();
+    await call("update_person", { person_id: person.id, bio: "Baker" });
+    expect(domain.getPersonById(person.id)).toMatchObject({
+      bio: "Baker",
+      birth_date: "1900",
+    });
+
+    const propose = (date: string) =>
+      call("propose_fact", {
+        person_id: person.id,
+        type: "birth",
+        value: "Parish register",
+        date,
+      });
+    const birthDate = () => domain.getPersonById(person.id)?.birth_date;
+    const doubtful = await propose("1902");
+    domain.approveProposedFact(doubtful.id, "unverified");
+    expect(birthDate()).toBe("1900");
+    const likely = await propose("1901-02-03");
+    expect(birthDate()).toBe("1900");
+    domain.approveProposedFact(likely.id, "likely");
+    expect(birthDate()).toBe("1901-02-03");
+
+    await fail("withdraw_proposed_fact", { fact_id: likely.id });
+    const mistake = await propose("1800");
+    await call("withdraw_proposed_fact", { fact_id: mistake.id });
+    expect(
+      (await call("get_pending_review")).some(
+        (item: { fact_id: number }) => item.fact_id === mistake.id,
+      ),
+    ).toBe(false);
+  });
+
+  test("agents work through notes and read their attachments", async () => {
+    const { call, fail, request } = await connect();
+    const { saveUpload } = await import("./storage/uploads");
+    const file_path = await saveUpload(new File(["Born in Lucca"], "a.txt"));
+    const note = domain.addNote({
+      title: "Letter",
+      body: "From Ann",
+      file_path,
+    });
+
+    await call("update_note", {
+      note_id: note.id,
+      status: "processed",
+      source: "Attic",
+      append: "Read it.",
+    });
+    expect(domain.getNoteById(note.id)).toMatchObject({
+      title: "Letter",
+      body: "From Ann\n\nRead it.",
+      source: "Attic",
+      status: "processed",
+    });
+    await fail("update_note", { note_id: note.id, title: "Other" });
+
+    const text = await request("read_attachment", { note_id: note.id });
+    expect(text.content[1].text).toBe("Born in Lucca");
+    const png = await saveUpload(new File([new Uint8Array(8)], "a.png"));
+    const ann = domain.createPerson({ first_name: "Pic", photo_path: png });
+    const photo = await request("read_attachment", { person_id: ann.id });
+    expect(photo.content[1]).toMatchObject({
+      type: "image",
+      mimeType: "image/png",
+    });
+    await fail("read_attachment", {});
+    await fail("link_fact_to_note", { fact_id: 999999, note_id: note.id });
+  });
+
+  test("offers agents no way to approve, delete people or import", async () => {
+    const { createMcpServer } = await import("./mcp");
+    const tools = Object.keys(
+      (createMcpServer() as unknown as { _registeredTools: object })
+        ._registeredTools,
+    );
+    expect(tools.length).toBe(17);
+    expect(tools.filter((t) => /approve|delete|import/.test(t))).toEqual([]);
+  });
+});
+
+test("adds authorship to partnerships in an existing database", () => {
+  const dir = mkdtempSync(join(tmpdir(), "kin-migrate-"));
+  try {
+    const old = new Database(join(dir, "family.db"), { create: true });
+    old.exec(`
+      CREATE TABLE people (id INTEGER PRIMARY KEY, first_name TEXT NOT NULL,
+        last_name TEXT, birth_date TEXT, death_date TEXT, bio TEXT,
+        photo_path TEXT, gender TEXT, external_id TEXT, created_by TEXT);
+      CREATE TABLE partnerships (id INTEGER PRIMARY KEY, person_a_id INTEGER,
+        person_b_id INTEGER, type TEXT, start_date TEXT, end_date TEXT);
+      INSERT INTO people (id, first_name) VALUES (1, 'A'), (2, 'B');
+      INSERT INTO partnerships VALUES (1, 1, 2, 'married', '1950', NULL);
+    `);
+    old.close();
+    const run = Bun.spawnSync(
+      [
+        process.execPath,
+        "-e",
+        `const { listPartnerships } = await import(${JSON.stringify(join(import.meta.dir, "domain/index.ts"))});
+         console.log(JSON.stringify(listPartnerships()));`,
+      ],
+      { env: { ...process.env, KIN_DATA_DIR: dir } },
+    );
+    expect(JSON.parse(run.stdout.toString())).toMatchObject([
+      { id: 1, start_date: "1950", created_by: "user" },
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

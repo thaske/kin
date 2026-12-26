@@ -2,7 +2,10 @@ import { Database } from "bun:sqlite";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-const DATA_DIR = resolve(process.env.KIN_DATA_DIR || "./data");
+// Anchored to the project, as MCP clients start Kin from any folder.
+const DATA_DIR = process.env.KIN_DATA_DIR
+  ? resolve(process.env.KIN_DATA_DIR)
+  : resolve(import.meta.dir, "../../data");
 export const UPLOADS_DIR = join(DATA_DIR, "uploads");
 const DB_PATH = join(DATA_DIR, "family.db");
 
@@ -30,6 +33,18 @@ function runMigrations(db: Database): void {
   }
   if (recreateView) {
     db.exec(`DROP VIEW IF EXISTS v_person_profile;`);
+  }
+
+  const partnershipColumns = db
+    .query<{ name: string }, []>(`PRAGMA table_info(partnerships)`)
+    .all();
+  if (
+    partnershipColumns.length > 0 &&
+    !partnershipColumns.some((c) => c.name === "created_by")
+  ) {
+    db.exec(
+      `ALTER TABLE partnerships ADD COLUMN created_by TEXT DEFAULT 'user' CHECK (created_by IN ('user', 'agent'));`,
+    );
   }
 }
 

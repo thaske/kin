@@ -37,6 +37,30 @@ export function assertOneOf<T extends string>(
   return value;
 }
 
+/**
+ * The changes an agent may make to a record: it can fill in what is missing,
+ * but not replace what is already there.
+ */
+export function fillBlanks<T extends object>(
+  existing: T,
+  input: Partial<T>,
+): Partial<T> {
+  const changes: Partial<T> = {};
+  const taken: string[] = [];
+  for (const key of Object.keys(input) as Array<keyof T>) {
+    const value = input[key];
+    if (value == null || value === existing[key]) continue;
+    if (existing[key] == null) changes[key] = value;
+    else taken.push(`${String(key)} is already "${existing[key]}"`);
+  }
+  if (taken.length > 0) {
+    throw new Error(
+      `Nothing was saved: ${taken.join("; ")}. Agents can only fill in blanks. Suggest a different birth or death date with propose_fact, and tell the user about anything else.`,
+    );
+  }
+  return changes;
+}
+
 export function parsePartialDate(
   value: string | null | undefined,
   field: string,

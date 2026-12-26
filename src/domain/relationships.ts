@@ -8,7 +8,12 @@ import type {
   RelatedPerson,
 } from "../shared/types";
 import { requirePerson } from "./people";
-import { assertOneOf, parsePartialDate, VALID_CREATED_BY } from "./validation";
+import {
+  assertOneOf,
+  fillBlanks,
+  parsePartialDate,
+  VALID_CREATED_BY,
+} from "./validation";
 
 const VALID_PC_TYPES = new Set<ParentChildType>([
   "biological",
@@ -23,7 +28,7 @@ const VALID_PARTNERSHIP_TYPES = new Set<PartnershipType>([
 export function getParentsOf(personId: number): RelatedPerson[] {
   return getDb()
     .query<RelatedPerson, [number]>(
-      `SELECT p.*, pc.type AS relation_type
+      `SELECT p.*, pc.type AS relation_type, pc.created_by AS link_created_by
        FROM parent_child pc
        JOIN people p ON p.id = pc.parent_id
        WHERE pc.child_id = ?
@@ -35,7 +40,7 @@ export function getParentsOf(personId: number): RelatedPerson[] {
 export function getChildrenOf(personId: number): RelatedPerson[] {
   return getDb()
     .query<RelatedPerson, [number]>(
-      `SELECT p.*, pc.type AS relation_type
+      `SELECT p.*, pc.type AS relation_type, pc.created_by AS link_created_by
        FROM parent_child pc
        JOIN people p ON p.id = pc.child_id
        WHERE pc.parent_id = ?
@@ -47,7 +52,8 @@ export function getChildrenOf(personId: number): RelatedPerson[] {
 export function getPartnersOf(personId: number): RelatedPerson[] {
   return getDb()
     .query<RelatedPerson, [number, number, number]>(
-      `SELECT p.*, pr.type AS relation_type, pr.id AS partnership_id, pr.start_date, pr.end_date
+      `SELECT p.*, pr.type AS relation_type, pr.id AS partnership_id, pr.start_date, pr.end_date,
+              pr.created_by AS link_created_by
        FROM partnerships pr
        JOIN people p ON p.id = CASE WHEN pr.person_a_id = ? THEN pr.person_b_id ELSE pr.person_a_id END
        WHERE pr.person_a_id = ? OR pr.person_b_id = ?
@@ -92,6 +98,7 @@ export function isAncestorOf(ancestorId: number, personId: number): boolean {
   return row?.found === 1;
 }
 
+/** An agent's link never replaces an existing one of another type. */
 export function addParentChild(
   parentId: number,
   childId: number,
@@ -110,6 +117,18 @@ export function addParentChild(
     );
   }
 
+  if (createdBy === "agent") {
+    const existing = getDb()
+      .query<ParentChildEdge, [number, number]>(
+        `SELECT * FROM parent_child WHERE parent_id = ? AND child_id = ?`,
+      )
+      .get(parentId, childId);
+    if (existing) {
+      fillBlanks(existing, { type });
+      return;
+    }
+  }
+
   getDb()
     .query(
       `INSERT OR REPLACE INTO parent_child (parent_id, child_id, type, created_by)
@@ -124,16 +143,19 @@ export function removeParentChild(parentId: number, childId: number): void {
     .run(parentId, childId);
 }
 
+/** An agent only fills in missing dates when the two are already partners. */
 export function addPartnership(
   person1Id: number,
   person2Id: number,
   type: PartnershipType = "married",
   startDate?: string | null,
   endDate?: string | null,
+  createdBy: CreatedBy = "user",
 ): Partnership {
   if (person1Id === person2Id)
     throw new Error("A person cannot partner with themselves.");
   assertOneOf(type, VALID_PARTNERSHIP_TYPES, "partnership type");
+  assertOneOf(createdBy, VALID_CREATED_BY, "created_by");
   requirePerson(person1Id);
   requirePerson(person2Id);
 
@@ -150,14 +172,25 @@ export function addPartnership(
     .get(personAId, personBId);
 
   if (existing) {
+    const input = { type, start_date: cleanStart, end_date: cleanEnd };
+    const next =
+      createdBy === "agent"
+        ? { ...existing, ...fillBlanks<Partnership>(existing, input) }
+        : { ...input, created_by: createdBy };
     const updated = db
       .query<
         Partnership,
-        [PartnershipType, string | null, string | null, number]
+        [PartnershipType, string | null, string | null, CreatedBy, number]
       >(
-        `UPDATE partnerships SET type = ?, start_date = ?, end_date = ? WHERE id = ? RETURNING *`,
+        `UPDATE partnerships SET type = ?, start_date = ?, end_date = ?, created_by = ? WHERE id = ? RETURNING *`,
       )
-      .get(type, cleanStart, cleanEnd, existing.id);
+      .get(
+        next.type,
+        next.start_date,
+        next.end_date,
+        next.created_by,
+        existing.id,
+      );
     if (!updated) throw new Error("Failed to update partnership.");
     return updated;
   }
@@ -165,13 +198,13 @@ export function addPartnership(
   const created = db
     .query<
       Partnership,
-      [number, number, PartnershipType, string | null, string | null]
+      [number, number, PartnershipType, string | null, string | null, CreatedBy]
     >(
-      `INSERT INTO partnerships (person_a_id, person_b_id, type, start_date, end_date)
-       VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO partnerships (person_a_id, person_b_id, type, start_date, end_date, created_by)
+       VALUES (?, ?, ?, ?, ?, ?)
        RETURNING *`,
     )
-    .get(personAId, personBId, type, cleanStart, cleanEnd);
+    .get(personAId, personBId, type, cleanStart, cleanEnd, createdBy);
 
   if (!created) throw new Error("Failed to create partnership.");
   return created;
@@ -179,4 +212,30 @@ export function addPartnership(
 
 export function removePartnership(id: number): void {
   getDb().query(`DELETE FROM partnerships WHERE id = ?`).run(id);
+}
+
+/** Lets an agent undo a link, as long as an agent added it. */
+export function removeAgentLink(
+  personId: number,
+  relativeId: number,
+  relation: "parent" | "child" | "partner",
+): void {
+  const relatives = {
+    parent: getParentsOf,
+    child: getChildrenOf,
+    partner: getPartnersOf,
+  }[relation](personId);
+  const link = relatives.find((relative) => relative.id === relativeId);
+  if (!link) {
+    throw new Error(
+      `Person #${relativeId} is not a ${relation} of person #${personId}.`,
+    );
+  }
+  if (link.link_created_by !== "agent") {
+    throw new Error("The user added this link, so only they can remove it.");
+  }
+
+  if (relation === "parent") removeParentChild(relativeId, personId);
+  else if (relation === "child") removeParentChild(personId, relativeId);
+  else if (link.partnership_id) removePartnership(link.partnership_id);
 }

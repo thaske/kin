@@ -41,6 +41,7 @@ export function ReviewPage() {
               factId={item.fact_id}
               fact={item}
               notes={item.notes}
+              vitals={item}
               person={{ id: item.person_id, name: item.person_name }}
             />
           ))
