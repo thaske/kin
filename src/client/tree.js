@@ -29,9 +29,11 @@ function buildRelationshipMaps(data) {
 }
 
 function propagateChildGenerations(generation, queue, childrenOf) {
+  const maxSteps = Math.max(500, childrenOf.size * 10);
+  let head = 0;
   let steps = 0;
-  while (queue.length > 0 && steps++ < 500) {
-    const currentId = queue.shift();
+  while (head < queue.length && steps++ < maxSteps) {
+    const currentId = queue[head++];
     const nextGen = (generation.get(currentId) || 0) + 1;
     for (const childId of childrenOf.get(currentId) || []) {
       const existing = generation.get(childId);

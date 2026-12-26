@@ -7,7 +7,7 @@ import {
   searchNotes,
   updateNoteStatus,
 } from "../../domain/notes";
-import { listPeople } from "../../domain/people";
+import { listPeopleOptions } from "../../domain/people";
 import { getPendingReviewCount } from "../../domain/review";
 import { saveUpload } from "../../storage/uploads";
 import { errorMessage, readFile, readIdList, readText } from "../http";
@@ -20,7 +20,7 @@ import {
 function renderInbox(c: Context, error?: string) {
   const html = renderInboxPage({
     notes: getResearchInbox(),
-    people: listPeople(),
+    people: listPeopleOptions(),
     pendingCount: getPendingReviewCount(),
     error,
   });

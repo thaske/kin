@@ -1,7 +1,12 @@
 import { type Context, Hono } from "hono";
 import { addFact, type FactConfidence } from "../../domain/facts";
-import { listAllNotes } from "../../domain/notes";
-import { createPerson, listPeople, updatePerson } from "../../domain/people";
+import { listNoteOptions } from "../../domain/notes";
+import {
+  createPerson,
+  listPeople,
+  listPeopleOptions,
+  updatePerson,
+} from "../../domain/people";
 import { getPersonProfile } from "../../domain/profile";
 import {
   addParentChild,
@@ -32,8 +37,8 @@ function renderPersonProfile(c: Context, personId: number, error?: string) {
 
   const html = renderPersonProfilePage({
     profile,
-    allPeople: listPeople(),
-    allNotes: listAllNotes(),
+    allPeople: listPeopleOptions(),
+    allNotes: listNoteOptions(),
     pendingCount: getPendingReviewCount(),
     error,
   });

@@ -35,6 +35,11 @@ export interface InboxNote extends Note {
   tagged_people: string | null;
 }
 
+export interface NoteOption {
+  id: number;
+  title: string | null;
+}
+
 export interface CreateNoteInput {
   title?: string | null;
   body: string;
@@ -60,24 +65,10 @@ export function getResearchInbox(): InboxNote[] {
   return getDb().query<InboxNote, []>(`SELECT * FROM v_research_inbox`).all();
 }
 
-export function listAllNotes(status?: NoteStatus): InboxNote[] {
-  const db = getDb();
-  if (status) {
-    assertOneOf(status, VALID_NOTE_STATUSES, "note status");
-    return db
-      .query<InboxNote, [NoteStatus]>(
-        `SELECT n.*, ${TAGGED_PEOPLE_SQL}
-         FROM notes n
-         WHERE n.status = ?
-         ORDER BY n.created_at DESC, n.id DESC`,
-      )
-      .all(status);
-  }
-  return db
-    .query<InboxNote, []>(
-      `SELECT n.*, ${TAGGED_PEOPLE_SQL}
-       FROM notes n
-       ORDER BY n.created_at DESC, n.id DESC`,
+export function listNoteOptions(): NoteOption[] {
+  return getDb()
+    .query<NoteOption, []>(
+      `SELECT id, title FROM notes ORDER BY created_at DESC, id DESC`,
     )
     .all();
 }

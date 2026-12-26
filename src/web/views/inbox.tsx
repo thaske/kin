@@ -1,6 +1,6 @@
 import type { FC } from "hono/jsx";
 import type { InboxNote, NoteStatus } from "../../domain/notes";
-import { fullName, type PersonSummary } from "../../domain/people";
+import { fullName, type PersonOption } from "../../domain/people";
 import { badgeClass, Layout } from "./layout";
 
 const NOTE_STATUSES: NoteStatus[] = [
@@ -81,7 +81,7 @@ export const NotesList: FC<{ notes: InboxNote[]; query?: string }> = ({
   );
 };
 
-const QuickCaptureForm: FC<{ people: PersonSummary[] }> = ({ people }) => (
+const QuickCaptureForm: FC<{ people: PersonOption[] }> = ({ people }) => (
   <section class="card">
     <h3 style="margin-bottom: 0.75rem;">Quick Capture</h3>
     <form action="/notes" method="post" enctype="multipart/form-data">
@@ -150,7 +150,7 @@ const QuickCaptureForm: FC<{ people: PersonSummary[] }> = ({ people }) => (
 
 export const InboxPage: FC<{
   notes: InboxNote[];
-  people: PersonSummary[];
+  people: PersonOption[];
   pendingCount: number;
   error?: string;
 }> = ({ notes, people, pendingCount, error }) => (

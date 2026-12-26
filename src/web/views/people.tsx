@@ -1,7 +1,12 @@
 import type { FC } from "hono/jsx";
 import type { FactWithNotes } from "../../domain/facts";
-import type { InboxNote, Note } from "../../domain/notes";
-import { fullName, type Person, type PersonSummary } from "../../domain/people";
+import type { Note, NoteOption } from "../../domain/notes";
+import {
+  fullName,
+  type Person,
+  type PersonOption,
+  type PersonSummary,
+} from "../../domain/people";
 import type { PersonProfile } from "../../domain/profile";
 import type { RelatedPerson } from "../../domain/relationships";
 import { badgeClass, Layout } from "./layout";
@@ -195,7 +200,7 @@ const ParentChildCard: FC<{
   title: string;
   personId: number;
   relations: RelatedPerson[];
-  candidates: PersonSummary[];
+  candidates: PersonOption[];
   actionPath: string;
   fieldName: string;
   placeholder: string;
@@ -255,7 +260,7 @@ const ParentChildCard: FC<{
 const PartnersCard: FC<{
   personId: number;
   partners: RelatedPerson[];
-  candidates: PersonSummary[];
+  candidates: PersonOption[];
 }> = ({ personId, partners, candidates }) => (
   <div class="card">
     <h4>Partners</h4>
@@ -311,7 +316,7 @@ const PartnersCard: FC<{
 const FactsSection: FC<{
   personId: number;
   facts: FactWithNotes[];
-  allNotes: InboxNote[];
+  allNotes: NoteOption[];
 }> = ({ personId, facts, allNotes }) => (
   <section class="card">
     <h3>Facts ({facts.length})</h3>
@@ -470,8 +475,8 @@ const TaggedNotesSection: FC<{ notes: Note[] }> = ({ notes }) => (
 
 export const PersonProfilePage: FC<{
   profile: PersonProfile;
-  allPeople: PersonSummary[];
-  allNotes: InboxNote[];
+  allPeople: PersonOption[];
+  allNotes: NoteOption[];
   pendingCount: number;
   error?: string;
 }> = ({ profile, allPeople, allNotes, pendingCount, error }) => {

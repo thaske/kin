@@ -65,6 +65,16 @@ CREATE TABLE IF NOT EXISTS fact_notes (
   PRIMARY KEY (fact_id, note_id)
 );
 
+-- Secondary indexes for foreign-key lookups and hot queries
+CREATE INDEX IF NOT EXISTS idx_facts_person_id ON facts(person_id);
+CREATE INDEX IF NOT EXISTS idx_facts_pending_review ON facts(id)
+  WHERE created_by = 'agent' AND confidence = 'proposed';
+CREATE INDEX IF NOT EXISTS idx_note_people_person_id ON note_people(person_id);
+CREATE INDEX IF NOT EXISTS idx_parent_child_child_id ON parent_child(child_id);
+CREATE INDEX IF NOT EXISTS idx_partnerships_person_a ON partnerships(person_a_id);
+CREATE INDEX IF NOT EXISTS idx_partnerships_person_b ON partnerships(person_b_id);
+CREATE INDEX IF NOT EXISTS idx_notes_status_created ON notes(status, created_at DESC, id DESC);
+
 -- FTS5 virtual table for full-text search over notes
 CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
   title,

@@ -1,7 +1,12 @@
 import { basename, join } from "node:path";
 import { ensureDataDirs, UPLOADS_DIR } from "../db/database";
 
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MiB
+
 export async function saveUpload(file: File): Promise<string> {
+  if (file.size > MAX_UPLOAD_BYTES) {
+    throw new Error("Upload exceeds the 10 MB size limit.");
+  }
   ensureDataDirs();
   const safeName =
     basename(file.name).replace(/[^a-zA-Z0-9._-]/g, "_") || "upload";

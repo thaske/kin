@@ -62,20 +62,38 @@ export function listFactsForPerson(personId: number): FactWithNotes[] {
     )
     .all(personId);
 
-  const linkedNotesStmt = db.query<
-    { id: number; title: string | null; kind: NoteKind },
-    [number]
-  >(
-    `SELECT n.id, n.title, n.kind
-     FROM fact_notes fn
-     JOIN notes n ON n.id = fn.note_id
-     WHERE fn.fact_id = ?
-     ORDER BY n.id DESC`,
-  );
+  if (rawFacts.length === 0) return [];
+
+  const linkedRows = db
+    .query<
+      { fact_id: number; id: number; title: string | null; kind: NoteKind },
+      [number]
+    >(
+      `SELECT fn.fact_id, n.id, n.title, n.kind
+       FROM facts f
+       JOIN fact_notes fn ON fn.fact_id = f.id
+       JOIN notes n ON n.id = fn.note_id
+       WHERE f.person_id = ?
+       ORDER BY n.id DESC`,
+    )
+    .all(personId);
+
+  const notesByFactId = new Map<
+    number,
+    Array<{ id: number; title: string | null; kind: NoteKind }>
+  >();
+  for (const { fact_id, id, title, kind } of linkedRows) {
+    let list = notesByFactId.get(fact_id);
+    if (!list) {
+      list = [];
+      notesByFactId.set(fact_id, list);
+    }
+    list.push({ id, title, kind });
+  }
 
   return rawFacts.map((fact) => ({
     ...fact,
-    notes: linkedNotesStmt.all(fact.id),
+    notes: notesByFactId.get(fact.id) ?? [],
   }));
 }
 
