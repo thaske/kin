@@ -100,6 +100,23 @@ export interface TreeData {
   partnerships: Partnership[];
 }
 
+interface GedcomImportSummary {
+  people_created: number;
+  people_updated: number;
+  partnerships: number;
+  parent_child: number;
+  facts_created: number;
+  notes_created: number;
+  unbundled_media: number;
+}
+
+export interface GedcomImportResult {
+  mode: "merge" | "replace";
+  dry_run: boolean;
+  summary: GedcomImportSummary;
+  warnings: string[];
+}
+
 export interface PendingReviewItem {
   fact_id: number;
   person_id: number;
@@ -269,4 +286,10 @@ export const api = {
 
   rejectReview: (factId: number) =>
     jsonRequest<{ ok: boolean }>(`/api/review/${factId}/reject`, "POST"),
+
+  importGedcom: (form: FormData) =>
+    request<GedcomImportResult>("/api/import/gedcom", {
+      method: "POST",
+      body: form,
+    }),
 };

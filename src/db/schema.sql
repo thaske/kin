@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS people (
   death_date TEXT,
   bio TEXT,
   photo_path TEXT,
+  external_id TEXT,
   created_by TEXT DEFAULT 'user' CHECK (created_by IN ('user', 'agent'))
 );
 
@@ -74,6 +75,8 @@ CREATE INDEX IF NOT EXISTS idx_parent_child_child_id ON parent_child(child_id);
 CREATE INDEX IF NOT EXISTS idx_partnerships_person_a ON partnerships(person_a_id);
 CREATE INDEX IF NOT EXISTS idx_partnerships_person_b ON partnerships(person_b_id);
 CREATE INDEX IF NOT EXISTS idx_notes_status_created ON notes(status, created_at DESC, id DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_people_external_id ON people(external_id)
+  WHERE external_id IS NOT NULL;
 
 -- FTS5 virtual table for full-text search over notes
 CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
@@ -129,6 +132,7 @@ SELECT
   p.death_date,
   p.bio,
   p.photo_path,
+  p.external_id,
   p.created_by,
   (SELECT COUNT(*) FROM facts f WHERE f.person_id = p.id) AS fact_count,
   (SELECT COUNT(*) FROM note_people np WHERE np.person_id = p.id) AS note_count

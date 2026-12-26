@@ -6,6 +6,11 @@ import {
   linkFactToNote,
 } from "../../domain/facts";
 import {
+  extractGedcomFromBuffer,
+  type GedcomImportMode,
+  importGedcom,
+} from "../../domain/gedcom";
+import {
   addNote,
   deleteNote,
   linkNoteToPerson,
@@ -361,6 +366,29 @@ function registerReviewApi(api: Hono): void {
   });
 }
 
+function registerImportApi(api: Hono): void {
+  api.post("/import/gedcom", async (c) => {
+    try {
+      const body = await c.req.parseBody();
+      const file = readFile(body, "file");
+      if (!file) {
+        return c.json({ error: "Select a .ged or .zip file to import." }, 400);
+      }
+      const rawMode = readText(body, "mode");
+      const mode: GedcomImportMode =
+        rawMode === "replace" ? "replace" : "merge";
+      const dryRun = readText(body, "dry_run") === "true";
+
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const gedcomText = extractGedcomFromBuffer(bytes, file.name);
+      const result = importGedcom(gedcomText, { mode, dryRun });
+      return c.json(result);
+    } catch (err) {
+      return parseJsonError(c, err, "Failed to import GEDCOM file.");
+    }
+  });
+}
+
 export function createApiRoutes(): Hono {
   const api = new Hono();
 
@@ -370,6 +398,7 @@ export function createApiRoutes(): Hono {
   registerFactsApi(api);
   registerNotesApi(api);
   registerReviewApi(api);
+  registerImportApi(api);
 
   return api;
 }

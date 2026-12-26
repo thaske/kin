@@ -62,7 +62,7 @@ module.exports = {
       from: {
         orphan: true,
         pathNot: [
-          "^src/(server|mcp|seed|kin\\.test)\\.ts$",
+          "^src/(server|mcp|seed|import-gedcom|kin\\.test)\\.ts$",
           "^src/client/main\\.tsx$",
           "^src/db/schema\\.sql$",
         ],

@@ -1,9 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, GitFork, Search, UserPlus, Users } from "lucide-react";
+import {
+  ArrowUpRight,
+  GitFork,
+  Search,
+  Upload,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { CommandSearch } from "../components/CommandSearch";
+import { ImportGedcomDialog } from "../components/ImportGedcomDialog";
 import { TopNavBar } from "../components/NavigationChrome";
 import { PersonFormDialog } from "../components/PersonFormDialog";
 import { Avatar, Button, Input, Select } from "../components/ui/primitives";
@@ -17,6 +25,7 @@ export function PeoplePage() {
   const [sort, setSort] = useState<SortMode>("name");
   const [searchOpen, setSearchOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const { data: people = [], isLoading } = useQuery({
     queryKey: ["people", query],
@@ -74,6 +83,14 @@ export function PeoplePage() {
               <option value="birth">Sort: Birth Year</option>
               <option value="facts">Sort: Most Facts</option>
             </Select>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setImportOpen(true)}
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Import GEDCOM
+            </Button>
           </div>
         </div>
 
@@ -188,6 +205,10 @@ export function PeoplePage() {
         open={addOpen}
         onClose={() => setAddOpen(false)}
         onSaved={(p) => navigate(`/people/${p.id}`)}
+      />
+      <ImportGedcomDialog
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
       />
     </div>
   );

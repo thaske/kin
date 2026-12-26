@@ -172,3 +172,190 @@ describe("web API & SPA routes", () => {
     expect(approvedFact.confidence).toBe("likely");
   });
 });
+
+function buildStoreZip(
+  fileName: string,
+  content: string,
+): Uint8Array<ArrayBuffer> {
+  const nameBytes = new TextEncoder().encode(fileName);
+  const dataBytes = new TextEncoder().encode(content);
+  const localSize = 30 + nameBytes.length + dataBytes.length;
+  const cdSize = 46 + nameBytes.length;
+  const out = new Uint8Array(new ArrayBuffer(localSize + cdSize + 22));
+  const view = new DataView(out.buffer);
+
+  // Local file header
+  view.setUint32(0, 0x04034b50, true);
+  view.setUint16(4, 20, true);
+  view.setUint16(8, 0, true); // store
+  view.setUint32(18, dataBytes.length, true);
+  view.setUint32(22, dataBytes.length, true);
+  view.setUint16(26, nameBytes.length, true);
+  out.set(nameBytes, 30);
+  out.set(dataBytes, 30 + nameBytes.length);
+
+  // Central directory header
+  const cd = localSize;
+  view.setUint32(cd, 0x02014b50, true);
+  view.setUint16(cd + 4, 20, true);
+  view.setUint16(cd + 6, 20, true);
+  view.setUint16(cd + 10, 0, true);
+  view.setUint32(cd + 20, dataBytes.length, true);
+  view.setUint32(cd + 24, dataBytes.length, true);
+  view.setUint16(cd + 28, nameBytes.length, true);
+  view.setUint32(cd + 42, 0, true);
+  out.set(nameBytes, cd + 46);
+
+  // End of central directory
+  const eocd = localSize + cdSize;
+  view.setUint32(eocd, 0x06054b50, true);
+  view.setUint16(eocd + 8, 1, true);
+  view.setUint16(eocd + 10, 1, true);
+  view.setUint32(eocd + 12, cdSize, true);
+  view.setUint32(eocd + 16, cd, true);
+
+  return out;
+}
+
+const SAMPLE_GEDCOM = `0 HEAD
+1 GEDC
+2 VERS 5.5.1
+0 @S1@ SOUR
+1 TITL 1940 US Census
+1 AUTH Ancestry.com
+0 @O1@ OBJE
+1 FILE
+0 @I1@ INDI
+1 NAME Ettore /Valdi/
+2 GIVN Ettore
+2 SURN Valdi
+1 NAME Hugh /Valdi/
+2 GIVN Hugh
+2 SURN Valdi
+1 BIRT
+2 DATE 8 maggio 1871
+2 PLAC Lucca, Tuscany, Italy
+2 SOUR @S1@
+3 PAGE ED 12-4
+1 DEAT
+2 DATE Bef. 21 Oct 1931
+1 _MILT
+2 DATE 3 Feb 1941-9 Nov 1944
+2 NOTE Army service
+1 EVEN
+2 TYPE Research lead: Possible brother
+2 NOTE Check 1920
+3 CONC  census record
+3 CONT Second line
+1 _WLNK
+2 TITL Cemetery Record
+2 NOTE https://example.com/grave/1
+1 SOUR @S1@
+2 PAGE ED 12-4
+0 @I2@ INDI
+1 NAME Ilaria /Cordelli/
+1 BIRT
+2 DATE 23/04/1875
+0 @F1@ FAM
+1 HUSB @I1@
+1 WIFE @I2@
+1 MARR
+2 DATE Jun 1897
+2 PLAC New York, NY
+0 TRLR`;
+
+describe("GEDCOM import", () => {
+  test("normalizes English, Italian, slash, range, and qualified dates", () => {
+    expect(domain.parseGedcomDate("4 Feb 2004").iso).toBe("2004-02-04");
+    expect(domain.parseGedcomDate("8 maggio 1871").iso).toBe("1871-05-08");
+    expect(domain.parseGedcomDate("25/08/1908").iso).toBe("1908-08-25");
+    expect(domain.parseGedcomDate("Bef. 21 Oct 1931")).toEqual({
+      iso: "1931-10-21",
+      raw: "Bef. 21 Oct 1931",
+      isRangeOrApprox: true,
+    });
+    expect(domain.parseGedcomDate("3 Feb 1941-9 Nov 1944").iso).toBe(
+      "1941-02-03",
+    );
+    expect(domain.parseGedcomDate("unknown").iso).toBeNull();
+  });
+
+  test("supports dry-run, merge idempotency, replace, and zip upload API", async () => {
+    const beforeCount = domain.listPeople().length;
+
+    const preview = domain.importGedcom(SAMPLE_GEDCOM, {
+      mode: "merge",
+      dryRun: true,
+    });
+    expect(preview.dry_run).toBe(true);
+    expect(preview.summary.people_created).toBe(2);
+    expect(preview.summary.unbundled_media).toBe(1);
+    expect(preview.warnings.length).toBeGreaterThan(0);
+    expect(domain.listPeople().length).toBe(beforeCount);
+
+    // First merge import
+    const first = domain.importGedcom(SAMPLE_GEDCOM, { mode: "merge" });
+    expect(first.summary.people_created).toBe(2);
+    expect(first.summary.partnerships).toBe(1);
+
+    const ettore = domain.getPersonByExternalId("@I1@");
+    if (!ettore) throw new Error("Expected Ettore to be imported");
+    expect(ettore.birth_date).toBe("1871-05-08");
+    expect(ettore.death_date).toBe("1931-10-21");
+
+    // Preserve local bio across idempotent merge re-import
+    domain.updatePerson(ettore.id, { bio: "Local bio note" });
+    const profile1 = domain.getPersonProfile(ettore.id);
+    if (!profile1) throw new Error("Expected profile1");
+    const factCount1 = profile1.facts.length;
+    const noteCount1 = profile1.notes.length;
+
+    // Verify CONT/CONC research lead landed in inbox & aka was created
+    expect(
+      profile1.facts.some((f) => f.type === "aka" && f.value === "Hugh Valdi"),
+    ).toBe(true);
+    expect(
+      profile1.notes.some(
+        (n) =>
+          n.kind === "lead" &&
+          n.status === "researching" &&
+          n.body.includes("Check 1920 census record\nSecond line"),
+      ),
+    ).toBe(true);
+
+    const second = domain.importGedcom(SAMPLE_GEDCOM, { mode: "merge" });
+    expect(second.summary.people_created).toBe(0);
+    expect(second.summary.people_updated).toBe(2);
+    expect(second.summary.facts_created).toBe(0);
+    expect(second.summary.notes_created).toBe(0);
+
+    const profile2 = domain.getPersonProfile(ettore.id);
+    if (!profile2) throw new Error("Expected profile2");
+    expect(profile2.person.bio).toBe("Local bio note");
+    expect(profile2.facts.length).toBe(factCount1);
+    expect(profile2.notes.length).toBe(noteCount1);
+
+    // Test POST /api/import/gedcom with a .zip upload in replace mode
+    const zipBytes = buildStoreZip("tree.ged", SAMPLE_GEDCOM);
+    const form = new FormData();
+    form.set(
+      "file",
+      new File([zipBytes], "tree.zip", { type: "application/zip" }),
+    );
+    form.set("mode", "replace");
+    form.set("dry_run", "false");
+
+    const res = await app.request("/api/import/gedcom", {
+      method: "POST",
+      body: form,
+    });
+    expect(res.status).toBe(200);
+    const payload = (await res.json()) as {
+      mode: string;
+      summary: { people_created: number };
+    };
+    expect(payload.mode).toBe("replace");
+    expect(payload.summary.people_created).toBe(2);
+    expect(domain.listPeople().length).toBe(2);
+  });
+});

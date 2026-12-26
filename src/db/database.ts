@@ -13,6 +13,16 @@ export function ensureDataDirs(): void {
   mkdirSync(UPLOADS_DIR, { recursive: true });
 }
 
+function runMigrations(db: Database): void {
+  const columns = db
+    .query<{ name: string }, []>(`PRAGMA table_info(people)`)
+    .all();
+  if (columns.length > 0 && !columns.some((c) => c.name === "external_id")) {
+    db.exec(`ALTER TABLE people ADD COLUMN external_id TEXT;`);
+    db.exec(`DROP VIEW IF EXISTS v_person_profile;`);
+  }
+}
+
 export function getDb(): Database {
   if (dbInstance) return dbInstance;
 
@@ -22,6 +32,8 @@ export function getDb(): Database {
   db.exec("PRAGMA synchronous = NORMAL;");
   db.exec("PRAGMA busy_timeout = 5000;");
   db.exec("PRAGMA foreign_keys = ON;");
+
+  runMigrations(db);
 
   const schemaPath = join(import.meta.dir, "schema.sql");
   const schemaSql = readFileSync(schemaPath, "utf8");

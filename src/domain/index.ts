@@ -1,4 +1,5 @@
 export * from "./facts";
+export * from "./gedcom";
 export * from "./notes";
 export * from "./people";
 export * from "./profile";

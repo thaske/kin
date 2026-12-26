@@ -16,6 +16,7 @@ export interface Person {
   death_date: string | null;
   bio: string | null;
   photo_path: string | null;
+  external_id: string | null;
   created_by: CreatedBy;
 }
 
@@ -31,6 +32,7 @@ export interface CreatePersonInput {
   death_date?: string | null;
   bio?: string | null;
   photo_path?: string | null;
+  external_id?: string | null;
   created_by?: CreatedBy;
 }
 
@@ -74,6 +76,16 @@ export function getPersonById(id: number): Person | null {
   );
 }
 
+export function getPersonByExternalId(externalId: string): Person | null {
+  const cleaned = cleanText(externalId);
+  if (!cleaned) return null;
+  return (
+    getDb()
+      .query<Person, [string]>(`SELECT * FROM people WHERE external_id = ?`)
+      .get(cleaned) ?? null
+  );
+}
+
 export function requirePerson(id: number, label = "Person"): Person {
   const person = getPersonById(id);
   if (!person) throw new Error(`${label} #${id} not found.`);
@@ -100,11 +112,12 @@ export function createPerson(input: CreatePersonInput): Person {
         string | null,
         string | null,
         string | null,
+        string | null,
         CreatedBy,
       ]
     >(
-      `INSERT INTO people (first_name, last_name, birth_date, death_date, bio, photo_path, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO people (first_name, last_name, birth_date, death_date, bio, photo_path, external_id, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        RETURNING *`,
     )
     .get(
@@ -114,6 +127,7 @@ export function createPerson(input: CreatePersonInput): Person {
       deathDate,
       cleanText(input.bio),
       cleanText(input.photo_path),
+      cleanText(input.external_id),
       createdBy,
     );
 
