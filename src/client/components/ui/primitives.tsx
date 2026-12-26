@@ -83,61 +83,6 @@ export function AddButton({
   );
 }
 
-type BadgeTone = "green" | "blue" | "amber" | "red" | "stone" | "leaf";
-
-const BADGE_TONES: Record<BadgeTone, string> = {
-  green: "bg-emerald-50 text-emerald-800 border-emerald-200",
-  leaf: "bg-leaf-wash text-leaf-dark border-leaf-line",
-  blue: "bg-sky-50 text-sky-800 border-sky-200",
-  amber: "bg-amber-50 text-amber-800 border-amber-200",
-  red: "bg-red-50 text-red-800 border-red-200",
-  stone: "bg-hover text-ink-muted border-line",
-};
-
-export function toneForValue(value: string): BadgeTone {
-  switch (value) {
-    case "verified":
-    case "evidence":
-    case "processed":
-      return "green";
-    case "likely":
-    case "lead":
-    case "researching":
-      return "blue";
-    case "proposed":
-      return "leaf";
-    case "hearsay":
-    case "inbox":
-      return "amber";
-    case "disproved":
-      return "red";
-    default:
-      return "stone";
-  }
-}
-
-export function Badge({
-  tone = "stone",
-  className,
-  children,
-}: {
-  tone?: BadgeTone;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-tight",
-        BADGE_TONES[tone],
-        className,
-      )}
-    >
-      {children}
-    </span>
-  );
-}
-
 export function Input({
   className,
   ...props
