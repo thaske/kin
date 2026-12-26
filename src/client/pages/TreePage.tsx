@@ -1,14 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { Upload, UserPlus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { Gender } from "../../shared/types";
 import { api } from "../api";
+import { AddRelativeDialog } from "../components/AddRelativeDialog";
 import { useAppActions } from "../components/AppLayout";
 import { NoteDialog } from "../components/NoteDialog";
 import { Button, LoadError } from "../components/ui/primitives";
-import { cn } from "../lib/utils";
+import { toastError } from "../lib/toast";
+import { cn, fullName } from "../lib/utils";
 import {
   computeTreeLayout,
   type LayoutNode,
+  type ParentSlot,
   type TreeLayout,
 } from "../tree/layout";
 import { PersonInspectorSheet } from "../tree/PersonInspectorSheet";
@@ -21,7 +25,11 @@ import {
   toggleNodeSiblings,
 } from "../tree/state";
 import { TreeBreadcrumbs } from "../tree/TreeBreadcrumbs";
-import { TreeEdgesSvg, TreePersonCard } from "../tree/TreeCanvasNodes";
+import {
+  ParentSlotCard,
+  TreeEdgesSvg,
+  TreePersonCard,
+} from "../tree/TreeCanvasNodes";
 import { TreeControls, TreeStatusTray } from "../tree/TreeOverlays";
 import { useTreeCamera } from "../tree/useTreeCamera";
 import { useTreeFocus } from "../tree/useTreeFocus";
@@ -29,12 +37,50 @@ import { getVisibleNodes, type Point } from "../tree/viewport";
 
 const EMPTY_LAYOUT: TreeLayout = {
   nodes: [],
+  parentSlots: [],
   nodeByKey: new Map(),
   positions: new Map(),
   coupleBars: [],
   familyBuses: [],
   bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 },
 };
+
+const GENDER_OF_PARENT = {
+  father: "male",
+  mother: "female",
+  parent: undefined,
+} as const;
+
+/** Adds a parent straight from the tree, without opening the child's panel. */
+function AddParentDialog({
+  childId,
+  gender,
+  onClose,
+}: {
+  childId: number;
+  gender?: Gender;
+  onClose: () => void;
+}) {
+  const { data: profile, error } = useQuery({
+    queryKey: ["person", childId],
+    queryFn: () => api.getPerson(childId),
+  });
+  const failed = !profile && error;
+  useEffect(() => {
+    if (!failed) return;
+    toastError(failed.message);
+    onClose();
+  }, [failed, onClose]);
+
+  return profile ? (
+    <AddRelativeDialog
+      profile={profile}
+      relation="parent"
+      gender={gender}
+      onClose={onClose}
+    />
+  ) : null;
+}
 
 function EmptyTree() {
   const { addPerson, importGedcom } = useAppActions();
@@ -65,6 +111,11 @@ function EmptyTree() {
 export function TreePage() {
   const { addPerson, revealId, clearReveal } = useAppActions();
   const [addNoteOpen, setAddNoteOpen] = useState(false);
+  const [addingParent, setAddingParent] = useState<{
+    childId: number;
+    gender?: Gender;
+  } | null>(null);
+  const closeAddParent = useCallback(() => setAddingParent(null), []);
   const {
     data: treeData,
     error,
@@ -109,8 +160,11 @@ export function TreePage() {
     centerOn,
     bringIntoView,
     anchorNode,
+    revealSlotOf,
     pointerHandlers,
-  } = useTreeCamera(layout, fitRequest, () => setSelectedId(null));
+  } = useTreeCamera(layout, fitRequest, selectedId !== null, () =>
+    setSelectedId(null),
+  );
 
   /**
    * Selects someone, re-centring the tree if they are not currently shown.
@@ -144,6 +198,16 @@ export function TreePage() {
   ) {
     anchorNode(node);
     updateView(updater);
+  }
+
+  function addParent(slot: ParentSlot, missing: ParentSlot["missing"][number]) {
+    // The child stays put when the new parent makes the tree reflow.
+    const child = layout.nodeByKey.get(slot.childKey);
+    if (child) anchorNode(child);
+    setAddingParent({
+      childId: slot.childId,
+      gender: GENDER_OF_PARENT[missing],
+    });
   }
 
   // Everything is drawn during camera animations so nothing pops in midway.
@@ -180,6 +244,18 @@ export function TreePage() {
         )}
       >
         <TreeEdgesSvg layout={layout} lineage={lineage} scale={camera.scale} />
+        {layout.parentSlots.map((slot) => {
+          const child = peopleById.get(slot.childId);
+          return child ? (
+            <ParentSlotCard
+              key={slot.key}
+              slot={slot}
+              childName={fullName(child)}
+              dimmed={Boolean(lineage && !lineage.has(slot.childId))}
+              onAdd={addParent}
+            />
+          ) : null;
+        })}
         {renderedNodes.map((node) => (
           <TreePersonCard
             key={node.key}
@@ -189,9 +265,10 @@ export function TreePage() {
             onSelect={selectPerson}
             onRecentre={(id) => centerTreeOn(id, true)}
             onFocusTree={centerTreeOn}
-            onToggleParents={(n) =>
-              toggle(n, (v) => toggleNodeParents(v, n.personId, n.generation))
-            }
+            onToggleParents={(n) => {
+              revealSlotOf(n);
+              toggle(n, (v) => toggleNodeParents(v, n.personId, n.generation));
+            }}
             onToggleChildren={(n) =>
               toggle(n, (v) => toggleNodeChildren(v, n.personId, n.generation))
             }
@@ -257,6 +334,9 @@ export function TreePage() {
         onSelectPerson={selectPerson}
         onSetFocusTree={(id) => centerTreeOn(id, true)}
       />
+      {addingParent ? (
+        <AddParentDialog {...addingParent} onClose={closeAddParent} />
+      ) : null}
       <NoteDialog
         open={addNoteOpen}
         onClose={() => setAddNoteOpen(false)}

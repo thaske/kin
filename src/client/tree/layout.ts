@@ -33,6 +33,7 @@ type NodeRole =
 type BranchSide = "left" | "right" | "center";
 
 interface NodeExpanders {
+  /** With a count of 0 this shows or hides the empty slot for both parents. */
   parents?: { expanded: boolean; count: number };
   children?: { expanded: boolean; count: number };
   siblings?: { expanded: boolean; count: number; side: "left" | "right" };
@@ -64,6 +65,8 @@ interface CoupleBar {
 
 export interface FamilyBus {
   id: string;
+  /** Leads up to an empty slot rather than to a known parent. */
+  missing: boolean;
   originX: number;
   originY: number;
   railY: number;
@@ -79,8 +82,26 @@ export interface FamilyBus {
   }>;
 }
 
+type MissingParent = "father" | "mother" | "parent";
+
+/**
+ * An empty place in the tree where someone's unrecorded parents would go:
+ * beside the parent who is known, or on its own when neither is.
+ */
+export interface ParentSlot {
+  key: string;
+  childId: number;
+  childKey: string;
+  missing: MissingParent[];
+  x: number; // center X
+  y: number; // center Y
+  /** Horizontal line joining the slot to the known parent, if there is one. */
+  bar: { x1: number; x2: number } | null;
+}
+
 export interface TreeLayout {
   nodes: LayoutNode[];
+  parentSlots: ParentSlot[];
   nodeByKey: Map<string, LayoutNode>;
   positions: Map<number, { x: number; y: number }>;
   coupleBars: CoupleBar[];
@@ -88,18 +109,28 @@ export interface TreeLayout {
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
 }
 
-interface MutableNode {
+/** Anything that takes up a card's worth of room in a generation. */
+interface MutableBox {
   key: string;
-  personId: number;
-  person: TreePerson;
   generation: number;
-  role: NodeRole;
-  branchSide: BranchSide;
   siblingExpanderSide: "left" | "right" | null;
   x: number;
   y: number;
+}
+
+interface MutableNode extends MutableBox {
+  personId: number;
+  person: TreePerson;
+  role: NodeRole;
+  branchSide: BranchSide;
   parentNodeKeys: string[];
   spouseNodeKeys: string[];
+}
+
+interface MutableSlot extends MutableBox {
+  child: MutableNode;
+  knownParent: MutableNode | null;
+  missing: MissingParent[];
 }
 
 interface ContourSpan {
@@ -110,21 +141,24 @@ interface ContourSpan {
 interface CoupleUnit {
   childNodes: MutableNode[];
   branchSide: BranchSide;
-  nodes: MutableNode[];
-  leftParent: MutableNode;
+  generation: number;
+  nodes: MutableBox[];
+  /** The only parent when `rightParent` is null; null when neither is known. */
+  leftParent: MutableNode | null;
   rightParent: MutableNode | null;
+  slot: MutableSlot | null;
 }
 
 function genY(generation: number): number {
   return -generation * (NODE_HEIGHT + GEN_GAP);
 }
 
-function shiftNodes(nodes: MutableNode[], dx: number): void {
+function shiftNodes(nodes: MutableBox[], dx: number): void {
   if (dx === 0) return;
   for (const n of nodes) n.x += dx;
 }
 
-function nodeHorizontalBounds(n: MutableNode): {
+function nodeHorizontalBounds(n: MutableBox): {
   left: number;
   right: number;
 } {
@@ -140,7 +174,7 @@ function nodeHorizontalBounds(n: MutableNode): {
   };
 }
 
-function computeContour(nodes: MutableNode[]): Map<number, ContourSpan> {
+function computeContour(nodes: MutableBox[]): Map<number, ContourSpan> {
   const contour = new Map<number, ContourSpan>();
   for (const n of nodes) {
     const { left, right } = nodeHorizontalBounds(n);
@@ -156,7 +190,7 @@ function computeContour(nodes: MutableNode[]): Map<number, ContourSpan> {
 }
 
 function shiftBlockToClearRight(
-  moving: MutableNode[],
+  moving: MutableBox[],
   fixedContour: Map<number, ContourSpan>,
   gap: number,
 ): void {
@@ -173,7 +207,7 @@ function shiftBlockToClearRight(
 }
 
 function shiftBlockToClearLeft(
-  moving: MutableNode[],
+  moving: MutableBox[],
   fixedContour: Map<number, ContourSpan>,
   gap: number,
 ): void {
@@ -221,6 +255,7 @@ interface BuildContext {
   graph: TreeGraph;
   state: TreeViewState;
   allNodes: MutableNode[];
+  slots: MutableSlot[];
   nodeMap: Map<string, MutableNode>;
   nodeByPersonId: Map<number, MutableNode>;
   visitedDesc: Set<number>;
@@ -502,7 +537,7 @@ function attachExtraParentSpouses(
 
 function mergeContour(
   target: Map<number, ContourSpan>,
-  nodes: MutableNode[],
+  nodes: MutableBox[],
 ): void {
   for (const n of nodes) {
     const { left, right } = nodeHorizontalBounds(n);
@@ -519,9 +554,9 @@ function mergeContour(
 function attachUnitSideSiblings(
   ctx: BuildContext,
   ancNode: MutableNode,
-  unitNodes: MutableNode[],
+  unitNodes: MutableBox[],
   onLeft: boolean,
-  extraObstacles: MutableNode[] = [],
+  extraObstacles: MutableBox[] = [],
 ): void {
   const vis = getNodeVisibility(
     ctx.state,
@@ -645,9 +680,11 @@ function createSingleParentUnit(
   const unit: CoupleUnit = {
     childNodes: [childNode],
     branchSide: side,
+    generation: pNode.generation,
     nodes: [pNode, ...extras],
     leftParent: pNode,
     rightParent: null,
+    slot: null,
   };
   unitByParentId.set(pNode.personId, unit);
   return unit;
@@ -682,10 +719,80 @@ function linkReusedParents(
     unitByParentId,
   );
   if (kept) {
-    const pair = extraUnit ? [kept, extraUnit.leftParent] : [kept];
+    const pair = extraUnit?.leftParent ? [kept, extraUnit.leftParent] : [kept];
     attachToExistingUnit(ctx, childNode, pair, unitByParentId);
   }
   return { handled: true, unit: extraUnit };
+}
+
+function registerSlot(
+  ctx: BuildContext,
+  child: MutableNode,
+  knownParent: MutableNode | null,
+  missing: MissingParent[],
+  x: number,
+): MutableSlot {
+  const generation = child.generation + 1;
+  const slot: MutableSlot = {
+    key: `${child.key}?`,
+    child,
+    knownParent,
+    missing,
+    generation,
+    siblingExpanderSide: null,
+    x,
+    y: genY(generation),
+  };
+  ctx.slots.push(slot);
+  return slot;
+}
+
+/** Stands in for a couple when neither parent is known. */
+function createEmptyUnit(
+  ctx: BuildContext,
+  childNode: MutableNode,
+): CoupleUnit {
+  const slot = registerSlot(
+    ctx,
+    childNode,
+    null,
+    ["father", "mother"],
+    childNode.x,
+  );
+  return {
+    childNodes: [childNode],
+    branchSide: childNode.branchSide,
+    generation: slot.generation,
+    nodes: [slot],
+    leftParent: null,
+    rightParent: null,
+    slot,
+  };
+}
+
+/** Lays a lone parent out as half of a couple, leaving the other half empty. */
+function addSlotBesideParent(
+  ctx: BuildContext,
+  childNode: MutableNode,
+  unit: CoupleUnit,
+  parent: MutableNode,
+): void {
+  const { gender } = parent.person;
+  const missing: MissingParent =
+    gender === "male" ? "mother" : gender === "female" ? "father" : "parent";
+  const offset =
+    ((NODE_WIDTH + COUPLE_GAP) / 2) * (parent.role === "parent-left" ? 1 : -1);
+
+  shiftNodes(unit.nodes, -offset);
+  unit.slot = registerSlot(
+    ctx,
+    childNode,
+    parent,
+    [missing],
+    childNode.x + offset,
+  );
+  unit.nodes.push(unit.slot);
+  unit.branchSide = childNode.branchSide;
 }
 
 function createParentCoupleUnit(
@@ -694,9 +801,18 @@ function createParentCoupleUnit(
   unitByParentId: Map<number, CoupleUnit>,
 ): CoupleUnit | null {
   const parentIds = getOrderedParentIds(ctx.graph, childNode.personId);
-  if (parentIds.length === 0) return null;
+  if (parentIds.length === 0) return createEmptyUnit(ctx, childNode);
   if (parentIds.length === 1) {
-    return createSingleParentUnit(ctx, childNode, parentIds[0], unitByParentId);
+    const unit = createSingleParentUnit(
+      ctx,
+      childNode,
+      parentIds[0],
+      unitByParentId,
+    );
+    if (unit?.leftParent) {
+      addSlotBesideParent(ctx, childNode, unit, unit.leftParent);
+    }
+    return unit;
   }
 
   const reused = linkReusedParents(ctx, childNode, parentIds, unitByParentId);
@@ -745,9 +861,11 @@ function createParentCoupleUnit(
   const unit: CoupleUnit = {
     childNodes: [childNode],
     branchSide: childNode.branchSide,
+    generation: parentGen,
     nodes: [...leftExtras, leftNode, rightNode, ...rightExtras],
     leftParent: leftNode,
     rightParent: rightNode,
+    slot: null,
   };
   unitByParentId.set(leftNode.personId, unit);
   unitByParentId.set(rightNode.personId, unit);
@@ -755,21 +873,21 @@ function createParentCoupleUnit(
 }
 
 function recenterSharedUnit(unit: CoupleUnit): void {
-  if (unit.childNodes.length <= 1) return;
+  if (unit.childNodes.length <= 1 || !unit.leftParent) return;
   const targetX =
     unit.childNodes.reduce((sum, c) => sum + c.x, 0) / unit.childNodes.length;
-  const currentX = unit.rightParent
-    ? (unit.leftParent.x + unit.rightParent.x) / 2
-    : unit.leftParent.x;
+  const other = unit.rightParent ?? unit.slot ?? unit.leftParent;
+  const currentX = (unit.leftParent.x + other.x) / 2;
   shiftNodes(unit.nodes, targetX - currentX);
 }
 
 function attachSiblingsForUnits(
   ctx: BuildContext,
   units: CoupleUnit[],
-  existingBelow: MutableNode[],
+  existingBelow: MutableBox[],
 ): void {
   for (const unit of units) {
+    if (!unit.leftParent) continue;
     const below = unit.branchSide === "center" ? existingBelow : [];
     if (unit.rightParent) {
       attachUnitSideSiblings(ctx, unit.leftParent, unit.nodes, true, below);
@@ -848,10 +966,10 @@ function packSideUnits(
 
 function packCoupleUnits(
   units: CoupleUnit[],
-  existingBelow: MutableNode[],
+  existingBelow: MutableBox[],
 ): void {
   if (units.length === 0) return;
-  const parentGen = units[0].leftParent.generation;
+  const parentGen = units[0].generation;
   const belowContour = computeContour(existingBelow);
 
   const centerUnits = units.filter((u) => u.branchSide === "center");
@@ -875,7 +993,7 @@ function packCoupleUnits(
 function collectFrontierUnits(
   ctx: BuildContext,
   frontier: MutableNode[],
-  existingBelow: MutableNode[],
+  existingBelow: MutableBox[],
 ): CoupleUnit[] {
   const units: CoupleUnit[] = [];
   const unitByParentId = new Map<number, CoupleUnit>();
@@ -896,6 +1014,12 @@ function collectFrontierUnits(
   return units;
 }
 
+function knownParents(unit: CoupleUnit): MutableNode[] {
+  return [unit.leftParent, unit.rightParent].filter(
+    (n): n is MutableNode => n !== null,
+  );
+}
+
 function buildAncestorGenerations(
   ctx: BuildContext,
   focusNode: MutableNode,
@@ -904,14 +1028,12 @@ function buildAncestorGenerations(
   let frontier: MutableNode[] = [focusNode];
 
   while (frontier.length > 0) {
-    const existingBefore = [...ctx.allNodes];
+    const existingBefore = [...ctx.allNodes, ...ctx.slots];
     const nextUnits = collectFrontierUnits(ctx, frontier, existingBefore);
     if (nextUnits.length === 0) break;
 
     if (frontier.length === 1 && frontier[0] === focusNode) {
-      const focusParents = nextUnits[0].nodes.filter(
-        (n) => n.role === "parent-left" || n.role === "parent-right",
-      );
+      const focusParents = knownParents(nextUnits[0]);
       for (const sib of focusSiblings) {
         linkChildToParents(ctx.graph, sib, focusParents);
       }
@@ -919,9 +1041,7 @@ function buildAncestorGenerations(
 
     packCoupleUnits(nextUnits, existingBefore);
 
-    frontier = nextUnits.flatMap((u) =>
-      u.rightParent ? [u.leftParent, u.rightParent] : [u.leftParent],
-    );
+    frontier = nextUnits.flatMap(knownParents);
   }
 }
 
@@ -994,9 +1114,7 @@ function computeExpandersForNode(
 
   if (isParent) {
     const parentCount = getOrderedParentIds(ctx.graph, node.personId).length;
-    if (parentCount > 0) {
-      expanders.parents = { expanded: vis.parents, count: parentCount };
-    }
+    expanders.parents = { expanded: vis.parents, count: parentCount };
   }
 
   expanders.children = computeChildrenExpander(ctx, node, vis.children);
@@ -1091,6 +1209,10 @@ function resolveEdgeType(
 interface PendingBus {
   gKey: string;
   parents: MutableNode[];
+  /** What the bus hangs from: the parents and any slot for a missing one. */
+  origins: MutableBox[];
+  /** The origins form a couple, so the bus starts between them. */
+  joined: boolean;
   children: MutableNode[];
   bandGen: number;
   originX: number;
@@ -1121,7 +1243,7 @@ function assignBandLanes(bandBuses: PendingBus[]): number {
 }
 
 function applyDynamicGenerationY(
-  nodes: MutableNode[],
+  nodes: MutableBox[],
   laneCountByBand: Map<number, number>,
 ): void {
   if (nodes.length === 0) return;
@@ -1157,7 +1279,51 @@ function applyDynamicGenerationY(
   }
 }
 
-function buildFamilyBusesWithSpacing(ctx: BuildContext): FamilyBus[] {
+function makePendingBus(
+  gKey: string,
+  parents: MutableNode[],
+  origins: MutableBox[],
+  joined: boolean,
+  children: MutableNode[],
+): PendingBus {
+  const originX = origins.reduce((sum, o) => sum + o.x, 0) / origins.length;
+  const allXs = [originX, ...children.map((c) => c.x)];
+  return {
+    gKey,
+    parents,
+    origins,
+    joined,
+    children,
+    bandGen: Math.min(...origins.map((o) => o.generation)),
+    originX,
+    railMinX: Math.min(...allXs),
+    railMaxX: Math.max(...allXs),
+    lane: 0,
+  };
+}
+
+function makeFamilyBus(
+  ctx: BuildContext,
+  gKey: string,
+  parents: MutableNode[],
+  children: MutableNode[],
+): PendingBus {
+  const slot =
+    parents.length === 1
+      ? ctx.slots.find((s) => s.knownParent === parents[0])
+      : undefined;
+  const isCouple =
+    parents.length === 2 && parents[0].spouseNodeKeys.includes(parents[1].key);
+  return makePendingBus(
+    gKey,
+    parents,
+    slot ? [...parents, slot] : parents,
+    isCouple || slot !== undefined,
+    children,
+  );
+}
+
+function collectPendingBuses(ctx: BuildContext): PendingBus[] {
   const groups = new Map<
     string,
     { parentKeys: string[]; children: MutableNode[] }
@@ -1173,32 +1339,28 @@ function buildFamilyBusesWithSpacing(ctx: BuildContext): FamilyBus[] {
   }
 
   const pending: PendingBus[] = [];
-  const byBand = new Map<number, PendingBus[]>();
-
   for (const [gKey, group] of groups) {
     const parents = group.parentKeys
       .map((k) => ctx.nodeMap.get(k))
       .filter((n): n is MutableNode => Boolean(n));
     if (parents.length === 0) continue;
+    pending.push(makeFamilyBus(ctx, gKey, parents, group.children));
+  }
+  for (const slot of ctx.slots) {
+    if (slot.knownParent) continue;
+    pending.push(makePendingBus(slot.key, [], [slot], false, [slot.child]));
+  }
+  return pending;
+}
 
-    const originX = parents.reduce((sum, p) => sum + p.x, 0) / parents.length;
-    const allXs = [originX, ...group.children.map((c) => c.x)];
-    const bandGen = Math.min(...parents.map((p) => p.generation));
+function buildFamilyBusesWithSpacing(ctx: BuildContext): FamilyBus[] {
+  const pending = collectPendingBuses(ctx);
 
-    const item: PendingBus = {
-      gKey,
-      parents,
-      children: group.children,
-      bandGen,
-      originX,
-      railMinX: Math.min(...allXs),
-      railMaxX: Math.max(...allXs),
-      lane: 0,
-    };
-    pending.push(item);
-    const list = byBand.get(bandGen) ?? [];
+  const byBand = new Map<number, PendingBus[]>();
+  for (const item of pending) {
+    const list = byBand.get(item.bandGen) ?? [];
     list.push(item);
-    byBand.set(bandGen, list);
+    byBand.set(item.bandGen, list);
   }
 
   const laneCountByBand = new Map<number, number>();
@@ -1206,17 +1368,15 @@ function buildFamilyBusesWithSpacing(ctx: BuildContext): FamilyBus[] {
     laneCountByBand.set(bandGen, assignBandLanes(bandBuses));
   }
 
-  applyDynamicGenerationY(ctx.allNodes, laneCountByBand);
+  applyDynamicGenerationY([...ctx.allNodes, ...ctx.slots], laneCountByBand);
 
   return pending.map((item) => {
     const parentIds = item.parents.map((p) => p.personId);
-    const isCouple =
-      item.parents.length === 2 &&
-      item.parents[0].spouseNodeKeys.includes(item.parents[1].key);
-
-    const originY = isCouple
-      ? (item.parents[0].y + item.parents[1].y) / 2
-      : Math.max(...item.parents.map((p) => p.y)) + NODE_HEIGHT / 2;
+    const parentBottom =
+      Math.max(...item.origins.map((o) => o.y)) + NODE_HEIGHT / 2;
+    const originY = item.joined
+      ? (item.origins[0].y + item.origins[1].y) / 2
+      : parentBottom;
 
     const drops = item.children.map((c) => ({
       childId: c.personId,
@@ -1226,8 +1386,6 @@ function buildFamilyBusesWithSpacing(ctx: BuildContext): FamilyBus[] {
       type: resolveEdgeType(ctx.graph, parentIds, c.personId),
     }));
 
-    const parentBottom =
-      Math.max(...item.parents.map((p) => p.y)) + NODE_HEIGHT / 2;
     const minChildTop = Math.min(...drops.map((d) => d.topY));
     const bandCenterY = parentBottom + (minChildTop - parentBottom) * 0.5;
     const laneCount = laneCountByBand.get(item.bandGen) ?? 1;
@@ -1239,6 +1397,7 @@ function buildFamilyBusesWithSpacing(ctx: BuildContext): FamilyBus[] {
 
     return {
       id: `bus-${item.gKey}`,
+      missing: item.parents.length === 0,
       originX: item.originX,
       originY,
       railY,
@@ -1250,6 +1409,22 @@ function buildFamilyBusesWithSpacing(ctx: BuildContext): FamilyBus[] {
   });
 }
 
+function toParentSlot(slot: MutableSlot): ParentSlot {
+  const { key, child, knownParent, missing, x, y } = slot;
+  return {
+    key,
+    childId: child.personId,
+    childKey: child.key,
+    missing,
+    x,
+    y,
+    bar: knownParent && {
+      x1: Math.min(x, knownParent.x) + NODE_WIDTH / 2,
+      x2: Math.max(x, knownParent.x) - NODE_WIDTH / 2,
+    },
+  };
+}
+
 export function computeTreeLayout(
   data: TreeData,
   state: TreeViewState,
@@ -1257,6 +1432,7 @@ export function computeTreeLayout(
   if (data.people.length === 0) {
     return {
       nodes: [],
+      parentSlots: [],
       nodeByKey: new Map(),
       positions: new Map(),
       coupleBars: [],
@@ -1274,6 +1450,7 @@ export function computeTreeLayout(
     graph,
     state: { ...state, focusId },
     allNodes: [],
+    slots: [],
     nodeMap: new Map(),
     nodeByPersonId: new Map(),
     visitedDesc: new Set(),
@@ -1328,7 +1505,7 @@ export function computeTreeLayout(
   let minY = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;
   let maxY = Number.NEGATIVE_INFINITY;
-  for (const n of layoutNodes) {
+  for (const n of [...layoutNodes, ...ctx.slots]) {
     minX = Math.min(minX, n.x - NODE_WIDTH / 2);
     maxX = Math.max(maxX, n.x + NODE_WIDTH / 2);
     minY = Math.min(minY, n.y - NODE_HEIGHT / 2);
@@ -1337,6 +1514,7 @@ export function computeTreeLayout(
 
   return {
     nodes: layoutNodes,
+    parentSlots: ctx.slots.map(toParentSlot),
     nodeByKey,
     positions,
     coupleBars,

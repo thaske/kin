@@ -24,20 +24,29 @@ const TITLES: Record<RelationKind, string> = {
   sibling: "Add Sibling",
 };
 
+function dialogTitle(relation: RelationKind, gender?: Gender): string {
+  if (relation === "parent" && gender === "male") return "Add Father";
+  if (relation === "parent" && gender === "female") return "Add Mother";
+  return TITLES[relation];
+}
+
 export function AddRelativeDialog({
   profile,
   relation,
+  gender,
   onClose,
 }: {
   profile: PersonProfile;
   relation: RelationKind;
+  /** Filled in to start with, when the place being filled implies it. */
+  gender?: Gender;
   onClose: () => void;
 }) {
   return (
     <Dialog
       open
       onClose={onClose}
-      title={TITLES[relation]}
+      title={dialogTitle(relation, gender)}
       subtitle={`For ${fullName(profile.person)}`}
     >
       {relation === "sibling" && profile.parents.length === 0 ? (
@@ -49,6 +58,7 @@ export function AddRelativeDialog({
         <AddRelativeForm
           profile={profile}
           relation={relation}
+          initialGender={gender}
           onClose={onClose}
         />
       )}
@@ -59,10 +69,12 @@ export function AddRelativeDialog({
 function AddRelativeForm({
   profile,
   relation,
+  initialGender,
   onClose,
 }: {
   profile: PersonProfile;
   relation: RelationKind;
+  initialGender?: Gender;
   onClose: () => void;
 }) {
   const { person, parents, partners, children, siblings } = profile;
@@ -74,7 +86,7 @@ function AddRelativeForm({
   );
   const [birthDate, setBirthDate] = useState("");
   const [deathDate, setDeathDate] = useState("");
-  const [gender, setGender] = useState<Gender | "">("");
+  const [gender, setGender] = useState<Gender | "">(initialGender ?? "");
   const [parentType, setParentType] = useState<ParentChildType>("biological");
   const [partnerType, setPartnerType] = useState<PartnershipType>("married");
   const [startDate, setStartDate] = useState("");
@@ -241,7 +253,7 @@ function AddRelativeForm({
 
       <FormActions
         onCancel={onClose}
-        submitLabel={TITLES[relation]}
+        submitLabel={dialogTitle(relation, initialGender)}
         pending={mutation.isPending}
         disabled={mode === "existing" && existing.length === 0}
       />

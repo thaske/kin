@@ -29,6 +29,12 @@ const FIT_PADDING_PX = 110;
 const INSPECTOR_WIDTH_PX = 390;
 /** Below this the inspector covers most of the tree, so nothing avoids it. */
 const INSPECTOR_BESIDE_TREE_PX = 900;
+
+/** How much of the canvas' right side an open inspector takes up. */
+function inspectorInset(canvasWidth: number): number {
+  return canvasWidth > INSPECTOR_BESIDE_TREE_PX ? INSPECTOR_WIDTH_PX + 16 : 0;
+}
+
 /** Room for the floating toolbars above and below the tree. */
 const CARD_INSETS = { top: 76, right: 24, bottom: 76, left: 24 };
 
@@ -51,6 +57,7 @@ interface SafariGestureEvent extends Event {
 export function useTreeCamera(
   layout: TreeLayout,
   fitRequest: number,
+  inspectorOpen: boolean,
   onBackgroundClick: () => void,
 ) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -67,6 +74,7 @@ export function useTreeCamera(
   const pointersRef = useRef(new Map<number, Point>());
   const gestureRef = useRef<Gesture>({ mode: "none" });
   const anchorRef = useRef<LayoutNode | null>(null);
+  const revealSlotOfRef = useRef<string | null>(null);
   const fittedRequestRef = useRef<number | null>(null);
 
   const stopAnimating = useCallback(() => {
@@ -90,7 +98,9 @@ export function useTreeCamera(
     (animate = true) => {
       const el = containerRef.current;
       if (!el || layout.nodes.length === 0) return;
-      const { clientWidth: w, clientHeight: h } = el;
+      const h = el.clientHeight;
+      const w =
+        el.clientWidth - (inspectorOpen ? inspectorInset(el.clientWidth) : 0);
       const { minX, minY, maxX, maxY } = layout.bounds;
       const scale = Math.max(
         0.35,
@@ -108,7 +118,7 @@ export function useTreeCamera(
       if (animate) animateTo(next);
       else setCamera(next);
     },
-    [layout, animateTo],
+    [layout, inspectorOpen, animateTo],
   );
 
   // Fit when the tree is re-centred; the very first fit should not slide in.
@@ -137,6 +147,11 @@ export function useTreeCamera(
     anchorRef.current = node;
   }, []);
 
+  /** Once the tree reflows, brings the empty parent slot above a node in view. */
+  const revealSlotOf = useCallback((node: LayoutNode) => {
+    revealSlotOfRef.current = node.key;
+  }, []);
+
   /** Centres a point, leaving room for the inspector on wide screens. */
   const centerOn = useCallback(
     (pos: Point) => {
@@ -161,16 +176,24 @@ export function useTreeCamera(
       const el = containerRef.current;
       if (!el) return;
       const { clientWidth: width, clientHeight: height } = el;
-      const inspector =
-        width > INSPECTOR_BESIDE_TREE_PX ? INSPECTOR_WIDTH_PX + 16 : 0;
       const next = panCardIntoView(cameraRef.current, { width, height }, pos, {
         ...CARD_INSETS,
-        right: CARD_INSETS.right + inspector,
+        right: CARD_INSETS.right + inspectorInset(width),
       });
       if (next !== cameraRef.current) animateTo(next);
     },
     [animateTo],
   );
+
+  useEffect(() => {
+    const childKey = revealSlotOfRef.current;
+    revealSlotOfRef.current = null;
+    const slot = layout.parentSlots.find((s) => s.childKey === childKey);
+    if (!slot) return;
+    // Waits a frame so it starts from where the anchoring above left the view.
+    const frame = requestAnimationFrame(() => bringIntoView(slot));
+    return () => cancelAnimationFrame(frame);
+  }, [layout, bringIntoView]);
 
   const zoomBy = useCallback(
     (factor: number) => {
@@ -330,6 +353,7 @@ export function useTreeCamera(
     centerOn,
     bringIntoView,
     anchorNode,
+    revealSlotOf,
     pointerHandlers: {
       onPointerDown,
       onPointerMove,

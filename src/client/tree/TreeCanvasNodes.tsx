@@ -5,6 +5,7 @@ import {
   ChevronUp,
   GitFork,
   Leaf,
+  Plus,
   Users,
 } from "lucide-react";
 import { Avatar } from "../components/ui/primitives";
@@ -14,11 +15,14 @@ import {
   type LayoutNode,
   NODE_HEIGHT,
   NODE_WIDTH,
+  type ParentSlot,
   type TreeLayout,
 } from "./layout";
 import { getConnectorStrokeWidths } from "./viewport";
 
 const BUS_CORNER_RADIUS = 8;
+/** Lines leading to a parent nobody has recorded yet. */
+const MISSING_STROKE = "#A8A29E";
 
 export interface BusSvgGeometry {
   stemPath: string;
@@ -139,6 +143,8 @@ export function TreeEdgesSvg({
           bus.parentIds.some((id) => lineage.has(id)) ||
           bus.drops.some((d) => lineage.has(d.childId));
         const geom = buildBusPaths(bus);
+        const stroke = bus.missing ? MISSING_STROKE : "#78716C";
+        const dash = bus.missing ? "5 4" : undefined;
 
         return (
           <g
@@ -171,12 +177,18 @@ export function TreeEdgesSvg({
               />
             ))}
 
-            <path d={geom.stemPath} stroke="#78716C" strokeWidth={widths.bus} />
+            <path
+              d={geom.stemPath}
+              stroke={stroke}
+              strokeWidth={widths.bus}
+              strokeDasharray={dash}
+            />
             {geom.railPath ? (
               <path
                 d={geom.railPath}
-                stroke="#78716C"
+                stroke={stroke}
                 strokeWidth={widths.bus}
+                strokeDasharray={dash}
               />
             ) : null}
             {geom.dropPaths.map((drop) => {
@@ -185,17 +197,33 @@ export function TreeEdgesSvg({
                 <path
                   key={`${bus.id}-${drop.childKey}`}
                   d={drop.d}
-                  stroke={dropHighlighted ? "#78716C" : "#C7C0B2"}
+                  stroke={dropHighlighted ? stroke : "#C7C0B2"}
                   strokeWidth={widths.bus}
-                  strokeDasharray={
-                    drop.type === "biological" ? undefined : "5 4"
-                  }
+                  strokeDasharray={drop.type === "biological" ? dash : "5 4"}
                 />
               );
             })}
           </g>
         );
       })}
+
+      {/* From a known parent to the empty slot beside them */}
+      {layout.parentSlots.map((slot) =>
+        slot.bar ? (
+          <line
+            key={slot.key}
+            x1={slot.bar.x1}
+            y1={slot.y}
+            x2={slot.bar.x2}
+            y2={slot.y}
+            stroke={MISSING_STROKE}
+            strokeWidth={widths.couple}
+            strokeDasharray="5 4"
+            opacity={!lineage || lineage.has(slot.childId) ? 1 : 0.22}
+            className="transition-opacity duration-200"
+          />
+        ) : null,
+      )}
 
       {/* Couple / partnership horizontal connectors */}
       {layout.coupleBars.map((bar) => {
@@ -236,12 +264,20 @@ const EXPANDER_BASE =
 
 function ParentsExpanderButton({
   expanded,
+  known,
   onClick,
 }: {
   expanded: boolean;
+  /** Whether any parent is recorded; if not, this reveals the empty slot. */
+  known: boolean;
   onClick: () => void;
 }) {
-  const label = expanded ? "Hide parents" : "Show parents";
+  const label = expanded
+    ? "Hide parents"
+    : known
+      ? "Show parents"
+      : "Add parents";
+  const CollapsedIcon = known ? ChevronUp : Plus;
   return (
     <button
       type="button"
@@ -260,7 +296,7 @@ function ParentsExpanderButton({
       {expanded ? (
         <ChevronDown className="h-3 w-3" />
       ) : (
-        <ChevronUp className="h-3 w-3" />
+        <CollapsedIcon className="h-3 w-3" />
       )}
     </button>
   );
@@ -433,6 +469,7 @@ function NodeExpanderButtons({
       {parents ? (
         <ParentsExpanderButton
           expanded={parents.expanded}
+          known={parents.count > 0}
           onClick={() => onToggleParents(node)}
         />
       ) : null}
@@ -588,6 +625,46 @@ export function TreePersonCard({
         onFocusTree={onFocusTree}
         onToggleExtraSpouses={onToggleExtraSpouses}
       />
+    </div>
+  );
+}
+
+/** Empty place for an unrecorded parent; each button adds one. */
+export function ParentSlotCard({
+  slot,
+  childName,
+  dimmed,
+  onAdd,
+}: {
+  slot: ParentSlot;
+  childName: string;
+  dimmed: boolean;
+  onAdd: (slot: ParentSlot, missing: ParentSlot["missing"][number]) => void;
+}) {
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: slot.x - NODE_WIDTH / 2,
+        top: slot.y - NODE_HEIGHT / 2,
+        width: NODE_WIDTH,
+        height: NODE_HEIGHT,
+      }}
+      className={cn("flex select-none flex-col gap-2", dimmed && "opacity-35")}
+    >
+      {slot.missing.map((missing) => (
+        <button
+          key={missing}
+          type="button"
+          onClick={() => onAdd(slot, missing)}
+          aria-label={`Add ${missing} of ${childName}`}
+          title={`Add ${missing} of ${childName}`}
+          className="flex w-full flex-1 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line-strong bg-panel/60 text-[11px] font-medium text-ink-muted transition-colors hover:border-leaf hover:bg-leaf-wash hover:text-leaf-dark cursor-pointer"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Add {missing}
+        </button>
+      ))}
     </div>
   );
 }

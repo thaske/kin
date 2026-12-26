@@ -943,6 +943,101 @@ describe("tree visibility, expand/collapse, and layout", () => {
     assertNoOverlaps(layout);
   });
 
+  describe("slots for missing parents", () => {
+    // Focus (1) has a father (2) and mother (3); the father's mother (4) is
+    // known, his father is not, and nobody is recorded above the mother.
+    const link = (parent_id: number, child_id: number) => ({
+      parent_id,
+      child_id,
+      type: "biological" as const,
+      created_by: "user" as const,
+    });
+    const data = {
+      people: [
+        { ...makePerson(1, "Focus", "2000"), gender: "male" as const },
+        { ...makePerson(2, "Father", "1970"), gender: "male" as const },
+        { ...makePerson(3, "Mother", "1972"), gender: "female" as const },
+        { ...makePerson(4, "PatGM", "1945"), gender: "female" as const },
+        { ...makePerson(5, "Aunt", "1975"), gender: "female" as const },
+      ],
+      parent_child: [link(2, 1), link(3, 1), link(4, 2), link(4, 5)],
+      partnerships: [],
+      self_id: null,
+    };
+    const initial = createInitialTreeViewState(data, 1);
+
+    function assertSlotsClear(layout: ReturnType<typeof computeTreeLayout>) {
+      const boxes = [...layout.nodes, ...layout.parentSlots];
+      for (const slot of layout.parentSlots) {
+        for (const box of boxes) {
+          if (box === slot) continue;
+          const overlaps =
+            Math.abs(slot.x - box.x) < NODE_WIDTH &&
+            Math.abs(slot.y - box.y) < NODE_HEIGHT;
+          expect(overlaps).toBe(false);
+        }
+        expect(slot.x - NODE_WIDTH / 2).toBeGreaterThanOrEqual(
+          layout.bounds.minX,
+        );
+        expect(slot.y - NODE_HEIGHT / 2).toBeGreaterThanOrEqual(
+          layout.bounds.minY,
+        );
+      }
+    }
+
+    test("offers each parent who is missing from the direct line", () => {
+      const layout = computeTreeLayout(data, initial);
+      const slots = new Map(layout.parentSlots.map((s) => [s.childId, s]));
+
+      expect([...slots.keys()].sort()).toEqual([2, 3, 4]);
+      expect(slots.get(2)?.missing).toEqual(["father"]);
+      expect(slots.get(3)?.missing).toEqual(["father", "mother"]);
+      // Slots are not people.
+      expect(layout.positions.size).toBe(5);
+
+      // The missing father goes to the left of the known mother.
+      const grandmother = layout.positions.get(4);
+      expect(slots.get(2)?.x).toBeLessThan(grandmother?.x ?? 0);
+      expect(slots.get(2)?.y).toBe(grandmother?.y);
+      assertNoOverlaps(layout);
+      assertSlotsClear(layout);
+    });
+
+    test("stays out of the way until a line's parents are opened", () => {
+      const top = (state: typeof initial) => {
+        const layout = computeTreeLayout(data, state);
+        assertSlotsClear(layout);
+        return {
+          slot: layout.parentSlots.find((s) => s.childId === 4),
+          expander: layout.nodes.find((n) => n.personId === 4)?.expanders
+            .parents,
+        };
+      };
+      const closed = toggleNodeParents(initial, 4, 2);
+      expect(top(closed).slot).toBeUndefined();
+      expect(top(closed).expander).toEqual({ expanded: false, count: 0 });
+      expect(top(initial).slot?.missing).toEqual(["father", "mother"]);
+    });
+
+    test("covers a focus person with no recorded parents, and one unknown", () => {
+      const alone = { ...data, parent_child: [] };
+      const layout = computeTreeLayout(alone, initial);
+      expect(layout.parentSlots.map((s) => s.childId)).toEqual([1]);
+      expect(layout.familyBuses.map((b) => b.missing)).toEqual([true]);
+
+      const unset = {
+        ...data,
+        people: data.people.map((p) => ({ ...p, gender: null })),
+        parent_child: [link(2, 1)],
+      };
+      const [slot] = computeTreeLayout(
+        unset,
+        createInitialTreeViewState(unset, 1),
+      ).parentSlots;
+      expect(slot.missing).toEqual(["parent"]);
+    });
+  });
+
   test("tracks focus breadcrumb history with back/forward, viewState preservation, and pruning", () => {
     const data = buildFiveGenTree();
     const s1 = createInitialTreeViewState(data, 1);
@@ -1459,6 +1554,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
 
   test("generates rounded SVG paths for family buses and supports viewport zoom/culling math", () => {
     const bus = {
+      missing: false,
       id: "bus-1",
       originX: 0,
       originY: 0,
