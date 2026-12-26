@@ -11,6 +11,7 @@ import {
   Plus,
   UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -209,33 +210,56 @@ function InspectorFactsSection({
 
 function InspectorHero({
   profile,
+  pendingHintsCount,
   isFocusPerson,
+  onClose,
   onEdit,
   onAddRelative,
   onSetFocusTree,
 }: {
   profile: PersonProfile;
+  pendingHintsCount: number;
   isFocusPerson: boolean;
+  onClose: () => void;
   onEdit: () => void;
   onAddRelative: (role: RelativeRole) => void;
   onSetFocusTree?: (id: number) => void;
 }) {
+  const lifespan = formatLifespan(
+    profile.person.birth_date,
+    profile.person.death_date,
+  );
+
   return (
     <>
       <div className="p-5 bg-gradient-to-b from-[#FAF9F6] to-white">
         <div className="flex items-start gap-3.5">
           <Avatar person={profile.person} size="lg" />
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 pt-0.5">
             <h2 className="text-xl font-bold tracking-tight text-[#1C1917] leading-tight">
               {fullName(profile.person)}
             </h2>
-            <p className="mt-1 text-xs text-[#57534E]">
-              {formatLifespan(
-                profile.person.birth_date,
-                profile.person.death_date,
-              )}
-            </p>
+            {lifespan ? (
+              <p className="mt-1 text-xs text-[#57534E]">{lifespan}</p>
+            ) : null}
+            {pendingHintsCount > 0 ? (
+              <div className="mt-2">
+                <Badge tone="leaf">
+                  <Leaf className="h-3 w-3" />
+                  {pendingHintsCount} hint{pendingHintsCount > 1 ? "s" : ""}
+                </Badge>
+              </div>
+            ) : null}
           </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="-mr-1.5 -mt-1 shrink-0"
+            onClick={onClose}
+            aria-label="Close panel"
+          >
+            <X className="h-4 w-4" />
+          </Button>
         </div>
 
         {profile.person.bio ? (
@@ -312,8 +336,10 @@ function InspectorHero({
 function InspectorBody({
   profile,
   confirmedFacts,
+  pendingHintsCount,
   editing,
   isFocusPerson,
+  onClose,
   onEdit,
   onCancelEdit,
   onFocusPerson,
@@ -322,8 +348,10 @@ function InspectorBody({
 }: {
   profile: PersonProfile;
   confirmedFacts: FactWithNotes[];
+  pendingHintsCount: number;
   editing: boolean;
   isFocusPerson: boolean;
+  onClose: () => void;
   onEdit: () => void;
   onCancelEdit: () => void;
   onFocusPerson: (id: number) => void;
@@ -342,7 +370,9 @@ function InspectorBody({
       ) : (
         <InspectorHero
           profile={profile}
+          pendingHintsCount={pendingHintsCount}
           isFocusPerson={isFocusPerson}
+          onClose={onClose}
           onEdit={onEdit}
           onAddRelative={onAddRelative}
           onSetFocusTree={onSetFocusTree}
@@ -412,26 +442,32 @@ export function PersonInspectorSheet({
       <ArrowLeft className="h-4 w-4" />
       Edit Profile
     </button>
-  ) : profile && pendingHints.length > 0 ? (
-    <Badge tone="leaf">
-      <Leaf className="h-3 w-3" />
-      {pendingHints.length} hint{pendingHints.length > 1 ? "s" : ""}
-    </Badge>
-  ) : (
-    <span />
-  );
+  ) : undefined;
 
   return (
     <>
       <Sheet open={personId !== null} onClose={onClose} title={sheetTitle}>
         {isLoading || !profile ? (
-          <div className="p-6 text-sm text-[#78716C]">Loading profile...</div>
+          <div className="flex items-center justify-between p-5 text-sm text-[#78716C]">
+            <span>Loading profile...</span>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="-mr-1.5"
+              onClick={onClose}
+              aria-label="Close panel"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
         ) : (
           <InspectorBody
             profile={profile}
             confirmedFacts={confirmedFacts}
+            pendingHintsCount={pendingHints.length}
             editing={editing}
             isFocusPerson={focusPersonId === profile.person.id}
+            onClose={onClose}
             onEdit={() => setEditingPersonId(personId)}
             onCancelEdit={() => setEditingPersonId(null)}
             onFocusPerson={onFocusPerson}
