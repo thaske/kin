@@ -34,8 +34,8 @@ export function AppLayout() {
   >(null);
   const [revealId, setRevealId] = useState<number | null>(null);
   const clearReveal = useCallback(() => setRevealId(null), []);
-  // A profile is flat text on white; list pages set cards on a tinted page.
-  const onProfile = pathname.startsWith("/people/");
+  // People pages are flat text on white; the others set cards on a tinted page.
+  const onPeople = pathname.startsWith("/people");
   const onTree = pathname === "/" || pathname === "/tree";
 
   useEffect(() => {
@@ -74,7 +74,7 @@ export function AppLayout() {
         <div
           className={cn(
             "min-h-screen pb-16",
-            onProfile ? "bg-white" : "bg-page",
+            onPeople ? "bg-white" : "bg-page",
           )}
         >
           <TopNavBar
