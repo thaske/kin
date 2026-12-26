@@ -1,7 +1,7 @@
 {
   "name": "kin",
   "version": "0.1.0",
-  "description": "Local, self-hosted KISS family tree and genealogy research web app + MCP server",
+  "description": "Family tree web app with MCP",
   "type": "module",
   "scripts": {
     "dev": "bun --watch src/server.ts",
