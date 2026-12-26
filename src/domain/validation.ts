@@ -1,8 +1,19 @@
 const PARTIAL_ISO_DATE_RE = /^\d{4}(-\d{2}(-\d{2})?)?$/;
 
 export type CreatedBy = "user" | "agent";
+export type Gender = "male" | "female" | "other";
 
 export const VALID_CREATED_BY = new Set<CreatedBy>(["user", "agent"]);
+
+export function parseGender(value: string | null | undefined): Gender | null {
+  const cleaned = cleanText(value)?.toLowerCase();
+  if (!cleaned) return null;
+  if (cleaned === "m" || cleaned === "male") return "male";
+  if (cleaned === "f" || cleaned === "female") return "female";
+  if (cleaned === "x" || cleaned === "other") return "other";
+  if (cleaned === "u" || cleaned === "unknown") return null;
+  throw new Error(`Invalid gender: ${value}`);
+}
 
 export function cleanText(value: string | null | undefined): string | null {
   if (value == null) return null;

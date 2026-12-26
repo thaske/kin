@@ -17,8 +17,18 @@ function runMigrations(db: Database): void {
   const columns = db
     .query<{ name: string }, []>(`PRAGMA table_info(people)`)
     .all();
-  if (columns.length > 0 && !columns.some((c) => c.name === "external_id")) {
+  if (columns.length === 0) return;
+
+  let recreateView = false;
+  if (!columns.some((c) => c.name === "external_id")) {
     db.exec(`ALTER TABLE people ADD COLUMN external_id TEXT;`);
+    recreateView = true;
+  }
+  if (!columns.some((c) => c.name === "gender")) {
+    db.exec(`ALTER TABLE people ADD COLUMN gender TEXT;`);
+    recreateView = true;
+  }
+  if (recreateView) {
     db.exec(`DROP VIEW IF EXISTS v_person_profile;`);
   }
 }

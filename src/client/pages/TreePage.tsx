@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   FilePlus2,
   HelpCircle,
+  Home,
   Leaf,
   Maximize2,
   Minus,
@@ -12,26 +13,45 @@ import {
   type PointerEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { useSearchParams } from "react-router-dom";
-import { api, type TreePerson } from "../api";
+import { api, type TreeData } from "../api";
 import { AddNoteDialog } from "../components/AddNoteDialog";
 import { CommandSearch } from "../components/CommandSearch";
 import { FloatingNavPill } from "../components/NavigationChrome";
 import { PersonFormDialog } from "../components/PersonFormDialog";
-import { Avatar, Button } from "../components/ui/primitives";
-import { cn, formatLifespan, fullName } from "../lib/utils";
+import { Button } from "../components/ui/primitives";
+import { cn } from "../lib/utils";
 import {
   computeTreeLayout,
-  getLineageIds,
+  type LayoutNode,
   NODE_HEIGHT,
   NODE_WIDTH,
   type TreeLayout,
 } from "../tree/layout";
 import { PersonInspectorSheet } from "../tree/PersonInspectorSheet";
+import {
+  buildTreeGraph,
+  createFocusHistory,
+  createInitialTreeViewState,
+  getLineageIds,
+  jumpFocusHistory,
+  pickDefaultFocusId,
+  pruneFocusHistory,
+  pushFocusHistory,
+  type TreeFocusHistory,
+  type TreeViewState,
+  toggleNodeChildren,
+  toggleNodeParents,
+  toggleNodeSiblings,
+  togglePersonSpouse,
+} from "../tree/state";
+import { TreeBreadcrumbs } from "../tree/TreeBreadcrumbs";
+import { TreeEdgesSvg, TreePersonCard } from "../tree/TreeCanvasNodes";
 
 interface Camera {
   x: number;
@@ -39,167 +59,49 @@ interface Camera {
   scale: number;
 }
 
-function TreeEdgesSvg({
-  layout,
-  lineage,
-}: {
-  layout: TreeLayout;
-  lineage: Set<number> | null;
-}) {
+const EMPTY_LAYOUT: TreeLayout = {
+  nodes: [],
+  nodeByKey: new Map(),
+  positions: new Map(),
+  coupleBars: [],
+  familyBuses: [],
+  bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 },
+};
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
   return (
-    <svg
-      className="pointer-events-none overflow-visible"
-      style={{ position: "absolute", left: 0, top: 0, width: 1, height: 1 }}
-      aria-hidden="true"
-    >
-      {/* Parent-child orthogonal buses */}
-      {layout.familyBuses.map((bus) => {
-        const busHighlighted =
-          !lineage ||
-          bus.parentIds.some((id) => lineage.has(id)) ||
-          bus.drops.some((d) => lineage.has(d.childId));
-
-        return (
-          <g
-            key={bus.id}
-            opacity={busHighlighted ? 1 : 0.22}
-            className="transition-opacity duration-200"
-          >
-            {/* Vertical stem from parent/couple origin to sibling rail */}
-            <line
-              x1={bus.originX}
-              y1={bus.originY}
-              x2={bus.originX}
-              y2={bus.railY}
-              stroke="#9C9488"
-              strokeWidth={2}
-            />
-            {/* Horizontal sibling rail */}
-            {bus.railMaxX > bus.railMinX ? (
-              <line
-                x1={bus.railMinX}
-                y1={bus.railY}
-                x2={bus.railMaxX}
-                y2={bus.railY}
-                stroke="#9C9488"
-                strokeWidth={2}
-              />
-            ) : null}
-            {/* Vertical drops to each child */}
-            {bus.drops.map((drop) => {
-              const dropHighlighted = !lineage || lineage.has(drop.childId);
-              return (
-                <line
-                  key={`${bus.id}-${drop.childId}`}
-                  x1={drop.x}
-                  y1={bus.railY}
-                  x2={drop.x}
-                  y2={drop.topY}
-                  stroke={dropHighlighted ? "#78716C" : "#C7C0B2"}
-                  strokeWidth={2}
-                  strokeDasharray={
-                    drop.type === "biological" ? undefined : "5 4"
-                  }
-                />
-              );
-            })}
-          </g>
-        );
-      })}
-
-      {/* Couple / partnership horizontal connectors */}
-      {layout.coupleBars.map((bar) => {
-        const highlighted =
-          !lineage || lineage.has(bar.personAId) || lineage.has(bar.personBId);
-        return (
-          <g
-            key={bar.id}
-            opacity={highlighted ? 1 : 0.22}
-            className="transition-opacity duration-200"
-          >
-            <line
-              x1={bar.x1}
-              y1={bar.y}
-              x2={bar.x2}
-              y2={bar.y}
-              stroke="#B57B6E"
-              strokeWidth={2.5}
-              strokeDasharray={bar.type === "married" ? undefined : "5 4"}
-            />
-            <circle
-              cx={bar.midX}
-              cy={bar.y}
-              r={4}
-              fill="#FAF9F6"
-              stroke="#B57B6E"
-              strokeWidth={2}
-            />
-          </g>
-        );
-      })}
-    </svg>
+    target.tagName === "INPUT" ||
+    target.tagName === "TEXTAREA" ||
+    target.tagName === "SELECT" ||
+    target.isContentEditable
   );
 }
 
-function TreePersonCard({
-  person,
-  x,
-  y,
-  selected,
-  dimmed,
-  onSelect,
-}: {
-  person: TreePerson;
-  x: number;
-  y: number;
-  selected: boolean;
-  dimmed: boolean;
-  onSelect: (id: number) => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        onSelect(person.id);
-      }}
-      style={{
-        position: "absolute",
-        left: x - NODE_WIDTH / 2,
-        top: y - NODE_HEIGHT / 2,
-        width: NODE_WIDTH,
-        height: NODE_HEIGHT,
-      }}
-      className={cn(
-        "group flex items-center gap-3 rounded-2xl border bg-white px-3.5 text-left transition-all duration-200 cursor-pointer select-none",
-        selected
-          ? "border-[#2D6A4F] ring-4 ring-[#2D6A4F]/15 shadow-lg z-10"
-          : "border-[#DDD7CB] shadow-sm hover:border-[#2D6A4F]/60 hover:shadow-md",
-        dimmed && "opacity-35",
-      )}
-    >
-      <Avatar person={person} size="md" />
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-[13.5px] font-semibold text-[#1C1917] leading-snug">
-          {fullName(person)}
-        </div>
-        {formatLifespan(person.birth_date, person.death_date) ? (
-          <div className="mt-0.5 truncate text-xs text-[#78716C]">
-            {formatLifespan(person.birth_date, person.death_date)}
-          </div>
-        ) : null}
-      </div>
+function getValidFocusParam(
+  searchParams: URLSearchParams,
+  peopleById: Map<number, unknown>,
+): number | null {
+  const raw = Number(searchParams.get("focus"));
+  return raw && peopleById.has(raw) ? raw : null;
+}
 
-      {person.pending_hint_count > 0 ? (
-        <span
-          title={`${person.pending_hint_count} pending hint${person.pending_hint_count > 1 ? "s" : ""}`}
-          className="absolute -right-2 -top-2 flex h-6 min-w-6 items-center justify-center gap-0.5 rounded-full border border-[#B7DEC8] bg-[#E6F4EC] px-1.5 text-[10px] font-bold text-[#1B4332] shadow-xs"
-        >
-          <Leaf className="h-3 w-3" />
-          {person.pending_hint_count}
-        </span>
-      ) : null}
-    </button>
+function syncHistoryToUrlFocus(
+  history: TreeFocusHistory,
+  treeData: TreeData,
+  urlFocus: number,
+): TreeFocusHistory {
+  const currentView = history.entries[history.index].viewState;
+  if (history.entries[history.index - 1]?.focusId === urlFocus) {
+    return jumpFocusHistory(history, currentView, history.index - 1);
+  }
+  if (history.entries[history.index + 1]?.focusId === urlFocus) {
+    return jumpFocusHistory(history, currentView, history.index + 1);
+  }
+  return pushFocusHistory(
+    history,
+    currentView,
+    createInitialTreeViewState(treeData, urlFocus),
   );
 }
 
@@ -214,33 +116,134 @@ export function TreePage() {
     camY: number;
     moved: boolean;
   }>({ active: false, startX: 0, startY: 0, camX: 0, camY: 0, moved: false });
+  const fixedNodeRef = useRef<{ key: string; x: number; y: number } | null>(
+    null,
+  );
+  const pendingFitRef = useRef(false);
+  const initializedRef = useRef(false);
+  const lastSyncedFocusRef = useRef<number | null>(null);
 
   const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, scale: 1 });
   const [animating, setAnimating] = useState(false);
+  const [focusHistory, setFocusHistory] = useState<TreeFocusHistory | null>(
+    null,
+  );
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [addPersonOpen, setAddPersonOpen] = useState(false);
   const [addNoteOpen, setAddNoteOpen] = useState(false);
   const [legendOpen, setLegendOpen] = useState(false);
-  const initializedRef = useRef(false);
 
   const { data: treeData, isLoading } = useQuery({
     queryKey: ["tree"],
     queryFn: api.getTree,
   });
 
-  const layout = useMemo(
-    () =>
-      treeData
-        ? computeTreeLayout(treeData)
-        : {
-            positions: new Map(),
-            coupleBars: [],
-            familyBuses: [],
-            bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 },
-          },
+  const defaultFocusId = useMemo(
+    () => (treeData ? pickDefaultFocusId(treeData) : null),
     [treeData],
   );
+
+  const peopleById = useMemo(
+    () => new Map((treeData?.people ?? []).map((p) => [p.id, p])),
+    [treeData],
+  );
+
+  const viewState = focusHistory
+    ? (focusHistory.entries[focusHistory.index]?.viewState ?? null)
+    : null;
+
+  const syncUrlFocus = useCallback(
+    (personId: number, replace: boolean) => {
+      lastSyncedFocusRef.current = personId;
+      if (personId === defaultFocusId) {
+        setSearchParams({}, { replace });
+      } else {
+        setSearchParams({ focus: String(personId) }, { replace });
+      }
+    },
+    [defaultFocusId, setSearchParams],
+  );
+
+  const updateCurrentViewState = useCallback(
+    (updater: (prev: TreeViewState) => TreeViewState) => {
+      setFocusHistory((prev) => {
+        if (!prev) return prev;
+        const current = prev.entries[prev.index];
+        if (!current) return prev;
+        const nextView = updater(current.viewState);
+        const entries = [...prev.entries];
+        entries[prev.index] = {
+          focusId: nextView.focusId,
+          viewState: nextView,
+        };
+        return { ...prev, entries };
+      });
+    },
+    [],
+  );
+
+  // Initialize focus history once treeData loads
+  useEffect(() => {
+    if (!treeData || focusHistory) return;
+    const focusParam = getValidFocusParam(searchParams, peopleById);
+    const initialId = focusParam ?? defaultFocusId;
+    if (initialId === null) return;
+
+    lastSyncedFocusRef.current = initialId;
+    setFocusHistory(
+      createFocusHistory(createInitialTreeViewState(treeData, initialId)),
+    );
+    if (focusParam) {
+      setSelectedId(focusParam);
+      pendingFitRef.current = true;
+    }
+  }, [treeData, focusHistory, searchParams, peopleById, defaultFocusId]);
+
+  // Prune focus history if a person is deleted
+  useEffect(() => {
+    if (!treeData || !focusHistory) return;
+    const hasDeleted = focusHistory.entries.some(
+      (entry) => !peopleById.has(entry.focusId),
+    );
+    if (!hasDeleted) return;
+
+    const validIds = new Set(peopleById.keys());
+    const fallback =
+      defaultFocusId !== null
+        ? createInitialTreeViewState(treeData, defaultFocusId)
+        : null;
+    const pruned = pruneFocusHistory(focusHistory, validIds, fallback);
+    setFocusHistory(pruned);
+    const currentId = pruned?.entries[pruned.index]?.focusId ?? null;
+    if (currentId !== null) lastSyncedFocusRef.current = currentId;
+  }, [treeData, focusHistory, peopleById, defaultFocusId]);
+
+  // Sync browser Back/Forward or external ?focus=<id> URL changes
+  useEffect(() => {
+    if (!treeData || !focusHistory) return;
+    const focusParam = getValidFocusParam(searchParams, peopleById);
+    const urlFocus = focusParam ?? defaultFocusId;
+    if (urlFocus === null || urlFocus === lastSyncedFocusRef.current) return;
+
+    lastSyncedFocusRef.current = urlFocus;
+    const current = focusHistory.entries[focusHistory.index];
+    if (current?.focusId === urlFocus) return;
+
+    const isAdjacent =
+      focusHistory.entries[focusHistory.index - 1]?.focusId === urlFocus ||
+      focusHistory.entries[focusHistory.index + 1]?.focusId === urlFocus;
+    pendingFitRef.current = true;
+    setFocusHistory((prev) =>
+      prev ? syncHistoryToUrlFocus(prev, treeData, urlFocus) : prev,
+    );
+    setSelectedId(isAdjacent ? null : focusParam);
+  }, [treeData, peopleById, defaultFocusId, searchParams, focusHistory]);
+
+  const layout = useMemo(() => {
+    if (!treeData || !viewState) return EMPTY_LAYOUT;
+    return computeTreeLayout(treeData, viewState);
+  }, [treeData, viewState]);
 
   const lineage = useMemo(() => {
     if (!treeData || selectedId === null) return null;
@@ -256,7 +259,7 @@ export function TreePage() {
   const fitView = useCallback(
     (animate = true) => {
       const el = containerRef.current;
-      if (!el || layout.positions.size === 0) return;
+      if (!el || layout.nodes.length === 0) return;
       const w = el.clientWidth;
       const h = el.clientHeight;
       const { minX, minY, maxX, maxY } = layout.bounds;
@@ -265,7 +268,7 @@ export function TreePage() {
       const pad = 110;
       const scale = Math.max(
         0.35,
-        Math.min(1.05, (w - pad * 2) / bw, (h - pad * 2) / bh),
+        Math.min(1.0, (w - pad * 2) / bw, (h - pad * 2) / bh),
       );
       const cx = (minX + maxX) / 2;
       const cy = (minY + maxY) / 2;
@@ -279,53 +282,195 @@ export function TreePage() {
     [layout, animateCamera],
   );
 
-  const focusPerson = useCallback(
-    (personId: number) => {
-      setSelectedId(personId);
-      const el = containerRef.current;
-      const pos = layout.positions.get(personId);
-      if (!el || !pos) return;
-      const w = el.clientWidth;
-      const h = el.clientHeight;
-      // Offset slightly left so the right-hand inspector sheet doesn't cover the node
-      const targetScreenX = w > 900 ? (w - 390) / 2 : w / 2;
-      const scale = Math.max(camera.scale, 0.95);
-      animateCamera({
-        x: targetScreenX - pos.x * scale,
-        y: h / 2 - pos.y * scale,
-        scale,
-      });
-    },
-    [layout.positions, camera.scale, animateCamera],
-  );
+  // Keep the toggled node anchored in place on screen after expand/collapse
+  useLayoutEffect(() => {
+    const fixed = fixedNodeRef.current;
+    if (!fixed) return;
+    fixedNodeRef.current = null;
+    const nextNode = layout.nodeByKey.get(fixed.key);
+    if (!nextNode) return;
+    const dx = fixed.x - nextNode.x;
+    const dy = fixed.y - nextNode.y;
+    if (dx === 0 && dy === 0) return;
+    setCamera((prev) => ({
+      ...prev,
+      x: prev.x + dx * prev.scale,
+      y: prev.y + dy * prev.scale,
+    }));
+  }, [layout]);
 
-  // Initial fit or URL ?focus=id
+  // Initial fit or fit after re-centering on a new focus person
   useEffect(() => {
-    if (layout.positions.size === 0) return;
-    const focusParam = Number(searchParams.get("focus"));
-    if (focusParam && layout.positions.has(focusParam)) {
-      initializedRef.current = true;
-      focusPerson(focusParam);
-      setSearchParams({}, { replace: true });
+    if (layout.nodes.length === 0) return;
+    if (pendingFitRef.current) {
+      pendingFitRef.current = false;
+      fitView(true);
       return;
     }
     if (!initializedRef.current) {
       initializedRef.current = true;
       fitView(false);
     }
-  }, [layout, searchParams, setSearchParams, focusPerson, fitView]);
+  }, [layout, fitView]);
 
-  // Global ⌘K shortcut
+  const centerTreeOn = useCallback(
+    (personId: number, keepSelected = false) => {
+      if (!treeData) return;
+      if (!treeData.people.some((p) => p.id === personId)) return;
+      const nextView = createInitialTreeViewState(treeData, personId);
+      pendingFitRef.current = true;
+      setFocusHistory((prev) =>
+        prev
+          ? pushFocusHistory(prev, prev.entries[prev.index].viewState, nextView)
+          : createFocusHistory(nextView),
+      );
+      setSelectedId(keepSelected ? personId : null);
+      syncUrlFocus(personId, false);
+    },
+    [treeData, syncUrlFocus],
+  );
+
+  const jumpToHistoryIndex = useCallback(
+    (targetIndex: number) => {
+      if (!focusHistory) return;
+      const target = focusHistory.entries[targetIndex];
+      if (!target || targetIndex === focusHistory.index) return;
+      pendingFitRef.current = true;
+      setFocusHistory((prev) =>
+        prev
+          ? jumpFocusHistory(
+              prev,
+              prev.entries[prev.index].viewState,
+              targetIndex,
+            )
+          : prev,
+      );
+      setSelectedId(null);
+      syncUrlFocus(target.focusId, true);
+    },
+    [focusHistory, syncUrlFocus],
+  );
+
+  const handleHistoryBack = useCallback(() => {
+    if (!focusHistory || focusHistory.index <= 0) return;
+    jumpToHistoryIndex(focusHistory.index - 1);
+  }, [focusHistory, jumpToHistoryIndex]);
+
+  const handleHistoryForward = useCallback(() => {
+    if (!focusHistory || focusHistory.index >= focusHistory.entries.length - 1)
+      return;
+    jumpToHistoryIndex(focusHistory.index + 1);
+  }, [focusHistory, jumpToHistoryIndex]);
+
+  const focusPerson = useCallback(
+    (personId: number) => {
+      setSelectedId(personId);
+      const pos = layout.positions.get(personId);
+      if (!pos) {
+        // Person is currently collapsed/hidden — re-center the Family View on them
+        centerTreeOn(personId, true);
+        return;
+      }
+      const el = containerRef.current;
+      if (!el) return;
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      const targetScreenX = w > 900 ? (w - 390) / 2 : w / 2;
+      const scale = Math.max(camera.scale, 0.92);
+      animateCamera({
+        x: targetScreenX - pos.x * scale,
+        y: h / 2 - pos.y * scale,
+        scale,
+      });
+    },
+    [layout.positions, camera.scale, animateCamera, centerTreeOn],
+  );
+
+  const handleToggleParents = useCallback(
+    (node: LayoutNode) => {
+      fixedNodeRef.current = { key: node.key, x: node.x, y: node.y };
+      updateCurrentViewState((prev) =>
+        toggleNodeParents(prev, node.personId, node.generation),
+      );
+    },
+    [updateCurrentViewState],
+  );
+
+  const handleToggleChildren = useCallback(
+    (node: LayoutNode) => {
+      fixedNodeRef.current = { key: node.key, x: node.x, y: node.y };
+      updateCurrentViewState((prev) =>
+        toggleNodeChildren(prev, node.personId, node.generation),
+      );
+    },
+    [updateCurrentViewState],
+  );
+
+  const handleToggleSiblings = useCallback(
+    (node: LayoutNode) => {
+      fixedNodeRef.current = { key: node.key, x: node.x, y: node.y };
+      updateCurrentViewState((prev) =>
+        toggleNodeSiblings(prev, node.personId, node.generation),
+      );
+    },
+    [updateCurrentViewState],
+  );
+
+  const handleToggleExtraSpouses = useCallback(
+    (node: LayoutNode) => {
+      if (!treeData || !node.expanders.extraSpouses) return;
+      fixedNodeRef.current = { key: node.key, x: node.x, y: node.y };
+      const graph = buildTreeGraph(treeData);
+      const currentVisibleIds = node.expanders.extraSpouses
+        .filter((sp) => sp.visible)
+        .map((sp) => sp.person.id);
+      const hidden = node.expanders.extraSpouses.filter((sp) => !sp.visible);
+      const targets =
+        hidden.length > 0 ? hidden : node.expanders.extraSpouses.slice(1);
+      updateCurrentViewState((prev) => {
+        let next = prev;
+        let visibleIds = currentVisibleIds;
+        for (const sp of targets) {
+          next = togglePersonSpouse(
+            next,
+            graph,
+            node.personId,
+            sp.person.id,
+            visibleIds,
+          );
+          visibleIds = next.visibleSpouses.get(node.personId) ?? visibleIds;
+        }
+        return next;
+      });
+    },
+    [treeData, updateCurrentViewState],
+  );
+
+  const handleResetHome = useCallback(() => {
+    if (defaultFocusId === null) return;
+    centerTreeOn(defaultFocusId, false);
+  }, [defaultFocusId, centerTreeOn]);
+
+  // Global ⌘K search and Alt+← / Alt+→ focus history shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setSearchOpen((prev) => !prev);
+        return;
+      }
+      if (!e.altKey || isEditableTarget(e.target)) return;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        handleHistoryBack();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        handleHistoryForward();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [handleHistoryBack, handleHistoryForward]);
 
   // Wheel zoom around cursor
   useEffect(() => {
@@ -403,6 +548,7 @@ export function TreePage() {
   }
 
   const peopleCount = treeData?.people.length ?? 0;
+  const visibleCount = layout.positions.size;
 
   return (
     <div className="relative h-screen w-screen overflow-hidden tree-dot-grid select-none">
@@ -449,30 +595,39 @@ export function TreePage() {
             )}
           >
             <TreeEdgesSvg layout={layout} lineage={lineage} />
-            {treeData?.people.map((person) => {
-              const pos = layout.positions.get(person.id);
-              if (!pos) return null;
-              return (
-                <TreePersonCard
-                  key={person.id}
-                  person={person}
-                  x={pos.x}
-                  y={pos.y}
-                  selected={selectedId === person.id}
-                  dimmed={Boolean(lineage && !lineage.has(person.id))}
-                  onSelect={focusPerson}
-                />
-              );
-            })}
+            {layout.nodes.map((node) => (
+              <TreePersonCard
+                key={node.key}
+                node={node}
+                selected={selectedId === node.personId}
+                dimmed={Boolean(lineage && !lineage.has(node.personId))}
+                onSelect={focusPerson}
+                onToggleParents={handleToggleParents}
+                onToggleChildren={handleToggleChildren}
+                onToggleSiblings={handleToggleSiblings}
+                onFocusTree={(id) => centerTreeOn(id, false)}
+                onToggleExtraSpouses={handleToggleExtraSpouses}
+              />
+            ))}
           </div>
         )}
       </div>
+
+      {/* Focus History Breadcrumbs & Back/Forward Controls */}
+      <TreeBreadcrumbs
+        history={focusHistory}
+        peopleById={peopleById}
+        inspectorOpen={selectedId !== null}
+        onBack={handleHistoryBack}
+        onForward={handleHistoryForward}
+        onJump={jumpToHistoryIndex}
+      />
 
       {/* Floating Bottom-Left Status & Legend Tray */}
       <div className="fixed bottom-4 left-4 z-30 flex items-end gap-2">
         <div className="relative">
           {legendOpen ? (
-            <div className="absolute bottom-full left-0 mb-2 w-56 rounded-xl border border-[#DDD7CB] bg-white/95 backdrop-blur-md p-3 text-xs text-[#44403C] shadow-xl space-y-2">
+            <div className="absolute bottom-full left-0 mb-2 w-60 rounded-xl border border-[#DDD7CB] bg-white/95 backdrop-blur-md p-3 text-xs text-[#44403C] shadow-xl space-y-2">
               <div className="font-semibold text-[#1C1917]">Tree Legend</div>
               <div className="flex items-center gap-2">
                 <span className="h-0.5 w-6 bg-[#78716C] inline-block" />
@@ -494,10 +649,26 @@ export function TreePage() {
           ) : null}
 
           <div className="flex items-center gap-1 rounded-2xl border border-[#DDD7CB] bg-white/92 backdrop-blur-md px-2.5 py-1.5 shadow-lg text-xs text-[#57534E]">
-            <span className="font-medium text-[#1C1917]">
-              {peopleCount} {peopleCount === 1 ? "person" : "people"}
+            <span className="font-medium text-[#1C1917] tabular-nums">
+              {visibleCount < peopleCount
+                ? `${visibleCount} of ${peopleCount} shown`
+                : `${peopleCount} ${peopleCount === 1 ? "person" : "people"}`}
             </span>
-            <span className="text-[#D6D0C4] mx-1">·</span>
+            {defaultFocusId !== null ? (
+              <>
+                <span className="text-[#D6D0C4] mx-1">|</span>
+                <button
+                  type="button"
+                  onClick={handleResetHome}
+                  className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 hover:bg-[#F2EFE9] hover:text-[#1C1917] cursor-pointer"
+                  title="Reset to home person"
+                >
+                  <Home className="h-3.5 w-3.5" />
+                  <span>Home</span>
+                </button>
+              </>
+            ) : null}
+            <span className="text-[#D6D0C4] mx-1">|</span>
             <button
               type="button"
               onClick={() => setLegendOpen((o) => !o)}
@@ -549,7 +720,7 @@ export function TreePage() {
           <button
             type="button"
             onClick={() => fitView(true)}
-            className="px-2 text-[11px] font-medium text-[#57534E] hover:text-[#1C1917] cursor-pointer"
+            className="px-2 text-[11px] font-medium text-[#57534E] hover:text-[#1C1917] cursor-pointer tabular-nums"
             title="Fit tree to view"
           >
             {Math.round(camera.scale * 100)}%
@@ -578,8 +749,10 @@ export function TreePage() {
       {/* Slide-over Inspector Tray */}
       <PersonInspectorSheet
         personId={selectedId}
+        focusPersonId={viewState?.focusId ?? null}
         onClose={() => setSelectedId(null)}
         onFocusPerson={focusPerson}
+        onSetFocusTree={(id) => centerTreeOn(id, true)}
       />
 
       {/* Modals */}

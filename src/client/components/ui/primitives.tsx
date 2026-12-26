@@ -184,6 +184,41 @@ const AVATAR_COLORS = [
   "bg-[#EAE8DF] text-[#4A4638]",
 ];
 
+function GenderSilhouette({ gender }: { gender: "male" | "female" }) {
+  if (gender === "male") {
+    return (
+      <svg
+        viewBox="0 0 80 80"
+        fill="#404a63"
+        className="h-full w-full"
+        aria-hidden="true"
+      >
+        <path
+          fill="#7facc0"
+          d="M55,15.2c5.3,5.6,7,15.2,5.8,22s-3.5,9.3-11.7,9.3c0,0-0.6,6.8-1.3,15.9c-0.7,4.5-8.4,4.4-12.3,3.2 c-3.7-1.1-8.9-3.4-7.1-7.1c1.7-3.8,8.1-17.9,8.1-17.9s-9.3-6.5-6.5-18.3C32.9,10.5,49.4,9.4,55,15.2z"
+        />
+        <path d="M49.5,22.3c0,0,6.8,1.3,9.5-5.3C47.2,6.7,31.6,9,28.6,21.5c-3,12.7,7.9,19.3,7.9,19.3s4-1.6,7.3-5.7 c-1.7-0.4-3-2-3-3.8c0-2.2,1.7-3.9,3.9-3.9c1,0,2,0.4,2.7,1.1c0-0.1,0.1-0.2,0.1-0.3C47.5,28.1,47.8,23.9,49.5,22.3z" />
+        <path d="M2.4,80h55c-3.8-7-6.2-15.4-7.2-24.7l-8.6-0.6l-3.3-1.4c-0.3-1.2-0.5-1.9-0.5-1.9l-5.9-2.3 c-3.4,1.2-13.9,8.4-21.7,17.7C7.1,70.6,4.3,74.8,2.7,79C2.7,79,2.6,79.4,2.4,80z" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      viewBox="0 0 80 80"
+      fill="#9d4225"
+      className="h-full w-full"
+      aria-hidden="true"
+    >
+      <path
+        fill="#d06e54"
+        d="M54.6,15.7c5.2,5.5,6.9,14.8,5.7,21.4s-3.4,9.1-11.4,9.1c0,0-0.6,6.6-1.2,15.5c-0.7,4.3-8.2,4.3-12,3.2 c-3.6-1.1-8.7-3.3-7-6.9c1.7-3.7,7.9-17.4,7.9-17.4s-9.1-6.3-6.3-17.8C33.1,11.1,49.2,9.9,54.6,15.7z"
+      />
+      <path d="M54,15.1c0,0.3-0.3,6.4-5.6,14.2c-0.6-1.4-1.9-2.4-3.5-2.4c-2.1,0-3.8,1.7-3.8,3.8c0,1.9,1.4,3.5,3.3,3.8 c-2.8,3.1-5.3,5.1-7,6.3c-0.3,1.6-1.1,3-2.3,4.2c-2.4,2.4-5.9,3-9.1,1.9c-1.3-0.4-2.6-1.2-3.7-2.3c-3.6-3.6-3.8-9.3-0.4-12.7 c1.5-1.5,3.5-2.3,5.6-2.4c-0.2-2-0.1-4.2,0.5-6.6C30.9,10.5,47.9,9.1,54,15.1z" />
+      <path d="M54.1,77.5c-2.4-4.7-4-10.1-5-16.1C49,61,49,60.6,48.9,60.2c0-0.8,0-1.6,0-2.4l-18.6-4.3l0,0H29 c-7.3,6.6-12.5,11.8-16.2,15.9c-4.7,5.2-6.9,8.5-8,10.6h50.6C55,79.2,54.5,78.3,54.1,77.5z" />
+    </svg>
+  );
+}
+
 export function Avatar({
   person,
   size = "md",
@@ -194,6 +229,7 @@ export function Avatar({
     first_name: string;
     last_name?: string | null;
     photo_path?: string | null;
+    gender?: "male" | "female" | "other" | null;
   };
   size?: "sm" | "md" | "lg" | "xl";
   className?: string;
@@ -218,6 +254,21 @@ export function Avatar({
           className,
         )}
       />
+    );
+  }
+
+  if (person.gender === "male" || person.gender === "female") {
+    return (
+      <div
+        className={cn(
+          "rounded-full overflow-hidden flex items-end justify-center border border-black/5 shrink-0 select-none",
+          person.gender === "male" ? "bg-[#E6EFF3]" : "bg-[#F5E6E1]",
+          sizeClass,
+          className,
+        )}
+      >
+        <GenderSilhouette gender={person.gender} />
+      </div>
     );
   }
 

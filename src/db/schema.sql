@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS people (
   death_date TEXT,
   bio TEXT,
   photo_path TEXT,
+  gender TEXT CHECK (gender IN ('male', 'female', 'other') OR gender IS NULL),
   external_id TEXT,
   created_by TEXT DEFAULT 'user' CHECK (created_by IN ('user', 'agent'))
 );
@@ -132,6 +133,7 @@ SELECT
   p.death_date,
   p.bio,
   p.photo_path,
+  p.gender,
   p.external_id,
   p.created_by,
   (SELECT COUNT(*) FROM facts f WHERE f.person_id = p.id) AS fact_count,

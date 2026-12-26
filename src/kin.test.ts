@@ -8,6 +8,22 @@ process.env.KIN_DATA_DIR = tempDir;
 
 const domain = await import("./domain");
 const { app } = await import("./server");
+const {
+  buildTreeGraph,
+  createFocusHistory,
+  createInitialTreeViewState,
+  jumpFocusHistory,
+  pickDefaultFocusId,
+  pruneFocusHistory,
+  pushFocusHistory,
+  toggleNodeChildren,
+  toggleNodeParents,
+  toggleNodeSiblings,
+  togglePersonSpouse,
+} = await import("./client/tree/state");
+const { computeTreeLayout, NODE_HEIGHT, NODE_WIDTH } = await import(
+  "./client/tree/layout"
+);
 
 afterAll(() => {
   rmSync(tempDir, { recursive: true, force: true });
@@ -229,6 +245,7 @@ const SAMPLE_GEDCOM = `0 HEAD
 1 NAME Ettore /Valdi/
 2 GIVN Ettore
 2 SURN Valdi
+1 SEX M
 1 NAME Hugh /Valdi/
 2 GIVN Hugh
 2 SURN Valdi
@@ -254,6 +271,7 @@ const SAMPLE_GEDCOM = `0 HEAD
 2 PAGE ED 12-4
 0 @I2@ INDI
 1 NAME Ilaria /Cordelli/
+1 SEX F
 1 BIRT
 2 DATE 23/04/1875
 0 @F1@ FAM
@@ -300,6 +318,8 @@ describe("GEDCOM import", () => {
 
     const ettore = domain.getPersonByExternalId("@I1@");
     if (!ettore) throw new Error("Expected Ettore to be imported");
+    expect(ettore.gender).toBe("male");
+    expect(domain.getPersonByExternalId("@I2@")?.gender).toBe("female");
     expect(ettore.birth_date).toBe("1871-05-08");
     expect(ettore.death_date).toBe("1931-10-21");
 
@@ -357,5 +377,600 @@ describe("GEDCOM import", () => {
     expect(payload.mode).toBe("replace");
     expect(payload.summary.people_created).toBe(2);
     expect(domain.listPeople().length).toBe(2);
+  });
+});
+
+describe("tree visibility, expand/collapse, and layout", () => {
+  function makePerson(id: number, first_name: string, birth_date?: string) {
+    return {
+      id,
+      first_name,
+      last_name: "Test",
+      birth_date: birth_date ?? null,
+      death_date: null,
+      photo_path: null,
+      gender: null,
+      fact_count: 0,
+      note_count: 0,
+      pending_hint_count: 0,
+    };
+  }
+
+  function buildFiveGenTree() {
+    // Gen 0: Focus (1), Spouse (2), Sibling (3)
+    // Gen -1: Child (4) of 1+2, Niece (5) of 3
+    // Gen -2: Grandchild (6) of 4
+    // Gen +1: Father (10), Mother (11), Uncle (12, sibling of 10), AuntSpouse (13)
+    // Gen +2: Paternal GF (20), Paternal GM (21), GreatUncle (22, sibling of 20)
+    // Gen +3: Great-GF (30), Great-GM (31), Great-Great-Aunt (32, sibling of 30)
+    // Gen +4: 2x-Great-GF (40), 2x-Great-GM (41)
+    // Cousin (14): child of Uncle (12) + AuntSpouse (13)
+    // Extra spouse (15) of Father (10)
+    const people = [
+      makePerson(1, "Focus", "2000"),
+      makePerson(2, "Spouse", "2001"),
+      makePerson(3, "Sibling", "1998"),
+      makePerson(4, "Child", "2022"),
+      makePerson(5, "Niece", "2021"),
+      makePerson(6, "Grandchild", "2045"),
+      makePerson(10, "Father", "1972"),
+      makePerson(11, "Mother", "1974"),
+      makePerson(12, "Uncle", "1970"),
+      makePerson(13, "AuntSpouse", "1971"),
+      makePerson(14, "Cousin", "1999"),
+      makePerson(15, "ExSpouse", "1973"),
+      makePerson(20, "Grandfather", "1945"),
+      makePerson(21, "Grandmother", "1947"),
+      makePerson(22, "GreatUncle", "1942"),
+      makePerson(30, "GreatGF", "1918"),
+      makePerson(31, "GreatGM", "1920"),
+      makePerson(32, "GGParentSib", "1915"),
+      makePerson(40, "GGGF", "1890"),
+      makePerson(41, "GGGM", "1892"),
+    ];
+    const parent_child = [
+      {
+        parent_id: 1,
+        child_id: 4,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 2,
+        child_id: 4,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 4,
+        child_id: 6,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 3,
+        child_id: 5,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 10,
+        child_id: 1,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 11,
+        child_id: 1,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 10,
+        child_id: 3,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 11,
+        child_id: 3,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 20,
+        child_id: 10,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 21,
+        child_id: 10,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 20,
+        child_id: 12,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 21,
+        child_id: 12,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 12,
+        child_id: 14,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 13,
+        child_id: 14,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 30,
+        child_id: 20,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 31,
+        child_id: 20,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 30,
+        child_id: 22,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 31,
+        child_id: 22,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 40,
+        child_id: 30,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 41,
+        child_id: 30,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 40,
+        child_id: 32,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 41,
+        child_id: 32,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+    ];
+    const partnerships = [
+      {
+        id: 1,
+        person_a_id: 1,
+        person_b_id: 2,
+        type: "married" as const,
+        start_date: "2020",
+        end_date: null,
+      },
+      {
+        id: 2,
+        person_a_id: 10,
+        person_b_id: 11,
+        type: "married" as const,
+        start_date: "1995",
+        end_date: null,
+      },
+      {
+        id: 3,
+        person_a_id: 10,
+        person_b_id: 15,
+        type: "married" as const,
+        start_date: "1990",
+        end_date: "1993",
+      },
+      {
+        id: 4,
+        person_a_id: 12,
+        person_b_id: 13,
+        type: "married" as const,
+        start_date: "1996",
+        end_date: null,
+      },
+      {
+        id: 5,
+        person_a_id: 20,
+        person_b_id: 21,
+        type: "married" as const,
+        start_date: "1968",
+        end_date: null,
+      },
+      {
+        id: 6,
+        person_a_id: 30,
+        person_b_id: 31,
+        type: "married" as const,
+        start_date: "1940",
+        end_date: null,
+      },
+      {
+        id: 7,
+        person_a_id: 40,
+        person_b_id: 41,
+        type: "married" as const,
+        start_date: "1912",
+        end_date: null,
+      },
+    ];
+    return { people, parent_child, partnerships };
+  }
+
+  function assertNoOverlaps(layout: ReturnType<typeof computeTreeLayout>) {
+    for (let i = 0; i < layout.nodes.length; i++) {
+      for (let j = i + 1; j < layout.nodes.length; j++) {
+        const a = layout.nodes[i];
+        const b = layout.nodes[j];
+        const overlapsX = Math.abs(a.x - b.x) < NODE_WIDTH;
+        const overlapsY = Math.abs(a.y - b.y) < NODE_HEIGHT;
+        expect(overlapsX && overlapsY).toBe(false);
+      }
+    }
+  }
+
+  test("shows Ancestry-style default window around focus person", () => {
+    const data = buildFiveGenTree();
+    expect(pickDefaultFocusId(data)).toBe(6); // youngest leaf descendant
+
+    const state = createInitialTreeViewState(data, 1);
+    const layout = computeTreeLayout(data, state);
+    const visibleIds = new Set(layout.nodes.map((n) => n.personId));
+
+    // Gen 0: Focus (1), Spouse (2), Sibling (3)
+    expect(visibleIds.has(1)).toBe(true);
+    expect(visibleIds.has(2)).toBe(true);
+    expect(visibleIds.has(3)).toBe(true);
+    // Gen -1: Focus's Child (4) is visible; Grandchild (6) & Niece (5) are collapsed
+    expect(visibleIds.has(4)).toBe(true);
+    expect(visibleIds.has(6)).toBe(false);
+    expect(visibleIds.has(5)).toBe(false);
+    // Gen +1: Parents (10, 11) and Uncle (12) + AuntSpouse (13) are visible; Cousin (14) & ExSpouse (15) collapsed
+    expect(visibleIds.has(10)).toBe(true);
+    expect(visibleIds.has(11)).toBe(true);
+    expect(visibleIds.has(12)).toBe(true);
+    expect(visibleIds.has(13)).toBe(true);
+    expect(visibleIds.has(14)).toBe(false);
+    expect(visibleIds.has(15)).toBe(false);
+    // Gen +2: Grandparents (20, 21) visible; GreatUncle (22) collapsed
+    expect(visibleIds.has(20)).toBe(true);
+    expect(visibleIds.has(21)).toBe(true);
+    expect(visibleIds.has(22)).toBe(false);
+    // Gen +3: Great-grandparents (30, 31) visible; Gen +4 (40, 41) & GreatGF sibling (32) collapsed
+    expect(visibleIds.has(30)).toBe(true);
+    expect(visibleIds.has(31)).toBe(true);
+    expect(visibleIds.has(32)).toBe(false);
+    expect(visibleIds.has(40)).toBe(false);
+    expect(visibleIds.has(41)).toBe(false);
+
+    assertNoOverlaps(layout);
+  });
+
+  test("couples parents & siblings expand/collapse and expands children/spouses without overlap", () => {
+    const data = buildFiveGenTree();
+    let state = createInitialTreeViewState(data, 1);
+
+    // Expanding GreatGF (30, gen 3) parents shows GGGF (40), GGGM (41) AND GreatGF's sibling (32)
+    state = toggleNodeParents(state, 30, 3);
+    let layout = computeTreeLayout(data, state);
+    let ids = new Set(layout.nodes.map((n) => n.personId));
+    expect(ids.has(40)).toBe(true);
+    expect(ids.has(41)).toBe(true);
+    expect(ids.has(32)).toBe(true);
+    assertNoOverlaps(layout);
+
+    // Collapsing GreatGF (30, gen 3) siblings hides 32 while keeping parents 40 & 41 visible
+    state = toggleNodeSiblings(state, 30, 3);
+    layout = computeTreeLayout(data, state);
+    ids = new Set(layout.nodes.map((n) => n.personId));
+    expect(ids.has(32)).toBe(false);
+    expect(ids.has(40)).toBe(true);
+    expect(ids.has(41)).toBe(true);
+
+    // Collapsing Father (10, gen 1) parents hides grandparents, great-grandparents, AND Uncle (12)
+    state = toggleNodeParents(state, 10, 1);
+    layout = computeTreeLayout(data, state);
+    ids = new Set(layout.nodes.map((n) => n.personId));
+    expect(ids.has(20)).toBe(false);
+    expect(ids.has(30)).toBe(false);
+    expect(ids.has(12)).toBe(false);
+    assertNoOverlaps(layout);
+
+    // Expanding Father (10, gen 1) siblings re-opens parents AND siblings together
+    state = toggleNodeSiblings(state, 10, 1);
+    layout = computeTreeLayout(data, state);
+    ids = new Set(layout.nodes.map((n) => n.personId));
+    expect(ids.has(20)).toBe(true);
+    expect(ids.has(12)).toBe(true);
+
+    // Expanding Uncle (12, gen 1) children reveals Cousin (14), and Child (4, gen -1) reveals Grandchild (6)
+    state = toggleNodeChildren(state, 12, 1);
+    state = toggleNodeChildren(state, 4, -1);
+    // Toggling Father's extra spouse reveals ExSpouse (15) alongside co-parent Mother (11)
+    state = togglePersonSpouse(state, buildTreeGraph(data), 10, 15, [11]);
+    layout = computeTreeLayout(data, state);
+    ids = new Set(layout.nodes.map((n) => n.personId));
+    expect(ids.has(14)).toBe(true);
+    expect(ids.has(6)).toBe(true);
+    expect(ids.has(15)).toBe(true);
+    assertNoOverlaps(layout);
+  });
+
+  test("separates overlapping horizontal family bus rails onto distinct vertical lanes", () => {
+    const data = buildFiveGenTree();
+    // Add parents + sibling for Mother (11) so both Father (10) and Mother (11)
+    // have parent buses in the same generation gap with overlapping horizontal spans
+    data.people.push(
+      makePerson(25, "MaternalGF", "1944"),
+      makePerson(26, "MaternalGM", "1946"),
+      makePerson(16, "MaternalAunt", "1976"),
+    );
+    data.parent_child.push(
+      { parent_id: 25, child_id: 11, type: "biological", created_by: "user" },
+      { parent_id: 26, child_id: 11, type: "biological", created_by: "user" },
+      { parent_id: 25, child_id: 16, type: "biological", created_by: "user" },
+      { parent_id: 26, child_id: 16, type: "biological", created_by: "user" },
+    );
+    data.partnerships.push({
+      id: 8,
+      person_a_id: 25,
+      person_b_id: 26,
+      type: "married",
+      start_date: "1970",
+      end_date: null,
+    });
+
+    const state = createInitialTreeViewState(data, 1);
+    const layout = computeTreeLayout(data, state);
+
+    // Check that no two overlapping horizontal rails in the same band share railY
+    for (let i = 0; i < layout.familyBuses.length; i++) {
+      for (let j = i + 1; j < layout.familyBuses.length; j++) {
+        const a = layout.familyBuses[i];
+        const b = layout.familyBuses[j];
+        const overlapsX = a.railMinX <= b.railMaxX && b.railMinX <= a.railMaxX;
+        if (overlapsX && a.railMaxX > a.railMinX && b.railMaxX > b.railMinX) {
+          expect(Math.abs(a.railY - b.railY)).toBeGreaterThanOrEqual(8);
+        }
+      }
+    }
+  });
+
+  test("always places fathers/husbands on the left and mothers/wives on the right", () => {
+    const people = [
+      { ...makePerson(1, "Daughter", "1995"), gender: "female" as const },
+      { ...makePerson(2, "Husband", "1994"), gender: "male" as const },
+      // Intentionally give Mother an earlier birth_date and lower id than Father
+      { ...makePerson(3, "Mother", "1968"), gender: "female" as const },
+      { ...makePerson(4, "Father", "1970"), gender: "male" as const },
+    ];
+    const data = {
+      people,
+      parent_child: [
+        {
+          parent_id: 3,
+          child_id: 1,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 4,
+          child_id: 1,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+      ],
+      partnerships: [
+        {
+          id: 1,
+          person_a_id: 1,
+          person_b_id: 2,
+          type: "married" as const,
+          start_date: null,
+          end_date: null,
+        },
+        {
+          id: 2,
+          person_a_id: 3,
+          person_b_id: 4,
+          type: "married" as const,
+          start_date: null,
+          end_date: null,
+        },
+      ],
+    };
+
+    const layout = computeTreeLayout(data, createInitialTreeViewState(data, 1));
+    const pos = (id: number) => {
+      const p = layout.positions.get(id);
+      if (!p) throw new Error(`Missing position for #${id}`);
+      return p;
+    };
+
+    // Ancestor couple: Father (4) left of Mother (3)
+    expect(pos(4).x).toBeLessThan(pos(3).x);
+    // Focus couple (female focus): Husband (2) left of Daughter (1)
+    expect(pos(2).x).toBeLessThan(pos(1).x);
+  });
+
+  test("expands a right-branch father's siblings to his left and shifts his couple right", () => {
+    // Focus (1) -> Mother (2, right) -> MaternalGF (3, dad on right branch) + MaternalGM (4)
+    // MaternalGF (3) has sibling (5) and parents (6, 7)
+    const people = [
+      { ...makePerson(1, "Focus", "2000"), gender: "male" as const },
+      { ...makePerson(2, "Mother", "1972"), gender: "female" as const },
+      { ...makePerson(10, "Father", "1970"), gender: "male" as const },
+      { ...makePerson(3, "MaternalGF", "1945"), gender: "male" as const },
+      { ...makePerson(4, "MaternalGM", "1947"), gender: "female" as const },
+      { ...makePerson(5, "GFBrother", "1942"), gender: "male" as const },
+      { ...makePerson(6, "GreatGF", "1918"), gender: "male" as const },
+      { ...makePerson(7, "GreatGM", "1920"), gender: "female" as const },
+    ];
+    const data = {
+      people,
+      parent_child: [
+        {
+          parent_id: 10,
+          child_id: 1,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 2,
+          child_id: 1,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 3,
+          child_id: 2,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 4,
+          child_id: 2,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 6,
+          child_id: 3,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 7,
+          child_id: 3,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 6,
+          child_id: 5,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 7,
+          child_id: 5,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+      ],
+      partnerships: [
+        {
+          id: 1,
+          person_a_id: 10,
+          person_b_id: 2,
+          type: "married" as const,
+          start_date: null,
+          end_date: null,
+        },
+        {
+          id: 2,
+          person_a_id: 3,
+          person_b_id: 4,
+          type: "married" as const,
+          start_date: null,
+          end_date: null,
+        },
+        {
+          id: 3,
+          person_a_id: 6,
+          person_b_id: 7,
+          type: "married" as const,
+          start_date: null,
+          end_date: null,
+        },
+      ],
+    };
+
+    let state = createInitialTreeViewState(data, 1);
+    state = toggleNodeSiblings(state, 3, 2);
+    const layout = computeTreeLayout(data, state);
+    const pos = (id: number) => {
+      const p = layout.positions.get(id);
+      if (!p) throw new Error(`Missing position for #${id}`);
+      return p;
+    };
+
+    // GFBrother (5) must sit to the LEFT of MaternalGF (3), who stays LEFT of MaternalGM (4)
+    expect(pos(5).x).toBeLessThan(pos(3).x);
+    expect(pos(3).x).toBeLessThan(pos(4).x);
+    assertNoOverlaps(layout);
+  });
+
+  test("tracks focus breadcrumb history with back/forward, viewState preservation, and pruning", () => {
+    const data = buildFiveGenTree();
+    const s1 = createInitialTreeViewState(data, 1);
+    let history = createFocusHistory(s1);
+    expect(history.entries.map((e) => e.focusId)).toEqual([1]);
+    expect(history.index).toBe(0);
+
+    // Expand GreatGF (30) parents on person 1, then navigate to person 10
+    const s1Expanded = toggleNodeParents(s1, 30, 3);
+    const s10 = createInitialTreeViewState(data, 10);
+    history = pushFocusHistory(history, s1Expanded, s10);
+    expect(history.entries.map((e) => e.focusId)).toEqual([1, 10]);
+    expect(history.index).toBe(1);
+
+    // Navigate from 10 to 20
+    const s20 = createInitialTreeViewState(data, 20);
+    history = pushFocusHistory(history, s10, s20);
+    expect(history.entries.map((e) => e.focusId)).toEqual([1, 10, 20]);
+    expect(history.index).toBe(2);
+
+    // Jump back to 1 (index 0): preserves expanded state on 1 and keeps forward entries
+    history = jumpFocusHistory(history, s20, 0);
+    expect(history.index).toBe(0);
+    expect(history.entries[0].viewState.visibility.get("30:3")?.parents).toBe(
+      true,
+    );
+    expect(history.entries.map((e) => e.focusId)).toEqual([1, 10, 20]);
+
+    // Jump forward to 10 (index 1)
+    history = jumpFocusHistory(history, history.entries[0].viewState, 1);
+    expect(history.index).toBe(1);
+    expect(history.entries[1].focusId).toBe(10);
+
+    // Navigating to a new focus person (12) from the middle truncates forward history (20)
+    const s12 = createInitialTreeViewState(data, 12);
+    history = pushFocusHistory(history, history.entries[1].viewState, s12);
+    expect(history.entries.map((e) => e.focusId)).toEqual([1, 10, 12]);
+    expect(history.index).toBe(2);
+
+    // Pruning a deleted current focus person (12) falls back cleanly to previous entry (10)
+    const validIds = new Set([1, 10]);
+    const pruned = pruneFocusHistory(history, validIds, s1);
+    expect(pruned).not.toBeNull();
+    expect(pruned?.entries.map((e) => e.focusId)).toEqual([1, 10]);
+    expect(pruned?.index).toBe(1);
   });
 });

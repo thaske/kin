@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { api, type Person } from "../api";
+import { api, type Gender, type Person } from "../api";
 import {
   Avatar,
   Button,
@@ -15,6 +15,7 @@ import {
   ErrorAlert,
   Field,
   Input,
+  Select,
   Textarea,
 } from "./ui/primitives";
 
@@ -35,6 +36,7 @@ export function PersonFormDialog({
   const [lastName, setLastName] = useState("");
   const [birthDate, setBirthDate] = useState("");
   const [deathDate, setDeathDate] = useState("");
+  const [gender, setGender] = useState<Gender | "">("");
   const [bio, setBio] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -46,6 +48,7 @@ export function PersonFormDialog({
     setLastName(person?.last_name ?? "");
     setBirthDate(person?.birth_date ?? "");
     setDeathDate(person?.death_date ?? "");
+    setGender(person?.gender ?? "");
     setBio(person?.bio ?? "");
     setPhoto(null);
     setError(null);
@@ -68,6 +71,7 @@ export function PersonFormDialog({
       form.set("last_name", lastName);
       form.set("birth_date", birthDate);
       form.set("death_date", deathDate);
+      form.set("gender", gender);
       form.set("bio", bio);
       if (photo) form.set("photo", photo);
       return person
@@ -126,6 +130,7 @@ export function PersonFormDialog({
                   first_name: firstName || person?.first_name || "?",
                   last_name: lastName || person?.last_name || null,
                   photo_path: person?.photo_path ?? null,
+                  gender: gender || null,
                 }}
                 size="lg"
               />
@@ -175,6 +180,18 @@ export function PersonFormDialog({
             />
           </Field>
         </div>
+
+        <Field label="Gender">
+          <Select
+            value={gender}
+            onChange={(e) => setGender(e.target.value as Gender | "")}
+          >
+            <option value="">Unspecified</option>
+            <option value="male">Male</option>
+            <option value="female">Female</option>
+            <option value="other">Other</option>
+          </Select>
+        </Field>
 
         <Field label="Biography">
           <Textarea

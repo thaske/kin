@@ -5,6 +5,7 @@ import {
   type ParentChildEdge,
   type Partnership,
 } from "./relationships";
+import type { Gender } from "./validation";
 
 interface TreePerson {
   id: number;
@@ -13,6 +14,7 @@ interface TreePerson {
   birth_date: string | null;
   death_date: string | null;
   photo_path: string | null;
+  gender: Gender | null;
   fact_count: number;
   note_count: number;
   pending_hint_count: number;
@@ -34,6 +36,7 @@ export function getTreeData(): TreeData {
          p.birth_date,
          p.death_date,
          p.photo_path,
+         p.gender,
          (SELECT COUNT(*) FROM facts f WHERE f.person_id = p.id) AS fact_count,
          (SELECT COUNT(*) FROM note_people np WHERE np.person_id = p.id) AS note_count,
          (SELECT COUNT(*) FROM facts f WHERE f.person_id = p.id AND f.created_by = 'agent' AND f.confidence = 'proposed') AS pending_hint_count

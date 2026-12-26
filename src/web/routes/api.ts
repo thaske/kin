@@ -69,6 +69,7 @@ function buildPersonUpdateFromForm(
   if (body.death_date !== undefined)
     patch.death_date = readText(body, "death_date");
   if (body.bio !== undefined) patch.bio = readText(body, "bio");
+  if (body.gender !== undefined) patch.gender = readText(body, "gender");
   if (photoPath !== undefined) patch.photo_path = photoPath;
   return patch;
 }
@@ -91,6 +92,7 @@ function registerPeopleApi(api: Hono): void {
           birth_date: readText(body, "birth_date"),
           death_date: readText(body, "death_date"),
           bio: readText(body, "bio"),
+          gender: readText(body, "gender"),
           photo_path: photoPath,
         });
         return c.json(person, 201);

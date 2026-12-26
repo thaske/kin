@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   Calendar,
   FileText,
+  GitFork,
   Leaf,
   MapPin,
   Pencil,
@@ -208,12 +209,16 @@ function InspectorFactsSection({
 
 function InspectorHero({
   profile,
+  isFocusPerson,
   onEdit,
   onAddRelative,
+  onSetFocusTree,
 }: {
   profile: PersonProfile;
+  isFocusPerson: boolean;
   onEdit: () => void;
   onAddRelative: (role: RelativeRole) => void;
+  onSetFocusTree?: (id: number) => void;
 }) {
   return (
     <>
@@ -252,6 +257,18 @@ function InspectorHero({
             Edit
           </Button>
         </div>
+
+        {onSetFocusTree && !isFocusPerson ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-2 w-full justify-center"
+            onClick={() => onSetFocusTree(profile.person.id)}
+          >
+            <GitFork className="h-3.5 w-3.5 rotate-180" />
+            Center tree on {profile.person.first_name}
+          </Button>
+        ) : null}
       </div>
 
       <div className="px-5 py-3.5 bg-[#FAF9F6]/60">
@@ -296,17 +313,21 @@ function InspectorBody({
   profile,
   confirmedFacts,
   editing,
+  isFocusPerson,
   onEdit,
   onCancelEdit,
   onFocusPerson,
+  onSetFocusTree,
   onAddRelative,
 }: {
   profile: PersonProfile;
   confirmedFacts: FactWithNotes[];
   editing: boolean;
+  isFocusPerson: boolean;
   onEdit: () => void;
   onCancelEdit: () => void;
   onFocusPerson: (id: number) => void;
+  onSetFocusTree?: (id: number) => void;
   onAddRelative: (role: RelativeRole) => void;
 }) {
   return (
@@ -321,8 +342,10 @@ function InspectorBody({
       ) : (
         <InspectorHero
           profile={profile}
+          isFocusPerson={isFocusPerson}
           onEdit={onEdit}
           onAddRelative={onAddRelative}
+          onSetFocusTree={onSetFocusTree}
         />
       )}
       <InspectorFamilySection profile={profile} onFocusPerson={onFocusPerson} />
@@ -349,12 +372,16 @@ function InspectorBody({
 
 export function PersonInspectorSheet({
   personId,
+  focusPersonId,
   onClose,
   onFocusPerson,
+  onSetFocusTree,
 }: {
   personId: number | null;
+  focusPersonId?: number | null;
   onClose: () => void;
   onFocusPerson: (id: number) => void;
+  onSetFocusTree?: (id: number) => void;
 }) {
   const [editingPersonId, setEditingPersonId] = useState<number | null>(null);
   const [relativeRole, setRelativeRole] = useState<RelativeRole | null>(null);
@@ -404,9 +431,11 @@ export function PersonInspectorSheet({
             profile={profile}
             confirmedFacts={confirmedFacts}
             editing={editing}
+            isFocusPerson={focusPersonId === profile.person.id}
             onEdit={() => setEditingPersonId(personId)}
             onCancelEdit={() => setEditingPersonId(null)}
             onFocusPerson={onFocusPerson}
+            onSetFocusTree={onSetFocusTree}
             onAddRelative={(role) => setRelativeRole(role)}
           />
         )}

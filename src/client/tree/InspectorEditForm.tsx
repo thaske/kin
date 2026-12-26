@@ -7,8 +7,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { api, type Person } from "../api";
-import { Avatar, Button, ErrorAlert } from "../components/ui/primitives";
+import { api, type Gender, type Person } from "../api";
+import {
+  Avatar,
+  Button,
+  ErrorAlert,
+  Select,
+} from "../components/ui/primitives";
 
 export function InspectorEditForm({
   person,
@@ -25,6 +30,7 @@ export function InspectorEditForm({
   const [lastName, setLastName] = useState(person.last_name ?? "");
   const [birthDate, setBirthDate] = useState(person.birth_date ?? "");
   const [deathDate, setDeathDate] = useState(person.death_date ?? "");
+  const [gender, setGender] = useState<Gender | "">(person.gender ?? "");
   const [bio, setBio] = useState(person.bio ?? "");
   const [photo, setPhoto] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -47,6 +53,7 @@ export function InspectorEditForm({
       form.set("last_name", lastName);
       form.set("birth_date", birthDate);
       form.set("death_date", deathDate);
+      form.set("gender", gender);
       form.set("bio", bio);
       if (photo) form.set("photo", photo);
       return api.updatePerson(person.id, form);
@@ -96,6 +103,7 @@ export function InspectorEditForm({
                   ...person,
                   first_name: firstName || person.first_name,
                   last_name: lastName,
+                  gender: gender || null,
                 }}
                 size="lg"
               />
@@ -149,6 +157,18 @@ export function InspectorEditForm({
                 className="w-full rounded-md border border-[#E5E0D5] bg-white px-2 py-1 text-xs text-[#1C1917] placeholder:text-[#A8A29E] focus:border-[#2D6A4F] focus:outline-none"
               />
             </div>
+
+            <Select
+              aria-label="Gender"
+              value={gender}
+              onChange={(e) => setGender(e.target.value as Gender | "")}
+              className="py-1 text-xs"
+            >
+              <option value="">Gender: Unspecified</option>
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+              <option value="other">Other</option>
+            </Select>
           </div>
         </div>
 

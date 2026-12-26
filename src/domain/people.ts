@@ -1,8 +1,10 @@
 import { getDb } from "../db/database";
 import {
   assertOneOf,
-  type CreatedBy,
   cleanText,
+  type CreatedBy,
+  type Gender,
+  parseGender,
   parsePartialDate,
   requireText,
   VALID_CREATED_BY,
@@ -16,6 +18,7 @@ export interface Person {
   death_date: string | null;
   bio: string | null;
   photo_path: string | null;
+  gender: Gender | null;
   external_id: string | null;
   created_by: CreatedBy;
 }
@@ -32,6 +35,7 @@ export interface CreatePersonInput {
   death_date?: string | null;
   bio?: string | null;
   photo_path?: string | null;
+  gender?: string | null;
   external_id?: string | null;
   created_by?: CreatedBy;
 }
@@ -43,6 +47,7 @@ export interface UpdatePersonInput {
   death_date?: string | null;
   bio?: string | null;
   photo_path?: string | null;
+  gender?: string | null;
 }
 
 export function listPeople(search?: string): PersonSummary[] {
@@ -50,9 +55,10 @@ export function listPeople(search?: string): PersonSummary[] {
   const query = cleanText(search);
   if (!query) {
     return db
-      .query<PersonSummary, []>(
-        `SELECT * FROM v_person_profile ORDER BY COALESCE(last_name, ''), first_name, id`,
-      )
+      .query<
+        PersonSummary,
+        []
+      >(`SELECT * FROM v_person_profile ORDER BY COALESCE(last_name, ''), first_name, id`)
       .all();
   }
   const like = `%${query}%`;
@@ -101,6 +107,7 @@ export function createPerson(input: CreatePersonInput): Person {
   );
   const birthDate = parsePartialDate(input.birth_date, "birth_date");
   const deathDate = parsePartialDate(input.death_date, "death_date");
+  const gender = parseGender(input.gender);
 
   const created = getDb()
     .query<
@@ -112,12 +119,13 @@ export function createPerson(input: CreatePersonInput): Person {
         string | null,
         string | null,
         string | null,
+        Gender | null,
         string | null,
         CreatedBy,
       ]
     >(
-      `INSERT INTO people (first_name, last_name, birth_date, death_date, bio, photo_path, external_id, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO people (first_name, last_name, birth_date, death_date, bio, photo_path, gender, external_id, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        RETURNING *`,
     )
     .get(
@@ -127,6 +135,7 @@ export function createPerson(input: CreatePersonInput): Person {
       deathDate,
       cleanText(input.bio),
       cleanText(input.photo_path),
+      gender,
       cleanText(input.external_id),
       createdBy,
     );
@@ -159,6 +168,8 @@ export function updatePerson(id: number, input: UpdatePersonInput): Person {
     input.photo_path !== undefined
       ? cleanText(input.photo_path)
       : existing.photo_path;
+  const gender =
+    input.gender !== undefined ? parseGender(input.gender) : existing.gender;
 
   const updated = getDb()
     .query<
@@ -170,15 +181,16 @@ export function updatePerson(id: number, input: UpdatePersonInput): Person {
         string | null,
         string | null,
         string | null,
+        Gender | null,
         number,
       ]
     >(
       `UPDATE people
-       SET first_name = ?, last_name = ?, birth_date = ?, death_date = ?, bio = ?, photo_path = ?
+       SET first_name = ?, last_name = ?, birth_date = ?, death_date = ?, bio = ?, photo_path = ?, gender = ?
        WHERE id = ?
        RETURNING *`,
     )
-    .get(firstName, lastName, birthDate, deathDate, bio, photoPath, id);
+    .get(firstName, lastName, birthDate, deathDate, bio, photoPath, gender, id);
 
   if (!updated) throw new Error(`Failed to update person #${id}.`);
   return updated;

@@ -4,6 +4,7 @@ export type PartnershipType = "married" | "partner";
 export type NoteKind = "hearsay" | "lead" | "evidence";
 export type NoteStatus = "inbox" | "researching" | "processed" | "disproved";
 export type FactConfidence = "proposed" | "unverified" | "likely" | "verified";
+export type Gender = "male" | "female" | "other";
 
 export interface Person {
   id: number;
@@ -13,6 +14,7 @@ export interface Person {
   death_date: string | null;
   bio: string | null;
   photo_path: string | null;
+  gender: Gender | null;
   created_by: CreatedBy;
 }
 
@@ -73,6 +75,7 @@ export interface TreePerson {
   birth_date: string | null;
   death_date: string | null;
   photo_path: string | null;
+  gender: Gender | null;
   fact_count: number;
   note_count: number;
   pending_hint_count: number;

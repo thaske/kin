@@ -598,6 +598,7 @@ class GedcomImporter {
     name: { first_name: string; last_name: string | null },
     birthIso: string | null,
     deathIso: string | null,
+    gender: string | null,
   ): number {
     const existing = this.mode === "merge" ? getPersonByExternalId(xref) : null;
     if (existing) {
@@ -608,6 +609,7 @@ class GedcomImporter {
           last_name: name.last_name,
           birth_date: birthIso ?? existing.birth_date,
           death_date: deathIso ?? existing.death_date,
+          gender: gender ?? existing.gender,
         });
       }
       return existing.id;
@@ -621,6 +623,7 @@ class GedcomImporter {
       last_name: name.last_name,
       birth_date: birthIso,
       death_date: deathIso,
+      gender,
       external_id: xref,
       created_by: "user",
     }).id;
@@ -850,11 +853,22 @@ class GedcomImporter {
       `${primaryName.full} death`,
     );
 
+    const sexRaw = firstChild(indi, "SEX")?.value?.trim().toUpperCase();
+    const gender =
+      sexRaw === "M"
+        ? "male"
+        : sexRaw === "F"
+          ? "female"
+          : sexRaw === "X"
+            ? "other"
+            : null;
+
     const personId = this.upsertIndividual(
       indi.xref,
       primaryName,
       birtDate.iso,
       deatDate.iso,
+      gender,
     );
     this.indiToId.set(indi.xref, personId);
 
