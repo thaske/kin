@@ -171,11 +171,11 @@ export function TreeEdgesSvg({
               />
             ))}
 
-            <path d={geom.stemPath} stroke="#9C9488" strokeWidth={widths.bus} />
+            <path d={geom.stemPath} stroke="#78716C" strokeWidth={widths.bus} />
             {geom.railPath ? (
               <path
                 d={geom.railPath}
-                stroke="#9C9488"
+                stroke="#78716C"
                 strokeWidth={widths.bus}
               />
             ) : null}
