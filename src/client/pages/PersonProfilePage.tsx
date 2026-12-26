@@ -75,7 +75,7 @@ function ProfileHero({
   }
 
   return (
-    <div className="border-b border-line bg-white">
+    <div className="border-b border-line bg-page">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 pt-7 pb-0">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6">
           <div className="flex items-center gap-5">

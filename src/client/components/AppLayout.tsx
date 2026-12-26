@@ -5,6 +5,7 @@ import {
   useNavigate,
   useOutletContext,
 } from "react-router-dom";
+import { cn } from "../lib/utils";
 import { CommandSearch } from "./CommandSearch";
 import { ImportGedcomDialog } from "./ImportGedcomDialog";
 import { FloatingNavPill, TopNavBar } from "./NavigationChrome";
@@ -33,6 +34,8 @@ export function AppLayout() {
   >(null);
   const [revealId, setRevealId] = useState<number | null>(null);
   const clearReveal = useCallback(() => setRevealId(null), []);
+  // A profile is flat text on white; list pages set cards on a tinted page.
+  const onProfile = pathname.startsWith("/people/");
   const onTree = pathname === "/" || pathname === "/tree";
 
   useEffect(() => {
@@ -68,7 +71,12 @@ export function AppLayout() {
           <Outlet context={actions} />
         </>
       ) : (
-        <div className="min-h-screen bg-page pb-16">
+        <div
+          className={cn(
+            "min-h-screen pb-16",
+            onProfile ? "bg-white" : "bg-page",
+          )}
+        >
           <TopNavBar
             onOpenSearch={openSearch}
             onAddPerson={actions.addPerson}
