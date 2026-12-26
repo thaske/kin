@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import {
   type ComponentProps,
   type InputHTMLAttributes,
@@ -59,6 +59,27 @@ export function Button({
       className={buttonClass(variant, size, className)}
       {...props}
     />
+  );
+}
+
+/** The quiet "add" action beside a section heading. */
+export function AddButton({
+  label,
+  onClick,
+}: {
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="-mr-2 h-6 px-2 text-leaf"
+      onClick={onClick}
+    >
+      <Plus className="h-3 w-3" />
+      {label}
+    </Button>
   );
 }
 
@@ -516,6 +537,32 @@ export function LinkedText({ text }: { text: string }) {
   if (lastIndex === 0) return text;
   if (lastIndex < text.length) parts.push(text.slice(lastIndex));
   return <>{parts}</>;
+}
+
+/** Short remarks set apart by space alone; empty ones are left out. */
+export function Remarks({
+  items,
+  className,
+}: {
+  items: (string | null | undefined)[];
+  className?: string;
+}) {
+  const shown = items.filter((item): item is string => Boolean(item));
+  if (shown.length === 0) return null;
+  return (
+    <span
+      className={cn(
+        "flex flex-wrap gap-x-3 text-xs leading-relaxed text-ink-subtle",
+        className,
+      )}
+    >
+      {shown.map((item) => (
+        <span key={item} className="min-w-0">
+          {item}
+        </span>
+      ))}
+    </span>
+  );
 }
 
 /** Shown in place of content that could not be loaded, so it never looks empty. */

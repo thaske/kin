@@ -1,16 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import {
-  BookOpen,
-  Calendar,
-  Camera,
-  FileText,
-  GitFork,
-  Leaf,
-  Pencil,
-  Plus,
-  Sparkles,
-  Trash2,
-} from "lucide-react";
+import { Camera, GitFork, Leaf, Pencil, Plus, Trash2 } from "lucide-react";
 import { type ChangeEvent, useRef, useState } from "react";
 import {
   Link,
@@ -28,12 +17,11 @@ import type {
 import { api, isNotFound } from "../api";
 import { AddRelativeDialog } from "../components/AddRelativeDialog";
 import { FactDialog } from "../components/FactDialog";
-import { HintCard, NoHints } from "../components/HintCard";
+import { HintCard } from "../components/HintCard";
 import { NoteDialog } from "../components/NoteDialog";
 import { PersonFormDialog } from "../components/PersonForm";
 import {
   Avatar,
-  Badge,
   Button,
   LinkedText,
   LoadError,
@@ -87,20 +75,16 @@ function ProfileHero({
   }
 
   return (
-    <div className="border-b border-line bg-gradient-to-b from-line via-hover to-white">
+    <div className="border-b border-line bg-white">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 pt-7 pb-0">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6">
           <div className="flex items-center gap-5">
             <div className="relative shrink-0">
-              <Avatar
-                person={person}
-                size="xl"
-                className="ring-4 ring-white shadow-md"
-              />
+              <Avatar person={person} size="xl" />
               <button
                 type="button"
                 onClick={() => photoInputRef.current?.click()}
-                className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full border border-line bg-white text-ink-muted shadow-sm hover:text-leaf cursor-pointer"
+                className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full border border-line bg-white text-ink-muted hover:text-leaf cursor-pointer"
                 title="Upload portrait photo"
               >
                 <Camera className="h-4 w-4" />
@@ -118,24 +102,18 @@ function ProfileHero({
               <h1 className="text-2xl sm:text-3xl font-bold text-ink tracking-tight">
                 {fullName(person)}
               </h1>
-              {person.created_by === "agent" ? (
-                <Badge tone="stone">
-                  <Sparkles className="h-2.5 w-2.5" />
-                  added by agent
-                </Badge>
-              ) : null}
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-muted">
-                <span className="inline-flex items-center gap-1.5">
-                  <Calendar className="h-3.5 w-3.5 text-ink-subtle" />
-                  <strong>Born:</strong>{" "}
+                <span>
+                  Born{" "}
                   {person.birth_date
                     ? formatDate(person.birth_date)
                     : "Unknown"}
                 </span>
                 {person.death_date ? (
-                  <span>
-                    <strong>Died:</strong> {formatDate(person.death_date)}
-                  </span>
+                  <span>Died {formatDate(person.death_date)}</span>
+                ) : null}
+                {person.created_by === "agent" ? (
+                  <span className="text-ink-subtle">Added by agent</span>
                 ) : null}
               </div>
               {person.bio ? (
@@ -165,7 +143,7 @@ function ProfileHero({
           </div>
         </div>
 
-        <div className="flex items-center gap-1 overflow-x-auto -mb-px">
+        <div className="flex items-center gap-6 overflow-x-auto -mb-px">
           {tabs.map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -174,7 +152,7 @@ function ProfileHero({
                 type="button"
                 onClick={() => onSelectTab(tab.id)}
                 className={cn(
-                  "inline-flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-medium transition-colors whitespace-nowrap cursor-pointer",
+                  "inline-flex items-center gap-2 border-b-2 py-3 text-sm font-medium transition-colors whitespace-nowrap cursor-pointer",
                   active
                     ? "border-leaf text-leaf-dark"
                     : "border-transparent text-ink-muted hover:text-ink hover:border-line-strong",
@@ -185,10 +163,10 @@ function ProfileHero({
                 {tab.count !== undefined && tab.count > 0 ? (
                   <span
                     className={cn(
-                      "rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                      "text-xs tabular-nums",
                       tab.leaf
-                        ? "bg-leaf-wash text-leaf-dark"
-                        : "bg-line-soft text-ink-muted",
+                        ? "font-semibold text-leaf"
+                        : "font-normal text-ink-subtle",
                     )}
                   >
                     {tab.count}
@@ -211,14 +189,11 @@ function LifeStory({ person, onEdit }: { person: Person; onEdit: () => void }) {
   });
 
   return (
-    <div className="mx-auto max-w-3xl rounded-2xl border border-line bg-white p-8 shadow-2xs">
-      <div className="flex items-center justify-between border-b border-line-soft pb-4">
-        <div className="flex items-center gap-2">
-          <BookOpen className="h-5 w-5 text-leaf" />
-          <h2 className="text-xl font-bold tracking-tight text-ink">
-            LifeStory of {fullName(person)}
-          </h2>
-        </div>
+    <div className="max-w-3xl">
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="text-sm font-semibold text-ink">
+          LifeStory of {fullName(person)}
+        </h2>
         <Button variant="outline" size="sm" onClick={onEdit}>
           <Pencil className="h-3.5 w-3.5" />
           Edit Bio
@@ -226,11 +201,11 @@ function LifeStory({ person, onEdit }: { person: Person; onEdit: () => void }) {
       </div>
 
       {person.bio ? (
-        <p className="mt-5 text-[15px] leading-relaxed text-ink whitespace-pre-wrap [overflow-wrap:anywhere]">
+        <p className="mt-3 text-[15px] leading-relaxed text-ink whitespace-pre-wrap [overflow-wrap:anywhere]">
           <LinkedText text={person.bio} />
         </p>
       ) : (
-        <p className="mt-5 text-sm text-ink-subtle">No biography yet.</p>
+        <p className="mt-3 text-sm text-ink-subtle">No biography yet.</p>
       )}
 
       <div className="mt-8 pt-6 border-t border-line-soft flex items-center justify-between">
@@ -261,9 +236,11 @@ function HintList({
   hints: FactWithNotes[];
   person: Person;
 }) {
-  if (hints.length === 0) return <NoHints />;
+  if (hints.length === 0) {
+    return <p className="text-sm text-ink-subtle">No pending hints.</p>;
+  }
   return (
-    <div className="space-y-4">
+    <div className="divide-y divide-line-soft">
       {hints.map((hint) => (
         <HintCard
           key={hint.id}
@@ -271,6 +248,7 @@ function HintList({
           fact={hint}
           notes={hint.notes}
           vitals={person}
+          flat
         />
       ))}
     </div>
@@ -380,9 +358,9 @@ export function PersonProfilePage() {
         onAddFact={() => setFactDialog("new")}
       />
 
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 pt-6">
+      <main className="mx-auto max-w-7xl px-4 sm:px-6 pt-8">
         {activeTab === "facts" ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-x-12 gap-y-10 items-start">
             <div className="lg:col-span-5">
               <ProfileTimelineColumn
                 person={profile.person}
@@ -415,24 +393,7 @@ export function PersonProfilePage() {
         ) : null}
 
         {activeTab === "sources" ? (
-          <div className="mx-auto max-w-4xl">
-            <div className="mb-4 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <FileText className="h-5 w-5 text-leaf" />
-                <h2 className="text-lg font-bold tracking-tight text-ink">
-                  All Linked Sources & Notes
-                </h2>
-                <Badge tone="stone">{profile.notes.length}</Badge>
-              </div>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => setNoteDialog("new")}
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add Source / Note
-              </Button>
-            </div>
+          <div className="max-w-3xl">
             <ProfileSourcesColumn
               notes={profile.notes}
               selectedFact={null}
@@ -443,7 +404,7 @@ export function PersonProfilePage() {
         ) : null}
 
         {activeTab === "hints" ? (
-          <div className="mx-auto max-w-3xl">
+          <div className="max-w-3xl">
             <HintList hints={pendingHints} person={profile.person} />
           </div>
         ) : null}

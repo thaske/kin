@@ -1,10 +1,4 @@
-import {
-  ChevronRight,
-  ExternalLink,
-  Paperclip,
-  Pencil,
-  Plus,
-} from "lucide-react";
+import { ChevronRight, ExternalLink, Paperclip, Pencil } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatDate } from "../../shared/dates";
 import type {
@@ -14,7 +8,7 @@ import type {
   PersonProfile,
 } from "../../shared/types";
 import { HintCard } from "../components/HintCard";
-import { Button, LinkedText } from "../components/ui/primitives";
+import { AddButton, LinkedText } from "../components/ui/primitives";
 import { cn } from "../lib/utils";
 import type { LifeEvent, ProfileGap } from "./lifeEvents";
 
@@ -35,20 +29,6 @@ function Section({
       </div>
       {children}
     </section>
-  );
-}
-
-function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="-mr-2 h-6 px-2 text-leaf"
-      onClick={onClick}
-    >
-      <Plus className="h-3 w-3" />
-      {label}
-    </Button>
   );
 }
 

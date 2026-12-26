@@ -1,23 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
-import {
-  ExternalLink,
-  FileText,
-  Link2,
-  Paperclip,
-  Pencil,
-  Plus,
-} from "lucide-react";
+import { ExternalLink, Link2, Paperclip, Pencil } from "lucide-react";
 import type { FactWithNotes, Note } from "../../../shared/types";
 import { api } from "../../api";
-import {
-  Badge,
-  Button,
-  LinkedText,
-  toneForValue,
-} from "../../components/ui/primitives";
+import { AddButton, LinkedText, Remarks } from "../../components/ui/primitives";
 import { cn, isImageFile } from "../../lib/utils";
+import { ProfileSection } from "./ProfileSection";
 
-function SourceNoteCard({
+function SourceNote({
   note,
   selectedFact,
   isLinked,
@@ -35,38 +24,33 @@ function SourceNoteCard({
   return (
     <article
       className={cn(
-        "group rounded-xl border p-3.5 transition-all",
-        isLinked
-          ? "border-leaf bg-leaf-mist ring-2 ring-leaf/15"
-          : "border-line bg-panel/60",
+        "group -mx-2.5 rounded-lg px-2.5 py-2 transition",
+        isLinked && "bg-leaf-wash",
         dimmed && "opacity-55",
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <h3 className="text-sm font-semibold text-ink leading-snug">
+        <h3 className="min-w-0 text-sm font-medium text-ink leading-snug [overflow-wrap:anywhere]">
           {note.title || `Note #${note.id}`}
         </h3>
-        <div className="flex items-center gap-1 shrink-0">
-          <Badge tone={toneForValue(note.kind)}>{note.kind}</Badge>
-          <Badge tone={toneForValue(note.status)}>{note.status}</Badge>
-          <button
-            type="button"
-            onClick={onEdit}
-            className="rounded p-1 text-ink-faint reveal-on-hover hover:bg-leaf-wash hover:text-leaf cursor-pointer"
-            title="Edit note"
-          >
-            <Pencil className="h-3 w-3" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onEdit}
+          className="shrink-0 rounded p-1 text-ink-faint reveal-on-hover hover:bg-white hover:text-leaf cursor-pointer"
+          title="Edit note"
+        >
+          <Pencil className="h-3 w-3" />
+        </button>
       </div>
+      <Remarks items={[note.kind, note.status]} />
 
       {note.source ? (
-        <p className="mt-1 text-[11px] font-medium text-ink-subtle [overflow-wrap:anywhere]">
+        <p className="mt-0.5 text-xs text-ink-subtle [overflow-wrap:anywhere]">
           Source: <LinkedText text={note.source} />
         </p>
       ) : null}
 
-      <p className="mt-2 text-xs leading-relaxed text-ink-soft whitespace-pre-wrap line-clamp-4 [overflow-wrap:anywhere]">
+      <p className="mt-1 text-xs leading-relaxed text-ink-soft whitespace-pre-wrap line-clamp-4 [overflow-wrap:anywhere]">
         <LinkedText text={note.body} />
       </p>
 
@@ -90,7 +74,7 @@ function SourceNoteCard({
               href={`/uploads/${note.file_path}`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-white px-2.5 py-1 text-xs font-medium text-leaf hover:bg-page"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-leaf hover:underline"
             >
               <Paperclip className="h-3 w-3" />
               View attachment
@@ -101,11 +85,11 @@ function SourceNoteCard({
       ) : null}
 
       {selectedFact && !isLinked ? (
-        <div className="mt-2.5 pt-2 border-t border-line-soft">
+        <div className="mt-1.5">
           <button
             type="button"
             onClick={onLink}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-leaf hover:underline cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-medium text-leaf hover:underline cursor-pointer"
           >
             <Link2 className="h-3 w-3" />
             Link as evidence for "{selectedFact.type}"
@@ -135,45 +119,21 @@ export function ProfileSourcesColumn({
   const linkedNoteIds = new Set(selectedFact?.notes.map((n) => n.id) ?? []);
 
   return (
-    <section className="rounded-2xl border border-line bg-white shadow-2xs overflow-hidden">
-      <div className="flex items-center justify-between border-b border-line-soft px-4 py-3">
-        <div>
-          <h2 className="text-sm font-semibold text-ink">
-            Sources & Notes ({notes.length})
-          </h2>
-          {selectedFact ? (
-            <p className="text-[11px] text-leaf">
-              Linked to "{selectedFact.type}"
-            </p>
-          ) : null}
-        </div>
-        <Button variant="outline" size="sm" onClick={onAddNote}>
-          <Plus className="h-3.5 w-3.5" />
-          Add Note
-        </Button>
-      </div>
-
-      <div className="p-4 space-y-3">
+    <ProfileSection
+      title={`Sources & Notes (${notes.length})`}
+      remark={selectedFact ? `Linked to "${selectedFact.type}"` : undefined}
+      action={<AddButton label="Add note" onClick={onAddNote} />}
+    >
+      <div className="space-y-2">
         {notes.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-line-strong bg-panel p-6 text-center">
-            <FileText className="mx-auto h-6 w-6 text-ink-faint" />
-            <p className="mt-2 text-xs text-ink-subtle">No linked notes.</p>
-            <Button
-              variant="outline"
-              size="sm"
-              className="mt-3"
-              onClick={onAddNote}
-            >
-              Add First Source
-            </Button>
-          </div>
+          <p className="text-xs text-ink-subtle">No linked notes.</p>
         ) : (
           notes.map((note) => {
             const isLinked = linkedNoteIds.has(note.id);
             const dimmed =
               selectedFact !== null && linkedNoteIds.size > 0 && !isLinked;
             return (
-              <SourceNoteCard
+              <SourceNote
                 key={note.id}
                 note={note}
                 selectedFact={selectedFact}
@@ -193,6 +153,6 @@ export function ProfileSourcesColumn({
           })
         )}
       </div>
-    </section>
+    </ProfileSection>
   );
 }

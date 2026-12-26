@@ -1,4 +1,5 @@
-import { Plus, Sparkles, X } from "lucide-react";
+import { X } from "lucide-react";
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { formatDate } from "../../../shared/dates";
 import type {
@@ -9,44 +10,40 @@ import type {
   RelationKind,
 } from "../../../shared/types";
 import { api } from "../../api";
-import { Avatar, Badge } from "../../components/ui/primitives";
+import { AddButton, Avatar, Remarks } from "../../components/ui/primitives";
 import { useUndoableRemoval } from "../../lib/useUndoableRemoval";
 import { formatLifespan, fullName } from "../../lib/utils";
+import { ProfileSection } from "./ProfileSection";
 
 function FamilyMemberRow({
   person,
+  relation,
   subtitle,
-  badge,
   onRemove,
 }: {
   person: RelatedPerson;
+  /** Said only when it adds something, such as "adopted". */
+  relation?: string;
   subtitle?: string;
-  badge?: string;
   onRemove?: () => void;
 }) {
+  const remarks = [
+    relation,
+    subtitle ?? formatLifespan(person.birth_date, person.death_date),
+    person.link_created_by === "agent" ? "linked by agent" : null,
+  ];
   return (
-    <div className="group flex items-center gap-2.5 rounded-xl border border-transparent px-2 py-2 hover:border-line hover:bg-panel transition-colors">
+    <div className="group -mx-2 flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-hover">
       <Link
         to={`/people/${person.id}`}
         className="flex items-center gap-2.5 min-w-0 flex-1"
       >
         <Avatar person={person} size="sm" />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className="text-sm font-medium text-ink truncate group-hover:text-leaf">
-              {fullName(person)}
-            </span>
-            {badge ? <Badge tone="stone">{badge}</Badge> : null}
-            {person.link_created_by === "agent" ? (
-              <Badge tone="stone">
-                <Sparkles className="h-2.5 w-2.5" />
-                agent
-              </Badge>
-            ) : null}
+          <div className="text-sm font-medium text-ink truncate group-hover:text-leaf">
+            {fullName(person)}
           </div>
-          <div className="text-[11px] text-ink-subtle truncate">
-            {subtitle ?? formatLifespan(person.birth_date, person.death_date)}
-          </div>
+          <Remarks items={remarks} />
         </div>
       </Link>
 
@@ -65,26 +62,30 @@ function FamilyMemberRow({
   );
 }
 
-function FamilySectionHeader({
+function FamilyGroup({
   title,
+  empty,
   onAdd,
+  children,
 }: {
   title: string;
+  empty: string;
   onAdd: () => void;
+  children: ReactNode[];
 }) {
   return (
-    <div className="flex items-center justify-between mb-1">
-      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
-        {title}
-      </h3>
-      <button
-        type="button"
-        onClick={onAdd}
-        className="inline-flex items-center gap-0.5 text-[11px] font-medium text-leaf hover:underline cursor-pointer"
-      >
-        <Plus className="h-3 w-3" />
-        Add
-      </button>
+    <div>
+      <div className="mb-1 flex h-6 items-center justify-between">
+        <h3 className="text-xs text-ink-subtle">
+          {title} ({children.length})
+        </h3>
+        <AddButton label="Add" onClick={onAdd} />
+      </div>
+      {children.length === 0 ? (
+        <p className="text-xs text-ink-subtle">{empty}</p>
+      ) : (
+        children
+      )}
     </div>
   );
 }
@@ -131,73 +132,51 @@ export function ProfileFamilyColumn({
     });
 
   return (
-    <section className="rounded-2xl border border-line bg-white shadow-2xs overflow-hidden">
-      <div className="border-b border-line-soft px-4 py-3">
-        <h2 className="text-sm font-semibold text-ink">Family</h2>
-      </div>
+    <ProfileSection title="Family">
+      <div className="space-y-5">
+        <FamilyGroup
+          title="Parents"
+          empty="No parents linked"
+          onAdd={() => onAddRelative("parent")}
+        >
+          {profile.parents.map((p) => (
+            <FamilyMemberRow
+              key={p.id}
+              person={p}
+              relation={
+                p.relation_type !== "biological" ? p.relation_type : undefined
+              }
+              onRemove={() => removeParent(p)}
+            />
+          ))}
+        </FamilyGroup>
 
-      <div className="p-4 space-y-5">
-        {/* Parents */}
-        <div>
-          <FamilySectionHeader
-            title={`Parents (${profile.parents.length})`}
-            onAdd={() => onAddRelative("parent")}
-          />
-          {profile.parents.length === 0 ? (
-            <p className="text-xs text-ink-faint px-2 py-1">
-              No parents linked
-            </p>
-          ) : (
-            profile.parents.map((p) => (
+        <FamilyGroup
+          title="Siblings"
+          empty="No siblings linked"
+          onAdd={() => onAddRelative("sibling")}
+        >
+          {profile.siblings.map((s) => (
+            <FamilyMemberRow key={s.id} person={s} />
+          ))}
+        </FamilyGroup>
+
+        <FamilyGroup
+          title="Spouse & Partner"
+          empty="No spouse or partner linked"
+          onAdd={() => onAddRelative("partner")}
+        >
+          {profile.partners.map((p) => {
+            const marriedOn = p.relation_type === "married" && p.start_date;
+            return (
               <FamilyMemberRow
                 key={p.id}
                 person={p}
-                badge={
-                  p.relation_type !== "biological" ? p.relation_type : undefined
-                }
-                onRemove={() => removeParent(p)}
-              />
-            ))
-          )}
-        </div>
-
-        {/* Siblings */}
-        <div className="pt-3 border-t border-line-soft">
-          <FamilySectionHeader
-            title={`Siblings (${profile.siblings.length})`}
-            onAdd={() => onAddRelative("sibling")}
-          />
-          {profile.siblings.length === 0 ? (
-            <p className="text-xs text-ink-faint px-2 py-1">
-              No siblings linked
-            </p>
-          ) : (
-            profile.siblings.map((s) => (
-              <FamilyMemberRow key={s.id} person={s} />
-            ))
-          )}
-        </div>
-
-        {/* Spouses / Partners */}
-        <div className="pt-3 border-t border-line-soft">
-          <FamilySectionHeader
-            title={`Spouse & Partner (${profile.partners.length})`}
-            onAdd={() => onAddRelative("partner")}
-          />
-          {profile.partners.length === 0 ? (
-            <p className="text-xs text-ink-faint px-2 py-1">
-              No spouse or partner linked
-            </p>
-          ) : (
-            profile.partners.map((p) => (
-              <FamilyMemberRow
-                key={p.id}
-                person={p}
-                badge={p.relation_type}
+                relation={marriedOn ? undefined : p.relation_type}
                 subtitle={
                   p.start_date
-                    ? `${p.relation_type === "married" ? "Married" : "Since"} ${formatDate(p.start_date)}`
-                    : formatLifespan(p.birth_date, p.death_date)
+                    ? `${marriedOn ? "married" : "since"} ${formatDate(p.start_date)}`
+                    : undefined
                 }
                 onRemove={
                   p.partnership_id
@@ -205,34 +184,27 @@ export function ProfileFamilyColumn({
                     : undefined
                 }
               />
-            ))
-          )}
-        </div>
+            );
+          })}
+        </FamilyGroup>
 
-        {/* Children */}
-        <div className="pt-3 border-t border-line-soft">
-          <FamilySectionHeader
-            title={`Children (${profile.children.length})`}
-            onAdd={() => onAddRelative("child")}
-          />
-          {profile.children.length === 0 ? (
-            <p className="text-xs text-ink-faint px-2 py-1">
-              No children linked
-            </p>
-          ) : (
-            profile.children.map((c) => (
-              <FamilyMemberRow
-                key={c.id}
-                person={c}
-                badge={
-                  c.relation_type !== "biological" ? c.relation_type : undefined
-                }
-                onRemove={() => removeChild(c)}
-              />
-            ))
-          )}
-        </div>
+        <FamilyGroup
+          title="Children"
+          empty="No children linked"
+          onAdd={() => onAddRelative("child")}
+        >
+          {profile.children.map((c) => (
+            <FamilyMemberRow
+              key={c.id}
+              person={c}
+              relation={
+                c.relation_type !== "biological" ? c.relation_type : undefined
+              }
+              onRemove={() => removeChild(c)}
+            />
+          ))}
+        </FamilyGroup>
       </div>
-    </section>
+    </ProfileSection>
   );
 }

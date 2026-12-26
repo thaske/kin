@@ -5,7 +5,7 @@ import { formatDate } from "../../shared/dates";
 import type { Fact, Person } from "../../shared/types";
 import { api } from "../api";
 import { useUndoableRemoval } from "../lib/useUndoableRemoval";
-import { formatFactType } from "../lib/utils";
+import { cn, formatFactType } from "../lib/utils";
 import { Button, LinkedText } from "./ui/primitives";
 
 interface HintNote {
@@ -39,6 +39,7 @@ export function HintCard({
   notes,
   vitals,
   person,
+  flat = false,
 }: {
   factId: number;
   fact: Pick<Fact, "person_id" | "type" | "value" | "date" | "place">;
@@ -47,6 +48,8 @@ export function HintCard({
   vitals: Vitals;
   /** Shown as the heading where hints of several people are mixed. */
   person?: { id: number; name: string };
+  /** Drops the card around the hint, for pages that are plain text on white. */
+  flat?: boolean;
 }) {
   const approve = useMutation({
     mutationFn: (confidence: "likely" | "unverified") =>
@@ -72,7 +75,13 @@ export function HintCard({
   const busy = approve.isPending || removal.isPending;
 
   return (
-    <article className="rounded-2xl border border-line bg-white p-5 shadow-2xs">
+    <article
+      className={
+        flat
+          ? "py-5 first:pt-0"
+          : "rounded-2xl border border-line bg-white p-5 shadow-2xs"
+      }
+    >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
@@ -139,7 +148,10 @@ export function HintCard({
       {notes.map((note) => (
         <div
           key={note.id}
-          className="mt-4 rounded-xl border border-line bg-panel p-3.5 text-xs text-ink-soft"
+          className={cn(
+            "mt-4 text-xs text-ink-soft",
+            !flat && "rounded-xl border border-line bg-panel p-3.5",
+          )}
         >
           <div className="font-semibold text-ink [overflow-wrap:anywhere]">
             {note.title || `Note #${note.id}`}

@@ -1,20 +1,61 @@
-import {
-  Calendar,
-  FileText,
-  MapPin,
-  Pencil,
-  Plus,
-  Sparkles,
-  Trash2,
-} from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { formatDate } from "../../../shared/dates";
 import type { FactWithNotes, Person } from "../../../shared/types";
 import { api } from "../../api";
-import { Badge, Button, toneForValue } from "../../components/ui/primitives";
+import { AddButton, Remarks } from "../../components/ui/primitives";
 import { useUndoableRemoval } from "../../lib/useUndoableRemoval";
 import { ageAtEvent, cn, formatFactType } from "../../lib/utils";
+import { ProfileSection } from "./ProfileSection";
 
-function TimelineFactCard({
+function TimelineDot({ className }: { className: string }) {
+  return (
+    <span
+      className={cn(
+        "absolute left-0 top-2.5 h-3.5 w-3.5 rounded-full border-2 transition-colors",
+        className,
+      )}
+    />
+  );
+}
+
+/** When it happened, in a column of its own so dates line up down the rail. */
+function TimelineDate({
+  date,
+  age,
+}: {
+  date: string | null;
+  age: string | null;
+}) {
+  return (
+    <span className="w-20 shrink-0 text-xs leading-5 text-ink-subtle tabular-nums">
+      {date ? <span className="block">{formatDate(date)}</span> : null}
+      {age !== null ? <span className="block">age {age}</span> : null}
+    </span>
+  );
+}
+
+/** Birth or death as recorded on the person rather than as a fact. */
+function TimelineAnchor({
+  title,
+  date,
+  age,
+  dotClass,
+}: {
+  title: string;
+  date: string;
+  age: string | null;
+  dotClass: string;
+}) {
+  return (
+    <li className="relative flex gap-3 pl-7.5 py-1.5">
+      <TimelineDot className={dotClass} />
+      <TimelineDate date={date} age={age} />
+      <p className="text-sm font-medium text-ink">{title}</p>
+    </li>
+  );
+}
+
+function TimelineFact({
   fact,
   birthDate,
   selected,
@@ -29,79 +70,55 @@ function TimelineFactCard({
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const age = ageAtEvent(birthDate, fact.date);
+  const age = fact.type === "birth" ? null : ageAtEvent(birthDate, fact.date);
+  const sources = fact.notes.length;
+  // Imported facts often carry the place as their value too.
+  const place =
+    fact.place && !fact.value.includes(fact.place) ? fact.place : null;
+  const remarks = [
+    fact.confidence !== "verified" ? fact.confidence : null,
+    fact.created_by === "agent" ? "added by agent" : null,
+    sources > 0 ? `${sources} source${sources === 1 ? "" : "s"}` : null,
+  ];
+  const actionClass =
+    "flex h-6 w-6 items-center justify-center rounded text-ink-faint transition-colors cursor-pointer";
   return (
-    <div className="relative group">
-      <span
-        className={cn(
-          "absolute -left-5 top-4 h-3.5 w-3.5 rounded-full border-2 transition-colors",
-          selected ? "border-leaf bg-leaf" : "border-ink-faint bg-white",
-        )}
+    <li className="group relative pl-5">
+      <TimelineDot
+        className={
+          selected ? "border-leaf bg-leaf" : "border-ink-faint bg-white"
+        }
       />
       <div
         className={cn(
-          "relative rounded-xl border transition-all",
-          selected
-            ? "border-leaf bg-leaf-mist ring-2 ring-leaf/15"
-            : "border-line bg-white hover:border-line-bold hover:bg-panel",
+          "flex items-start rounded-lg transition-colors",
+          selected ? "bg-leaf-wash" : "hover:bg-hover",
         )}
       >
         <button
           type="button"
           onClick={onSelect}
-          className="w-full p-3.5 text-left cursor-pointer"
+          aria-pressed={selected}
+          className="flex min-w-0 flex-1 gap-3 py-1.5 pl-2.5 text-left cursor-pointer [overflow-wrap:anywhere]"
         >
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm font-semibold text-ink">
-                {formatFactType(fact.type)}
-              </span>
-              <Badge tone={toneForValue(fact.confidence)}>
-                {fact.confidence}
-              </Badge>
-              {fact.created_by === "agent" ? (
-                <Badge tone="stone">
-                  <Sparkles className="h-2.5 w-2.5" />
-                  agent
-                </Badge>
-              ) : null}
-            </div>
-            {age !== null ? (
-              <span className="text-[11px] font-medium text-ink-subtle shrink-0">
-                Age {age}
-              </span>
+          <TimelineDate date={fact.date} age={age} />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-medium text-ink">
+              {formatFactType(fact.type)}
+            </span>
+            <span className="block text-sm text-ink-soft">{fact.value}</span>
+            {place ? (
+              <span className="block text-sm text-ink-soft">{place}</span>
             ) : null}
-          </div>
-
-          <p className="mt-1 text-sm text-ink">{fact.value}</p>
-
-          <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-ink-subtle">
-            {fact.date ? (
-              <span className="inline-flex items-center gap-1">
-                <Calendar className="h-3 w-3" />
-                {formatDate(fact.date)}
-              </span>
-            ) : null}
-            {fact.place ? (
-              <span className="inline-flex items-center gap-1">
-                <MapPin className="h-3 w-3" />
-                {fact.place}
-              </span>
-            ) : null}
-            {fact.notes.length > 0 ? (
-              <span className="inline-flex items-center gap-1 text-leaf font-medium">
-                <FileText className="h-3 w-3" />
-                {fact.notes.length} source{fact.notes.length === 1 ? "" : "s"}
-              </span>
-            ) : null}
-          </div>
+            <Remarks className="mt-0.5" items={remarks} />
+          </span>
         </button>
 
-        <div className="absolute -right-2 -top-2 flex gap-1 reveal-on-hover">
+        <div className="flex shrink-0 gap-0.5 p-1.5 reveal-on-hover">
           <button
             type="button"
             onClick={onEdit}
-            className="flex h-6 w-6 items-center justify-center rounded-full border border-line bg-white text-ink-subtle shadow-xs hover:border-leaf-line hover:bg-leaf-wash hover:text-leaf transition-colors cursor-pointer"
+            className={cn(actionClass, "hover:bg-white hover:text-leaf")}
             title="Edit fact"
           >
             <Pencil className="h-3 w-3" />
@@ -109,14 +126,14 @@ function TimelineFactCard({
           <button
             type="button"
             onClick={onDelete}
-            className="flex h-6 w-6 items-center justify-center rounded-full border border-line bg-white text-ink-subtle shadow-xs hover:border-red-200 hover:bg-red-50 hover:text-red-600 transition-colors cursor-pointer"
+            className={cn(actionClass, "hover:bg-red-50 hover:text-red-600")}
             title="Delete fact"
           >
             <Trash2 className="h-3 w-3" />
           </button>
         </div>
       </div>
-    </div>
+    </li>
   );
 }
 
@@ -155,42 +172,32 @@ export function ProfileTimelineColumn({
     });
   };
 
+  // A fact with the same date already tells it; a differing date still shows.
+  const told = (type: "birth" | "death", date: string) =>
+    facts.some((fact) => fact.type === type && fact.date === date);
+
+  const isEmpty =
+    facts.length === 0 && !person.birth_date && !person.death_date;
+
   return (
-    <section className="rounded-2xl border border-line bg-white shadow-2xs overflow-hidden">
-      <div className="flex items-center justify-between border-b border-line-soft px-4 py-3">
-        <h2 className="text-sm font-semibold text-ink">Facts</h2>
-        <Button variant="outline" size="sm" onClick={onAddFact}>
-          <Plus className="h-3.5 w-3.5" />
-          Add Fact
-        </Button>
-      </div>
-
-      <div className="p-4">
-        <div className="relative pl-5 space-y-3 before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-0.5 before:bg-line">
-          {/* Birth anchor */}
-          {person.birth_date ? (
-            <div className="relative">
-              <span className="absolute -left-5 top-3.5 h-3.5 w-3.5 rounded-full border-2 border-leaf bg-leaf-wash" />
-              <div className="rounded-xl border border-line-soft bg-panel px-3.5 py-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-leaf-dark">
-                    Birth
-                  </span>
-                  <span className="text-[11px] font-medium text-ink-subtle">
-                    Age 0
-                  </span>
-                </div>
-                <div className="mt-1 flex items-center gap-1.5 text-xs text-ink-soft">
-                  <Calendar className="h-3 w-3 text-ink-subtle" />
-                  {formatDate(person.birth_date)}
-                </div>
-              </div>
-            </div>
+    <ProfileSection
+      title="Facts"
+      action={<AddButton label="Add fact" onClick={onAddFact} />}
+    >
+      {isEmpty ? (
+        <p className="text-xs text-ink-subtle">No facts yet.</p>
+      ) : (
+        <ol className="relative space-y-2 before:absolute before:left-1.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-line-strong">
+          {person.birth_date && !told("birth", person.birth_date) ? (
+            <TimelineAnchor
+              title="Birth"
+              date={person.birth_date}
+              age={null}
+              dotClass="border-leaf bg-leaf-wash"
+            />
           ) : null}
-
-          {/* Recorded facts */}
           {facts.map((fact) => (
-            <TimelineFactCard
+            <TimelineFact
               key={fact.id}
               fact={fact}
               birthDate={person.birth_date}
@@ -202,37 +209,16 @@ export function ProfileTimelineColumn({
               onDelete={() => deleteFact(fact)}
             />
           ))}
-
-          {/* Death anchor */}
-          {person.death_date ? (
-            <div className="relative">
-              <span className="absolute -left-5 top-3.5 h-3.5 w-3.5 rounded-full border-2 border-ink-muted bg-line" />
-              <div className="rounded-xl border border-line-soft bg-panel px-3.5 py-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-ink-soft">
-                    Death
-                  </span>
-                  {ageAtEvent(person.birth_date, person.death_date) !== null ? (
-                    <span className="text-[11px] font-medium text-ink-subtle">
-                      Age {ageAtEvent(person.birth_date, person.death_date)}
-                    </span>
-                  ) : null}
-                </div>
-                <div className="mt-1 flex items-center gap-1.5 text-xs text-ink-soft">
-                  <Calendar className="h-3 w-3 text-ink-subtle" />
-                  {formatDate(person.death_date)}
-                </div>
-              </div>
-            </div>
+          {person.death_date && !told("death", person.death_date) ? (
+            <TimelineAnchor
+              title="Death"
+              date={person.death_date}
+              age={ageAtEvent(person.birth_date, person.death_date)}
+              dotClass="border-ink-muted bg-line"
+            />
           ) : null}
-
-          {facts.length === 0 && !person.birth_date && !person.death_date ? (
-            <p className="py-6 text-center text-xs text-ink-subtle">
-              No facts yet.
-            </p>
-          ) : null}
-        </div>
-      </div>
-    </section>
+        </ol>
+      )}
+    </ProfileSection>
   );
 }
