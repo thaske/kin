@@ -18,7 +18,12 @@ const TAGGED_PEOPLE_SQL = `(
   FROM note_people np
   JOIN people p ON p.id = np.person_id
   WHERE np.note_id = n.id
-) AS tagged_people`;
+) AS tagged_people,
+(
+  SELECT GROUP_CONCAT(np.person_id, ',')
+  FROM note_people np
+  WHERE np.note_id = n.id
+) AS tagged_person_ids`;
 
 export interface Note {
   id: number;
@@ -33,11 +38,7 @@ export interface Note {
 
 export interface InboxNote extends Note {
   tagged_people: string | null;
-}
-
-export interface NoteOption {
-  id: number;
-  title: string | null;
+  tagged_person_ids?: string | null;
 }
 
 export interface CreateNoteInput {
@@ -62,15 +63,41 @@ function toFtsPrefixQuery(raw: string): string | null {
 }
 
 export function getResearchInbox(): InboxNote[] {
-  return getDb().query<InboxNote, []>(`SELECT * FROM v_research_inbox`).all();
-}
-
-export function listNoteOptions(): NoteOption[] {
   return getDb()
-    .query<NoteOption, []>(
-      `SELECT id, title FROM notes ORDER BY created_at DESC, id DESC`,
+    .query<InboxNote, []>(
+      `SELECT n.*, ${TAGGED_PEOPLE_SQL}
+       FROM notes n
+       WHERE n.status IN ('inbox', 'researching')
+       ORDER BY n.created_at DESC, n.id DESC`,
     )
     .all();
+}
+
+export function listAllNotes(filters?: {
+  status?: NoteStatus;
+  kind?: NoteKind;
+  q?: string;
+}): InboxNote[] {
+  const query = filters?.q?.trim();
+  let notes = query
+    ? searchNotes(query)
+    : getDb()
+        .query<InboxNote, []>(
+          `SELECT n.*, ${TAGGED_PEOPLE_SQL}
+           FROM notes n
+           ORDER BY n.created_at DESC, n.id DESC`,
+        )
+        .all();
+
+  if (filters?.status) {
+    assertOneOf(filters.status, VALID_NOTE_STATUSES, "note status");
+    notes = notes.filter((n) => n.status === filters.status);
+  }
+  if (filters?.kind) {
+    assertOneOf(filters.kind, VALID_NOTE_KINDS, "note kind");
+    notes = notes.filter((n) => n.kind === filters.kind);
+  }
+  return notes;
 }
 
 export function listNotesForPerson(personId: number): Note[] {

@@ -3,6 +3,7 @@
   "files": {
     "includes": [
       "src/**",
+      "vite.config.ts",
       "package.json",
       "tsconfig.json",
       "biome.json",
@@ -14,8 +15,10 @@
     "indentStyle": "space",
     "indentWidth": 2
   },
-  "javascript": {
-    "globals": ["d3"]
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
   },
   "linter": {
     "enabled": true,

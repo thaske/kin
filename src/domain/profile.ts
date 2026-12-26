@@ -5,6 +5,7 @@ import {
   getChildrenOf,
   getParentsOf,
   getPartnersOf,
+  getSiblingsOf,
   type RelatedPerson,
 } from "./relationships";
 
@@ -13,6 +14,7 @@ export interface PersonProfile {
   parents: RelatedPerson[];
   children: RelatedPerson[];
   partners: RelatedPerson[];
+  siblings: RelatedPerson[];
   facts: FactWithNotes[];
   notes: Note[];
 }
@@ -26,6 +28,7 @@ export function getPersonProfile(personId: number): PersonProfile | null {
     parents: getParentsOf(personId),
     children: getChildrenOf(personId),
     partners: getPartnersOf(personId),
+    siblings: getSiblingsOf(personId),
     facts: listFactsForPerson(personId),
     notes: listNotesForPerson(personId),
   };

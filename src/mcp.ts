@@ -19,61 +19,84 @@ const server = new McpServer({
   version: "0.1.0",
 });
 
+type ToolResult = {
+  content: Array<{ type: "text"; text: string }>;
+  isError?: boolean;
+};
+
 function toolHandler<TArgs>(fn: (args: TArgs) => unknown) {
-  return async (args: TArgs) => {
+  return async (args: TArgs): Promise<ToolResult> => {
     try {
       const data = await fn(args);
       return {
-        content: [
-          { type: "text" as const, text: JSON.stringify(data, null, 2) },
-        ],
+        content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
       };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       return {
-        content: [{ type: "text" as const, text: `Error: ${message}` }],
+        content: [{ type: "text", text: `Error: ${message}` }],
         isError: true,
       };
     }
   };
 }
 
-server.tool(
+function registerTypedTool<T extends z.ZodType>(
+  name: string,
+  description: string,
+  inputSchema: T,
+  fn: (args: z.infer<T>) => unknown,
+): void {
+  const register = server.registerTool.bind(server) as (
+    toolName: string,
+    config: { description: string; inputSchema: unknown },
+    cb: (args: z.infer<T>) => Promise<ToolResult>,
+  ) => void;
+  register(name, { description, inputSchema }, toolHandler(fn));
+}
+
+registerTypedTool(
   "search_notes",
   "Full-text search across genealogy research notes (title, body, source) using SQLite FTS5.",
-  { query: z.string().min(1).describe("Search query text") },
-  toolHandler(({ query }) => searchNotes(query)),
+  z.object({ query: z.string().min(1).describe("Search query text") }),
+  ({ query }) => searchNotes(query),
 );
 
-server.tool(
+server.registerTool(
   "get_research_inbox",
-  "List all open research notes (status 'inbox' or 'researching') with tagged people.",
-  {},
+  {
+    description:
+      "List all open research notes (status 'inbox' or 'researching') with tagged people.",
+  },
   toolHandler(() => getResearchInbox()),
 );
 
-server.tool(
+registerTypedTool(
   "get_person_profile",
-  "Get a person's full profile including core details, parents, children, partners, structured facts, and tagged notes.",
-  { person_id: z.number().int().positive().describe("ID of the person") },
-  toolHandler(({ person_id }) => {
+  "Get a person's full profile including core details, parents, children, partners, siblings, structured facts, and tagged notes.",
+  z.object({
+    person_id: z.number().int().positive().describe("ID of the person"),
+  }),
+  ({ person_id }) => {
     const profile = getPersonProfile(person_id);
     if (!profile) throw new Error(`Person #${person_id} not found.`);
     return profile;
-  }),
+  },
 );
 
-server.tool(
+registerTypedTool(
   "list_people",
   "List people in the family tree with their fact and note counts, optionally filtered by a search string.",
-  { search: z.string().optional().describe("Optional name or bio filter") },
-  toolHandler(({ search }) => listPeople(search)),
+  z.object({
+    search: z.string().optional().describe("Optional name or bio filter"),
+  }),
+  ({ search }) => listPeople(search),
 );
 
-server.tool(
+registerTypedTool(
   "add_note",
   "Add a new research note (hearsay, lead, or evidence) and optionally tag people.",
-  {
+  z.object({
     title: z
       .string()
       .nullable()
@@ -93,8 +116,8 @@ server.tool(
       .array(z.number().int().positive())
       .optional()
       .describe("Optional array of person IDs to tag on this note"),
-  },
-  toolHandler(({ title, body, source, kind, person_ids }) =>
+  }),
+  ({ title, body, source, kind, person_ids }) =>
     addNote({
       title: title ?? null,
       body,
@@ -102,13 +125,12 @@ server.tool(
       kind,
       person_ids,
     }),
-  ),
 );
 
-server.tool(
+registerTypedTool(
   "propose_fact",
   "Propose a structured fact for a person into the human review queue (always saved with created_by='agent' and confidence='proposed').",
-  {
+  z.object({
     person_id: z
       .number()
       .int()
@@ -138,8 +160,8 @@ server.tool(
       .nullable()
       .optional()
       .describe("Optional source note ID to link in fact_notes"),
-  },
-  toolHandler(({ person_id, type, value, date, place, note_id }) =>
+  }),
+  ({ person_id, type, value, date, place, note_id }) =>
     proposeFact({
       person_id,
       type,
@@ -148,20 +170,19 @@ server.tool(
       place: place ?? null,
       note_id: note_id ?? null,
     }),
-  ),
 );
 
-server.tool(
+registerTypedTool(
   "link_note_to_person",
   "Tag an existing note to an existing person.",
-  {
+  z.object({
     note_id: z.number().int().positive().describe("ID of the note"),
     person_id: z.number().int().positive().describe("ID of the person"),
-  },
-  toolHandler(({ note_id, person_id }) => {
+  }),
+  ({ note_id, person_id }) => {
     linkNoteToPerson(note_id, person_id);
     return { ok: true, note_id, person_id };
-  }),
+  },
 );
 
 await server.connect(new StdioServerTransport());

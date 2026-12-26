@@ -124,36 +124,36 @@ describe("domain invariants", () => {
   });
 });
 
-describe("web routes", () => {
-  test("all primary pages and API endpoints return 200", async () => {
+describe("web API & SPA routes", () => {
+  test("primary JSON API endpoints and SPA shell return 200", async () => {
     const [alice] = domain.listPeople("Alice");
     for (const path of [
       "/",
-      "/people",
-      `/people/${alice.id}`,
-      "/tree",
-      "/tree.js",
       "/api/tree",
-      "/review",
-      "/notes/search?q=Toledo",
+      "/api/people",
+      `/api/people/${alice.id}`,
+      "/api/notes",
+      "/api/notes?q=Toledo",
+      "/api/review",
+      "/api/review/count",
     ]) {
       const res = await app.request(path);
       expect(res.status).toBe(200);
     }
   });
 
-  test("HTMX note status toggle and review actions work", async () => {
+  test("JSON note status update and review approve actions work", async () => {
     const [alice] = domain.listPeople("Alice");
     const [note] = domain.getResearchInbox();
 
-    const statusForm = new FormData();
-    statusForm.set("status", "researching");
-    const statusRes = await app.request(`/notes/${note.id}/status`, {
-      method: "POST",
-      body: statusForm,
+    const statusRes = await app.request(`/api/notes/${note.id}/status`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "researching" }),
     });
     expect(statusRes.status).toBe(200);
-    expect(await statusRes.text()).toContain("researching");
+    const updatedNote = (await statusRes.json()) as { status: string };
+    expect(updatedNote.status).toBe("researching");
 
     const proposed = domain.proposeFact({
       person_id: alice.id,
@@ -162,13 +162,13 @@ describe("web routes", () => {
       note_id: note.id,
     });
 
-    const approveForm = new FormData();
-    approveForm.set("confidence", "likely");
-    const approveRes = await app.request(`/review/${proposed.id}/approve`, {
+    const approveRes = await app.request(`/api/review/${proposed.id}/approve`, {
       method: "POST",
-      body: approveForm,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confidence: "likely" }),
     });
     expect(approveRes.status).toBe(200);
-    expect(await approveRes.text()).toContain("Approved Fact");
+    const approvedFact = (await approveRes.json()) as { confidence: string };
+    expect(approvedFact.confidence).toBe("likely");
   });
 });

@@ -12,6 +12,10 @@ interface TreePerson {
   last_name: string | null;
   birth_date: string | null;
   death_date: string | null;
+  photo_path: string | null;
+  fact_count: number;
+  note_count: number;
+  pending_hint_count: number;
 }
 
 export interface TreeData {
@@ -23,9 +27,18 @@ export interface TreeData {
 export function getTreeData(): TreeData {
   const people = getDb()
     .query<TreePerson, []>(
-      `SELECT id, first_name, last_name, birth_date, death_date
-       FROM people
-       ORDER BY COALESCE(last_name, ''), first_name, id`,
+      `SELECT
+         p.id,
+         p.first_name,
+         p.last_name,
+         p.birth_date,
+         p.death_date,
+         p.photo_path,
+         (SELECT COUNT(*) FROM facts f WHERE f.person_id = p.id) AS fact_count,
+         (SELECT COUNT(*) FROM note_people np WHERE np.person_id = p.id) AS note_count,
+         (SELECT COUNT(*) FROM facts f WHERE f.person_id = p.id AND f.created_by = 'agent' AND f.confidence = 'proposed') AS pending_hint_count
+       FROM people p
+       ORDER BY COALESCE(p.last_name, ''), p.first_name, p.id`,
     )
     .all();
 

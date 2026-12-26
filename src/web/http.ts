@@ -5,10 +5,6 @@ export function readText(body: FormBody, key: string): string | null {
   return typeof value === "string" ? value : null;
 }
 
-export function readId(body: FormBody, key: string): number {
-  return Number(readText(body, key));
-}
-
 export function readIdList(body: FormBody, key: string): number[] {
   const raw = body[key];
   const list = Array.isArray(raw) ? raw : raw !== undefined ? [raw] : [];

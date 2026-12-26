@@ -24,12 +24,6 @@ export interface PersonSummary extends Person {
   note_count: number;
 }
 
-export interface PersonOption {
-  id: number;
-  first_name: string;
-  last_name: string | null;
-}
-
 export interface CreatePersonInput {
   first_name: string;
   last_name?: string | null;
@@ -47,13 +41,6 @@ export interface UpdatePersonInput {
   death_date?: string | null;
   bio?: string | null;
   photo_path?: string | null;
-}
-
-export function fullName(person: {
-  first_name: string;
-  last_name: string | null;
-}): string {
-  return [person.first_name, person.last_name].filter(Boolean).join(" ").trim();
 }
 
 export function listPeople(search?: string): PersonSummary[] {
@@ -77,16 +64,6 @@ export function listPeople(search?: string): PersonSummary[] {
        ORDER BY COALESCE(last_name, ''), first_name, id`,
     )
     .all(like, like, like, like);
-}
-
-export function listPeopleOptions(): PersonOption[] {
-  return getDb()
-    .query<PersonOption, []>(
-      `SELECT id, first_name, last_name
-       FROM people
-       ORDER BY COALESCE(last_name, ''), first_name, id`,
-    )
-    .all();
 }
 
 export function getPersonById(id: number): Person | null {

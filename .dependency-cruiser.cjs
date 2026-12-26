@@ -42,14 +42,6 @@ module.exports = {
       to: { path: "^src/(domain|web|client)" },
     },
     {
-      name: "views-no-db-or-routes",
-      severity: "error",
-      comment:
-        "Views are presentation only and must not import db, storage, or routes.",
-      from: { path: "^src/web/views/" },
-      to: { path: "^src/(db|storage|web/routes)" },
-    },
-    {
       name: "http-helpers-are-leaf",
       severity: "error",
       comment: "src/web/http.ts must remain a pure HTTP request helper.",
@@ -59,7 +51,7 @@ module.exports = {
     {
       name: "client-is-isolated",
       severity: "error",
-      comment: "Browser client scripts must not import server-side modules.",
+      comment: "Browser client code must not import server-side modules.",
       from: { path: "^src/client/" },
       to: { path: "^src/(db|domain|storage|web)" },
     },
@@ -71,7 +63,7 @@ module.exports = {
         orphan: true,
         pathNot: [
           "^src/(server|mcp|seed|kin\\.test)\\.ts$",
-          "^src/client/tree\\.js$",
+          "^src/client/main\\.tsx$",
           "^src/db/schema\\.sql$",
         ],
       },

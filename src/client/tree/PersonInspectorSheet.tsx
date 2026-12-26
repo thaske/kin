@@ -1,0 +1,402 @@
+import { useQuery } from "@tanstack/react-query";
+import {
+  ArrowUpRight,
+  Calendar,
+  FileText,
+  Leaf,
+  MapPin,
+  Pencil,
+  Plus,
+  UserPlus,
+  Users,
+} from "lucide-react";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  api,
+  type FactWithNotes,
+  type PersonProfile,
+  type RelatedPerson,
+} from "../api";
+import {
+  AddRelativeDialog,
+  type RelativeRole,
+} from "../components/AddRelativeDialog";
+import { PersonFormDialog } from "../components/PersonFormDialog";
+import {
+  Avatar,
+  Badge,
+  Button,
+  Sheet,
+  toneForValue,
+} from "../components/ui/primitives";
+import {
+  formatDate,
+  formatFactType,
+  formatLifespan,
+  fullName,
+} from "../lib/utils";
+
+function RelativeRow({
+  person,
+  subtitle,
+  onFocus,
+}: {
+  person: RelatedPerson;
+  subtitle?: string;
+  onFocus: (id: number) => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onFocus(person.id)}
+      className="flex w-full items-center gap-2.5 rounded-xl border border-transparent px-2.5 py-2 text-left hover:border-[#E5E0D5] hover:bg-[#FAF9F6] transition-colors cursor-pointer"
+    >
+      <Avatar person={person} size="sm" />
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-medium text-[#1C1917] truncate">
+          {fullName(person)}
+        </div>
+        <div className="text-[11px] text-[#78716C] truncate">
+          {subtitle ?? formatLifespan(person.birth_date, person.death_date)}
+        </div>
+      </div>
+    </button>
+  );
+}
+
+function InspectorFamilySection({
+  profile,
+  onFocusPerson,
+}: {
+  profile: PersonProfile;
+  onFocusPerson: (id: number) => void;
+}) {
+  const hasAny =
+    profile.parents.length > 0 ||
+    profile.partners.length > 0 ||
+    profile.children.length > 0 ||
+    profile.siblings.length > 0;
+
+  return (
+    <div className="p-5 space-y-4">
+      <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#78716C]">
+        <Users className="h-3.5 w-3.5" />
+        Immediate Family
+      </div>
+
+      {profile.parents.length > 0 ? (
+        <div>
+          <div className="text-[11px] font-medium text-[#78716C] mb-1">
+            Parents
+          </div>
+          {profile.parents.map((p) => (
+            <RelativeRow key={p.id} person={p} onFocus={onFocusPerson} />
+          ))}
+        </div>
+      ) : null}
+
+      {profile.partners.length > 0 ? (
+        <div>
+          <div className="text-[11px] font-medium text-[#78716C] mb-1">
+            Spouse / Partner
+          </div>
+          {profile.partners.map((p) => (
+            <RelativeRow
+              key={p.id}
+              person={p}
+              subtitle={
+                p.start_date
+                  ? `${p.relation_type === "married" ? "m." : "partner"} ${formatDate(p.start_date)}`
+                  : formatLifespan(p.birth_date, p.death_date)
+              }
+              onFocus={onFocusPerson}
+            />
+          ))}
+        </div>
+      ) : null}
+
+      {profile.children.length > 0 ? (
+        <div>
+          <div className="text-[11px] font-medium text-[#78716C] mb-1">
+            Children ({profile.children.length})
+          </div>
+          {profile.children.map((c) => (
+            <RelativeRow key={c.id} person={c} onFocus={onFocusPerson} />
+          ))}
+        </div>
+      ) : null}
+
+      {profile.siblings.length > 0 ? (
+        <div>
+          <div className="text-[11px] font-medium text-[#78716C] mb-1">
+            Siblings ({profile.siblings.length})
+          </div>
+          {profile.siblings.map((s) => (
+            <RelativeRow key={s.id} person={s} onFocus={onFocusPerson} />
+          ))}
+        </div>
+      ) : null}
+
+      {!hasAny ? (
+        <p className="text-xs text-[#78716C]">
+          No family connections yet. Use the buttons above to add parents, a
+          partner, or children.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function InspectorFactsSection({
+  personId,
+  facts,
+}: {
+  personId: number;
+  facts: FactWithNotes[];
+}) {
+  return (
+    <div className="p-5 space-y-2.5">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold uppercase tracking-wider text-[#78716C]">
+          Key Facts ({facts.length})
+        </span>
+        <Link
+          to={`/people/${personId}`}
+          className="text-xs font-medium text-[#2D6A4F] hover:underline"
+        >
+          Timeline →
+        </Link>
+      </div>
+      {facts.length === 0 ? (
+        <p className="text-xs text-[#78716C]">No recorded facts yet.</p>
+      ) : (
+        <div className="space-y-2">
+          {facts.slice(0, 4).map((f) => (
+            <div
+              key={f.id}
+              className="rounded-xl border border-[#EFECE4] bg-[#FAF9F6] p-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#1C1917]">
+                  {formatFactType(f.type)}
+                </span>
+                <Badge tone={toneForValue(f.confidence)}>{f.confidence}</Badge>
+              </div>
+              <p className="mt-1 text-xs text-[#44403C]">{f.value}</p>
+              {f.date || f.place ? (
+                <div className="mt-1.5 flex flex-wrap gap-3 text-[11px] text-[#78716C]">
+                  {f.date ? (
+                    <span className="inline-flex items-center gap-1">
+                      <Calendar className="h-3 w-3" />
+                      {formatDate(f.date)}
+                    </span>
+                  ) : null}
+                  {f.place ? (
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="h-3 w-3" />
+                      {f.place}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function InspectorHero({
+  profile,
+  onEdit,
+  onAddRelative,
+}: {
+  profile: PersonProfile;
+  onEdit: () => void;
+  onAddRelative: (role: RelativeRole) => void;
+}) {
+  return (
+    <>
+      <div className="p-5 bg-gradient-to-b from-[#FAF9F6] to-white">
+        <div className="flex items-start gap-3.5">
+          <Avatar person={profile.person} size="lg" />
+          <div className="min-w-0 flex-1">
+            <h2 className="font-serif text-xl font-bold text-[#1C1917] leading-tight">
+              {fullName(profile.person)}
+            </h2>
+            <p className="mt-1 text-xs text-[#57534E]">
+              {formatLifespan(
+                profile.person.birth_date,
+                profile.person.death_date,
+              )}
+            </p>
+          </div>
+        </div>
+
+        {profile.person.bio ? (
+          <p className="mt-3 text-xs leading-relaxed text-[#44403C]">
+            {profile.person.bio}
+          </p>
+        ) : null}
+
+        <div className="mt-4 flex items-center gap-2">
+          <Link
+            to={`/people/${profile.person.id}`}
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#2D6A4F] px-3 py-2 text-xs font-medium text-white hover:bg-[#1B4332] transition-colors"
+          >
+            Open Full Profile
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </Link>
+          <Button variant="outline" size="sm" onClick={onEdit}>
+            <Pencil className="h-3.5 w-3.5" />
+            Edit
+          </Button>
+        </div>
+      </div>
+
+      <div className="px-5 py-3.5 bg-[#FAF9F6]/60">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#78716C] mb-2">
+          Expand Tree
+        </div>
+        <div className="grid grid-cols-3 gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            className="justify-center px-2"
+            onClick={() => onAddRelative("parent")}
+          >
+            <UserPlus className="h-3 w-3" />
+            Parent
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="justify-center px-2"
+            onClick={() => onAddRelative("partner")}
+          >
+            <Plus className="h-3 w-3" />
+            Partner
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="justify-center px-2"
+            onClick={() => onAddRelative("child")}
+          >
+            <UserPlus className="h-3 w-3" />
+            Child
+          </Button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function PersonInspectorSheet({
+  personId,
+  onClose,
+  onFocusPerson,
+}: {
+  personId: number | null;
+  onClose: () => void;
+  onFocusPerson: (id: number) => void;
+}) {
+  const [editOpen, setEditOpen] = useState(false);
+  const [relativeRole, setRelativeRole] = useState<RelativeRole | null>(null);
+
+  const { data: profile, isLoading } = useQuery({
+    queryKey: ["person", personId],
+    queryFn: () => api.getPerson(personId as number),
+    enabled: personId !== null,
+  });
+
+  const pendingHints =
+    profile?.facts.filter(
+      (f) => f.created_by === "agent" && f.confidence === "proposed",
+    ) ?? [];
+  const confirmedFacts =
+    profile?.facts.filter(
+      (f) => !(f.created_by === "agent" && f.confidence === "proposed"),
+    ) ?? [];
+
+  return (
+    <>
+      <Sheet
+        open={personId !== null}
+        onClose={onClose}
+        title={
+          profile ? (
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium uppercase tracking-wider text-[#78716C]">
+                Quick View
+              </span>
+              {pendingHints.length > 0 ? (
+                <Badge tone="leaf">
+                  <Leaf className="h-3 w-3" />
+                  {pendingHints.length} hint{pendingHints.length > 1 ? "s" : ""}
+                </Badge>
+              ) : null}
+            </div>
+          ) : (
+            <span className="text-xs text-[#78716C]">Loading...</span>
+          )
+        }
+      >
+        {isLoading || !profile ? (
+          <div className="p-6 text-sm text-[#78716C]">Loading profile...</div>
+        ) : (
+          <div className="divide-y divide-[#EFECE4]">
+            <InspectorHero
+              profile={profile}
+              onEdit={() => setEditOpen(true)}
+              onAddRelative={(role) => setRelativeRole(role)}
+            />
+            <InspectorFamilySection
+              profile={profile}
+              onFocusPerson={onFocusPerson}
+            />
+            <InspectorFactsSection
+              personId={profile.person.id}
+              facts={confirmedFacts}
+            />
+
+            <div className="px-5 py-3.5 flex items-center justify-between text-xs text-[#57534E]">
+              <span className="inline-flex items-center gap-1.5">
+                <FileText className="h-3.5 w-3.5 text-[#78716C]" />
+                {profile.notes.length} linked source note
+                {profile.notes.length === 1 ? "" : "s"}
+              </span>
+              <Link
+                to={`/people/${profile.person.id}?tab=sources`}
+                className="font-medium text-[#2D6A4F] hover:underline"
+              >
+                View notes →
+              </Link>
+            </div>
+          </div>
+        )}
+      </Sheet>
+
+      {profile ? (
+        <>
+          <PersonFormDialog
+            open={editOpen}
+            onClose={() => setEditOpen(false)}
+            person={profile.person}
+          />
+          {relativeRole ? (
+            <AddRelativeDialog
+              open
+              onClose={() => setRelativeRole(null)}
+              personId={profile.person.id}
+              personName={fullName(profile.person)}
+              role={relativeRole}
+            />
+          ) : null}
+        </>
+      ) : null}
+    </>
+  );
+}

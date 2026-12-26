@@ -79,6 +79,19 @@ export function getPartnersOf(personId: number): RelatedPerson[] {
     .all(personId, personId, personId);
 }
 
+export function getSiblingsOf(personId: number): RelatedPerson[] {
+  return getDb()
+    .query<RelatedPerson, [number, number]>(
+      `SELECT DISTINCT p.*, 'sibling' AS relation_type
+       FROM parent_child pc1
+       JOIN parent_child pc2 ON pc1.parent_id = pc2.parent_id
+       JOIN people p ON p.id = pc2.child_id
+       WHERE pc1.child_id = ? AND pc2.child_id != ?
+       ORDER BY COALESCE(p.birth_date, '9999'), p.first_name, p.id`,
+    )
+    .all(personId, personId);
+}
+
 export function listParentChildEdges(): ParentChildEdge[] {
   return getDb().query<ParentChildEdge, []>(`SELECT * FROM parent_child`).all();
 }
