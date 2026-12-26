@@ -1,8 +1,16 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { getDb } from "./db";
-import * as service from "./service";
+import { getDb } from "./db/database";
+import { proposeFact } from "./domain/facts";
+import {
+  addNote,
+  getResearchInbox,
+  linkNoteToPerson,
+  searchNotes,
+} from "./domain/notes";
+import { listPeople } from "./domain/people";
+import { getPersonProfile } from "./domain/profile";
 
 getDb();
 
@@ -34,14 +42,14 @@ server.tool(
   "search_notes",
   "Full-text search across genealogy research notes (title, body, source) using SQLite FTS5.",
   { query: z.string().min(1).describe("Search query text") },
-  toolHandler(({ query }) => service.searchNotes(query)),
+  toolHandler(({ query }) => searchNotes(query)),
 );
 
 server.tool(
   "get_research_inbox",
   "List all open research notes (status 'inbox' or 'researching') with tagged people.",
   {},
-  toolHandler(() => service.getResearchInbox()),
+  toolHandler(() => getResearchInbox()),
 );
 
 server.tool(
@@ -49,7 +57,7 @@ server.tool(
   "Get a person's full profile including core details, parents, children, partners, structured facts, and tagged notes.",
   { person_id: z.number().int().positive().describe("ID of the person") },
   toolHandler(({ person_id }) => {
-    const profile = service.getPersonProfile(person_id);
+    const profile = getPersonProfile(person_id);
     if (!profile) throw new Error(`Person #${person_id} not found.`);
     return profile;
   }),
@@ -59,7 +67,7 @@ server.tool(
   "list_people",
   "List people in the family tree with their fact and note counts, optionally filtered by a search string.",
   { search: z.string().optional().describe("Optional name or bio filter") },
-  toolHandler(({ search }) => service.listPeople(search)),
+  toolHandler(({ search }) => listPeople(search)),
 );
 
 server.tool(
@@ -87,7 +95,7 @@ server.tool(
       .describe("Optional array of person IDs to tag on this note"),
   },
   toolHandler(({ title, body, source, kind, person_ids }) =>
-    service.addNote({
+    addNote({
       title: title ?? null,
       body,
       source: source ?? null,
@@ -132,7 +140,7 @@ server.tool(
       .describe("Optional source note ID to link in fact_notes"),
   },
   toolHandler(({ person_id, type, value, date, place, note_id }) =>
-    service.proposeFact({
+    proposeFact({
       person_id,
       type,
       value,
@@ -151,7 +159,7 @@ server.tool(
     person_id: z.number().int().positive().describe("ID of the person"),
   },
   toolHandler(({ note_id, person_id }) => {
-    service.linkNoteToPerson(note_id, person_id);
+    linkNoteToPerson(note_id, person_id);
     return { ok: true, note_id, person_id };
   }),
 );

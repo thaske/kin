@@ -1,5 +1,8 @@
-import { getDb } from "./db";
-import * as service from "./service";
+import { getDb } from "./db/database";
+import { addFact, proposeFact } from "./domain/facts";
+import { addNote } from "./domain/notes";
+import { createPerson } from "./domain/people";
+import { addParentChild, addPartnership } from "./domain/relationships";
 
 function seed() {
   const db = getDb();
@@ -16,7 +19,7 @@ function seed() {
   console.log("Seeding sample 3-generation family...");
 
   // Generation 1 (Grandparents)
-  const edmund = service.createPerson({
+  const edmund = createPerson({
     first_name: "Edmund",
     last_name: "Marlowski",
     birth_date: "1921-03-14",
@@ -24,7 +27,7 @@ function seed() {
     bio: "Worked as a tool-and-die maker in Pittsburgh after serving in the Navy.",
   });
 
-  const wanda = service.createPerson({
+  const wanda = createPerson({
     first_name: "Wanda",
     last_name: "Tarnicki",
     birth_date: "1924-08-22",
@@ -33,21 +36,21 @@ function seed() {
   });
 
   // Generation 2 (Parents + Aunt)
-  const conrad = service.createPerson({
+  const conrad = createPerson({
     first_name: "Conrad",
     last_name: "Marlowski",
     birth_date: "1949-06-10",
     bio: "High school history teacher and amateur photographer.",
   });
 
-  const noreen = service.createPerson({
+  const noreen = createPerson({
     first_name: "Noreen",
     last_name: "Holloway",
     birth_date: "1951-01-29",
     bio: "Pediatric nurse raised in Ohio.",
   });
 
-  const cora = service.createPerson({
+  const cora = createPerson({
     first_name: "Cora",
     last_name: "Marlowski",
     birth_date: "1954-10-05",
@@ -55,14 +58,14 @@ function seed() {
   });
 
   // Generation 3 (Grandchildren)
-  const tessa = service.createPerson({
+  const tessa = createPerson({
     first_name: "Tessa",
     last_name: "Marlowski",
     birth_date: "1981-04-17",
     bio: "Architect living in Chicago.",
   });
 
-  const dexter = service.createPerson({
+  const dexter = createPerson({
     first_name: "Dexter",
     last_name: "Marlowski",
     birth_date: "1984-09-03",
@@ -70,21 +73,21 @@ function seed() {
   });
 
   // Relationships
-  service.addPartnership(edmund.id, wanda.id, "married", "1946-05-18");
-  service.addPartnership(conrad.id, noreen.id, "married", "1976-08-14");
+  addPartnership(edmund.id, wanda.id, "married", "1946-05-18");
+  addPartnership(conrad.id, noreen.id, "married", "1976-08-14");
 
-  service.addParentChild(edmund.id, conrad.id, "biological");
-  service.addParentChild(wanda.id, conrad.id, "biological");
-  service.addParentChild(edmund.id, cora.id, "biological");
-  service.addParentChild(wanda.id, cora.id, "biological");
+  addParentChild(edmund.id, conrad.id, "biological");
+  addParentChild(wanda.id, conrad.id, "biological");
+  addParentChild(edmund.id, cora.id, "biological");
+  addParentChild(wanda.id, cora.id, "biological");
 
-  service.addParentChild(conrad.id, tessa.id, "biological");
-  service.addParentChild(noreen.id, tessa.id, "biological");
-  service.addParentChild(conrad.id, dexter.id, "biological");
-  service.addParentChild(noreen.id, dexter.id, "biological");
+  addParentChild(conrad.id, tessa.id, "biological");
+  addParentChild(noreen.id, tessa.id, "biological");
+  addParentChild(conrad.id, dexter.id, "biological");
+  addParentChild(noreen.id, dexter.id, "biological");
 
   // 3 messy hearsay / lead / evidence notes
-  const note1 = service.addNote({
+  const note1 = addNote({
     title: "Aunt Cora's memory about Edmund's shipyard job",
     body: "Cora thinks Grandpa Edmund worked at the Westinghouse plant in East Pittsburgh right after the war, maybe around 1947, before moving to a smaller machine shop in Braddock. She also mentioned he might have had an older brother who stayed in Erie.",
     source: "Phone call with Aunt Cora (2025-11)",
@@ -93,7 +96,7 @@ function seed() {
     person_ids: [edmund.id, cora.id],
   });
 
-  const note2 = service.addNote({
+  const note2 = addNote({
     title: "1940 US Census — Buffalo Ward 15",
     body: "Found Wanda Tarnicki, age 15, living at 418 Fillmore Ave, Buffalo, NY with parents Casimir and Zofia Tarnicki. Occupation listed as student, completed 2 years of high school.",
     source: "1940 US Federal Census, ED 64-312",
@@ -102,7 +105,7 @@ function seed() {
     person_ids: [wanda.id],
   });
 
-  const note3 = service.addNote({
+  const note3 = addNote({
     title: "Wedding announcement clipping in attic box",
     body: "Pittsburgh Press clipping dated May 20, 1946: 'Miss Wanda Tarnicki of Buffalo wed Mr. Edmund Marlowski at St. Stanislaus Church on Saturday morning. The couple will reside in Lawrenceville.'",
     source: "Pittsburgh Press clipping (Cora's attic box)",
@@ -112,7 +115,7 @@ function seed() {
   });
 
   // 3 verified / unverified user facts
-  service.addFact({
+  addFact({
     person_id: wanda.id,
     type: "residence",
     value: "418 Fillmore Ave",
@@ -123,7 +126,7 @@ function seed() {
     note_ids: [note2.id],
   });
 
-  service.addFact({
+  addFact({
     person_id: edmund.id,
     type: "marriage_church",
     value: "St. Stanislaus Church",
@@ -134,7 +137,7 @@ function seed() {
     note_ids: [note3.id],
   });
 
-  service.addFact({
+  addFact({
     person_id: conrad.id,
     type: "occupation",
     value: "High school history teacher",
@@ -145,7 +148,7 @@ function seed() {
   });
 
   // 2 agent-proposed facts in the review queue
-  service.proposeFact({
+  proposeFact({
     person_id: edmund.id,
     type: "employer",
     value: "Westinghouse Electric (East Pittsburgh plant)",
@@ -154,7 +157,7 @@ function seed() {
     note_id: note1.id,
   });
 
-  service.proposeFact({
+  proposeFact({
     person_id: wanda.id,
     type: "residence",
     value: "Lawrenceville neighborhood",
