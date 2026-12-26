@@ -1,13 +1,13 @@
 import { getDb } from "../db/database";
-import { requireNote, type NoteKind } from "./notes";
+import { type NoteKind, requireNote } from "./notes";
 import { requirePerson } from "./people";
 import {
   assertOneOf,
+  type CreatedBy,
   cleanText,
   parsePartialDate,
   requireText,
   VALID_CREATED_BY,
-  type CreatedBy,
 } from "./validation";
 
 export type FactConfidence = "proposed" | "unverified" | "likely" | "verified";

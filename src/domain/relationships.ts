@@ -1,10 +1,10 @@
 import { getDb } from "../db/database";
-import { requirePerson, type Person } from "./people";
+import { type Person, requirePerson } from "./people";
 import {
   assertOneOf,
+  type CreatedBy,
   parsePartialDate,
   VALID_CREATED_BY,
-  type CreatedBy,
 } from "./validation";
 
 export type ParentChildType = "biological" | "adoptive" | "step";
@@ -80,9 +80,7 @@ export function getPartnersOf(personId: number): RelatedPerson[] {
 }
 
 export function listParentChildEdges(): ParentChildEdge[] {
-  return getDb()
-    .query<ParentChildEdge, []>(`SELECT * FROM parent_child`)
-    .all();
+  return getDb().query<ParentChildEdge, []>(`SELECT * FROM parent_child`).all();
 }
 
 export function listPartnerships(): Partnership[] {

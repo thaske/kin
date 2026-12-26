@@ -1,11 +1,11 @@
-import { Hono, type Context } from "hono";
+import { type Context, Hono } from "hono";
 import {
   addNote,
   getResearchInbox,
-  searchNotes,
-  updateNoteStatus,
   type NoteKind,
   type NoteStatus,
+  searchNotes,
+  updateNoteStatus,
 } from "../../domain/notes";
 import { listPeople } from "../../domain/people";
 import { getPendingReviewCount } from "../../domain/review";

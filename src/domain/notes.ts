@@ -94,7 +94,7 @@ export function listNotesForPerson(personId: number): Note[] {
     .all(personId);
 }
 
-export function getNoteById(id: number): Note | null {
+function getNoteById(id: number): Note | null {
   return (
     getDb().query<Note, [number]>(`SELECT * FROM notes WHERE id = ?`).get(id) ??
     null
@@ -107,7 +107,7 @@ export function requireNote(id: number): Note {
   return note;
 }
 
-export function getInboxNoteById(id: number): InboxNote | null {
+function getInboxNoteById(id: number): InboxNote | null {
   return (
     getDb()
       .query<InboxNote, [number]>(

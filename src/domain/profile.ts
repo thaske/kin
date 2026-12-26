@@ -1,4 +1,4 @@
-import { listFactsForPerson, type FactWithNotes } from "./facts";
+import { type FactWithNotes, listFactsForPerson } from "./facts";
 import { listNotesForPerson, type Note } from "./notes";
 import { getPersonById, type Person } from "./people";
 import {

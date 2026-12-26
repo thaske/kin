@@ -1,4 +1,4 @@
-import { Hono, type Context } from "hono";
+import { type Context, Hono } from "hono";
 import { addFact, type FactConfidence } from "../../domain/facts";
 import { listAllNotes } from "../../domain/notes";
 import { createPerson, listPeople, updatePerson } from "../../domain/people";
@@ -6,10 +6,10 @@ import { getPersonProfile } from "../../domain/profile";
 import {
   addParentChild,
   addPartnership,
-  removeParentChild,
-  removePartnership,
   type ParentChildType,
   type PartnershipType,
+  removeParentChild,
+  removePartnership,
 } from "../../domain/relationships";
 import { getPendingReviewCount } from "../../domain/review";
 import { saveUpload } from "../../storage/uploads";

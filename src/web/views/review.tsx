@@ -96,7 +96,7 @@ export const ReviewPage: FC<{
   </Layout>
 );
 
-export const ReviewStatusCard: FC<{ message: string }> = ({ message }) => (
+const ReviewStatusCard: FC<{ message: string }> = ({ message }) => (
   <article class="card" style="opacity: 0.7;">
     <p style="margin: 0;">{message}</p>
   </article>

@@ -28,42 +28,44 @@ function buildRelationshipMaps(data) {
   return { peopleById, parentsOf, childrenOf, partnersOf };
 }
 
-function assignGenerations(data, { parentsOf, childrenOf }) {
-  const generation = new Map();
-  const queue = data.people
-    .filter((p) => parentsOf.get(p.id).length === 0)
-    .map((p) => p.id);
-
-  for (const id of queue) generation.set(id, 0);
-
+function propagateChildGenerations(generation, queue, childrenOf) {
   let steps = 0;
   while (queue.length > 0 && steps++ < 500) {
     const currentId = queue.shift();
     const nextGen = (generation.get(currentId) || 0) + 1;
     for (const childId of childrenOf.get(currentId) || []) {
-      if (!generation.has(childId) || generation.get(childId) < nextGen) {
+      const existing = generation.get(childId);
+      if (existing === undefined || existing < nextGen) {
         generation.set(childId, nextGen);
         queue.push(childId);
       }
     }
   }
+}
 
-  // Keep partners on the same generation row
+function alignPartnerGenerations(generation, partnerships) {
   for (let pass = 0; pass < 3; pass++) {
-    for (const { person_a_id: a, person_b_id: b } of data.partnerships) {
+    for (const { person_a_id: a, person_b_id: b } of partnerships) {
       const ga = generation.get(a);
       const gb = generation.get(b);
-      if (ga != null && gb != null && ga !== gb) {
-        const aligned = Math.max(ga, gb);
-        generation.set(a, aligned);
-        generation.set(b, aligned);
-      } else if (ga != null && gb == null) {
-        generation.set(b, ga);
-      } else if (gb != null && ga == null) {
-        generation.set(a, gb);
-      }
+      if (ga == null && gb == null) continue;
+      const aligned = Math.max(ga ?? gb, gb ?? ga);
+      generation.set(a, aligned);
+      generation.set(b, aligned);
     }
   }
+}
+
+function assignGenerations(data, { parentsOf, childrenOf }) {
+  const generation = new Map();
+  const roots = data.people
+    .filter((p) => parentsOf.get(p.id).length === 0)
+    .map((p) => p.id);
+
+  for (const id of roots) generation.set(id, 0);
+
+  propagateChildGenerations(generation, [...roots], childrenOf);
+  alignPartnerGenerations(generation, data.partnerships);
 
   for (const person of data.people) {
     if (!generation.has(person.id)) generation.set(person.id, 0);
@@ -72,7 +74,40 @@ function assignGenerations(data, { parentsOf, childrenOf }) {
   return generation;
 }
 
-function layoutGenerations(data, generation, { peopleById, partnersOf }) {
+function orderRowWithPartners(
+  row,
+  gen,
+  generation,
+  { peopleById, partnersOf },
+) {
+  row.sort(
+    (a, b) =>
+      (a.birth_date || "9999").localeCompare(b.birth_date || "9999") ||
+      a.id - b.id,
+  );
+
+  const ordered = [];
+  const placed = new Set();
+
+  for (const person of row) {
+    if (placed.has(person.id)) continue;
+    ordered.push(person);
+    placed.add(person.id);
+
+    const partners = (partnersOf.get(person.id) || []).filter(
+      (id) =>
+        !placed.has(id) && generation.get(id) === gen && peopleById.has(id),
+    );
+    for (const partnerId of partners) {
+      ordered.push(peopleById.get(partnerId));
+      placed.add(partnerId);
+    }
+  }
+
+  return ordered;
+}
+
+function layoutGenerations(data, generation, maps) {
   const rows = new Map();
   for (const person of data.people) {
     const g = generation.get(person.id);
@@ -84,35 +119,11 @@ function layoutGenerations(data, generation, { peopleById, partnersOf }) {
   const sortedGens = Array.from(rows.keys()).sort((a, b) => a - b);
 
   for (const g of sortedGens) {
-    const row = rows.get(g);
-    row.sort(
-      (a, b) =>
-        (a.birth_date || "9999").localeCompare(b.birth_date || "9999") ||
-        a.id - b.id,
-    );
-
-    // Place partners adjacent to each other
-    const ordered = [];
-    const placed = new Set();
-    for (const person of row) {
-      if (placed.has(person.id)) continue;
-      ordered.push(person);
-      placed.add(person.id);
-      for (const partnerId of partnersOf.get(person.id) || []) {
-        if (
-          !placed.has(partnerId) &&
-          generation.get(partnerId) === g &&
-          peopleById.has(partnerId)
-        ) {
-          ordered.push(peopleById.get(partnerId));
-          placed.add(partnerId);
-        }
-      }
-    }
-
+    const ordered = orderRowWithPartners(rows.get(g), g, generation, maps);
     const totalWidth =
       ordered.length * NODE_WIDTH + (ordered.length - 1) * GAP_X;
     const startX = -totalWidth / 2;
+
     ordered.forEach((person, index) => {
       positions.set(person.id, {
         x: startX + index * (NODE_WIDTH + GAP_X) + NODE_WIDTH / 2,
@@ -124,28 +135,9 @@ function layoutGenerations(data, generation, { peopleById, partnersOf }) {
   return positions;
 }
 
-function renderSvgTree(container, data, positions) {
-  const width = container.clientWidth || 800;
-  const height = container.clientHeight || 520;
-
-  const svg = d3
-    .select(container)
-    .append("svg")
-    .attr("width", "100%")
-    .attr("height", "100%")
-    .style("cursor", "grab");
-
-  const root = svg.append("g");
-  const zoom = d3
-    .zoom()
-    .scaleExtent([0.3, 2.5])
-    .on("zoom", (event) => root.attr("transform", event.transform));
-
-  svg.call(zoom);
-
-  // Parent-child edges
+function drawParentChildEdges(root, edges, positions) {
   const pcGroup = root.append("g");
-  for (const edge of data.parent_child) {
+  for (const edge of edges) {
     const parentPos = positions.get(edge.parent_id);
     const childPos = positions.get(edge.child_id);
     if (!parentPos || !childPos) continue;
@@ -162,10 +154,11 @@ function renderSvgTree(container, data, positions) {
       .attr("stroke-width", 2)
       .attr("stroke-dasharray", edge.type === "biological" ? null : "6,4");
   }
+}
 
-  // Partnership edges
+function drawPartnershipEdges(root, partnerships, positions) {
   const partnerGroup = root.append("g");
-  for (const partnership of data.partnerships) {
+  for (const partnership of partnerships) {
     const posA = positions.get(partnership.person_a_id);
     const posB = positions.get(partnership.person_b_id);
     if (!posA || !posB) continue;
@@ -182,12 +175,13 @@ function renderSvgTree(container, data, positions) {
       .attr("stroke-width", 2.5)
       .attr("stroke-dasharray", partnership.type === "married" ? null : "5,4");
   }
+}
 
-  // Person nodes
+function drawPersonNodes(root, people, positions) {
   const nodes = root
     .append("g")
     .selectAll("g")
-    .data(data.people)
+    .data(people)
     .enter()
     .append("g")
     .attr("transform", (person) => {
@@ -229,6 +223,40 @@ function renderSvgTree(container, data, positions) {
       const birth = p.birth_date || "?";
       return p.death_date ? `${birth} – ${p.death_date}` : `b. ${birth}`;
     });
+}
+
+function bindZoomControls(svg, zoom, fitToView) {
+  document.getElementById("btn-zoom-in")?.addEventListener("click", () => {
+    svg.transition().duration(200).call(zoom.scaleBy, 1.25);
+  });
+  document.getElementById("btn-zoom-out")?.addEventListener("click", () => {
+    svg.transition().duration(200).call(zoom.scaleBy, 0.8);
+  });
+  document.getElementById("btn-reset")?.addEventListener("click", fitToView);
+}
+
+function renderSvgTree(container, data, positions) {
+  const width = container.clientWidth || 800;
+  const height = container.clientHeight || 520;
+
+  const svg = d3
+    .select(container)
+    .append("svg")
+    .attr("width", "100%")
+    .attr("height", "100%")
+    .style("cursor", "grab");
+
+  const root = svg.append("g");
+  const zoom = d3
+    .zoom()
+    .scaleExtent([0.3, 2.5])
+    .on("zoom", (event) => root.attr("transform", event.transform));
+
+  svg.call(zoom);
+
+  drawParentChildEdges(root, data.parent_child, positions);
+  drawPartnershipEdges(root, data.partnerships, positions);
+  drawPersonNodes(root, data.people, positions);
 
   function fitToView() {
     const bounds = root.node().getBBox();
@@ -248,14 +276,7 @@ function renderSvgTree(container, data, positions) {
   }
 
   fitToView();
-
-  document.getElementById("btn-zoom-in")?.addEventListener("click", () => {
-    svg.transition().duration(200).call(zoom.scaleBy, 1.25);
-  });
-  document.getElementById("btn-zoom-out")?.addEventListener("click", () => {
-    svg.transition().duration(200).call(zoom.scaleBy, 0.8);
-  });
-  document.getElementById("btn-reset")?.addEventListener("click", fitToView);
+  bindZoomControls(svg, zoom, fitToView);
 }
 
 (async function initFamilyTree() {

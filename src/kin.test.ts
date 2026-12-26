@@ -96,6 +96,32 @@ describe("domain invariants", () => {
     expect(domain.rejectProposedFact(proposed2.id)).toBe(true);
     expect(domain.getPendingReview().length).toBe(0);
   });
+
+  test("links and deletes facts, notes, and people cleanly", () => {
+    const temp = domain.createPerson({ first_name: "Temp", last_name: "User" });
+    const note = domain.addNote({
+      body: "Temporary research note",
+      person_ids: [temp.id],
+    });
+    const fact = domain.addFact({
+      person_id: temp.id,
+      type: "residence",
+      value: "Detroit",
+    });
+
+    domain.linkFactToNote(fact.id, note.id);
+    expect(domain.getPersonProfile(temp.id)?.facts[0].notes.length).toBe(1);
+
+    domain.unlinkNoteFromPerson(note.id, temp.id);
+    expect(domain.getPersonProfile(temp.id)?.notes.length).toBe(0);
+
+    domain.deleteFact(fact.id);
+    expect(domain.getPersonProfile(temp.id)?.facts.length).toBe(0);
+
+    domain.deleteNote(note.id);
+    domain.deletePerson(temp.id);
+    expect(domain.getPersonById(temp.id)).toBeNull();
+  });
 });
 
 describe("web routes", () => {

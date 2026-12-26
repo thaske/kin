@@ -35,6 +35,7 @@ export const NoteCard: FC<{ note: InboxNote }> = ({ note }) => (
           <a
             href={`/uploads/${encodeURIComponent(note.file_path)}`}
             target="_blank"
+            rel="noopener"
           >
             Attachment ({note.file_path})
           </a>

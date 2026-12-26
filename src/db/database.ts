@@ -2,9 +2,9 @@ import { Database } from "bun:sqlite";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-export const DATA_DIR = resolve(process.env.KIN_DATA_DIR || "./data");
+const DATA_DIR = resolve(process.env.KIN_DATA_DIR || "./data");
 export const UPLOADS_DIR = join(DATA_DIR, "uploads");
-export const DB_PATH = join(DATA_DIR, "family.db");
+const DB_PATH = join(DATA_DIR, "family.db");
 
 let dbInstance: Database | null = null;
 

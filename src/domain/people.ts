@@ -1,11 +1,11 @@
 import { getDb } from "../db/database";
 import {
   assertOneOf,
+  type CreatedBy,
   cleanText,
   parsePartialDate,
   requireText,
   VALID_CREATED_BY,
-  type CreatedBy,
 } from "./validation";
 
 export interface Person {
