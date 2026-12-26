@@ -6,6 +6,7 @@ import {
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
   useEffect,
+  useRef,
 } from "react";
 import { cn, initials } from "../../lib/utils";
 
@@ -14,13 +15,11 @@ type ButtonSize = "sm" | "md" | "icon";
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    "bg-[#2D6A4F] text-white hover:bg-[#1B4332] shadow-xs border border-transparent",
-  secondary:
-    "bg-[#EFECE4] text-[#292524] hover:bg-[#E5E0D5] border border-transparent",
+    "bg-leaf text-white hover:bg-leaf-dark shadow-xs border border-transparent",
+  secondary: "bg-line-soft text-ink hover:bg-line border border-transparent",
   outline:
-    "bg-white text-[#292524] border border-[#DDD7CB] hover:bg-[#F7F5F0] shadow-2xs",
-  ghost:
-    "bg-transparent text-[#57534E] hover:bg-[#EFECE4] hover:text-[#1C1917]",
+    "bg-white text-ink border border-line-strong hover:bg-page shadow-2xs",
+  ghost: "bg-transparent text-ink-muted hover:bg-line-soft hover:text-ink",
   danger: "bg-red-50 text-red-700 border border-red-200 hover:bg-red-100",
 };
 
@@ -29,6 +28,20 @@ const BUTTON_SIZES: Record<ButtonSize, string> = {
   md: "h-9 px-3.5 text-sm gap-2 rounded-lg",
   icon: "h-8 w-8 rounded-lg justify-center",
 };
+
+/** For links that should look like buttons. */
+export function buttonClass(
+  variant: ButtonVariant = "outline",
+  size: ButtonSize = "md",
+  className?: string,
+): string {
+  return cn(
+    "inline-flex items-center font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap",
+    BUTTON_VARIANTS[variant],
+    BUTTON_SIZES[size],
+    className,
+  );
+}
 
 export function Button({
   variant = "outline",
@@ -43,12 +56,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={cn(
-        "inline-flex items-center font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap",
-        BUTTON_VARIANTS[variant],
-        BUTTON_SIZES[size],
-        className,
-      )}
+      className={buttonClass(variant, size, className)}
       {...props}
     />
   );
@@ -58,11 +66,11 @@ type BadgeTone = "green" | "blue" | "amber" | "red" | "stone" | "leaf";
 
 const BADGE_TONES: Record<BadgeTone, string> = {
   green: "bg-emerald-50 text-emerald-800 border-emerald-200",
-  leaf: "bg-[#E6F4EC] text-[#1B4332] border-[#B7DEC8]",
+  leaf: "bg-leaf-wash text-leaf-dark border-leaf-line",
   blue: "bg-sky-50 text-sky-800 border-sky-200",
   amber: "bg-amber-50 text-amber-800 border-amber-200",
   red: "bg-red-50 text-red-800 border-red-200",
-  stone: "bg-[#F2EFE9] text-[#57534E] border-[#E5E0D5]",
+  stone: "bg-hover text-ink-muted border-line",
 };
 
 export function toneForValue(value: string): BadgeTone {
@@ -116,7 +124,7 @@ export function Input({
   return (
     <input
       className={cn(
-        "w-full rounded-lg border border-[#DDD7CB] bg-white px-3 py-2 text-sm text-[#1C1917] placeholder:text-[#A8A29E] focus:border-[#2D6A4F] focus:outline-none focus:ring-2 focus:ring-[#2D6A4F]/15",
+        "w-full rounded-lg border border-line-strong bg-white px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15",
         className,
       )}
       {...props}
@@ -131,7 +139,7 @@ export function Textarea({
   return (
     <textarea
       className={cn(
-        "w-full rounded-lg border border-[#DDD7CB] bg-white px-3 py-2 text-sm text-[#1C1917] placeholder:text-[#A8A29E] focus:border-[#2D6A4F] focus:outline-none focus:ring-2 focus:ring-[#2D6A4F]/15",
+        "w-full rounded-lg border border-line-strong bg-white px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15",
         className,
       )}
       {...props}
@@ -146,7 +154,7 @@ export function Select({
   return (
     <select
       className={cn(
-        "select-chevron w-full rounded-lg border border-[#DDD7CB] bg-white pl-3 pr-9 py-2 text-sm text-[#1C1917] focus:border-[#2D6A4F] focus:outline-none focus:ring-2 focus:ring-[#2D6A4F]/15 cursor-pointer",
+        "select-chevron w-full rounded-lg border border-line-strong bg-white pl-3 pr-9 py-2 text-sm text-ink focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15 cursor-pointer",
         className,
       )}
       {...props}
@@ -157,27 +165,38 @@ export function Select({
 export function Field({
   label,
   hint,
+  group = false,
   children,
 }: {
   label: string;
   hint?: string;
+  /** Set when the field holds several controls, such as a row of buttons. */
+  group?: boolean;
   children: ReactNode;
 }) {
-  return (
-    <div className="space-y-0.5">
-      <div className="flex items-baseline justify-between">
-        <span className="text-xs font-medium text-[#44403C]">{label}</span>
+  const content = (
+    <>
+      <span className="flex items-baseline justify-between">
+        <span className="text-xs font-medium text-ink-soft">{label}</span>
         {hint ? (
-          <span className="text-[11px] text-[#78716C]">{hint}</span>
+          <span className="text-[11px] text-ink-subtle">{hint}</span>
         ) : null}
-      </div>
+      </span>
       {children}
-    </div>
+    </>
+  );
+  return group ? (
+    <fieldset aria-label={label} className="min-w-0 space-y-0.5">
+      {content}
+    </fieldset>
+  ) : (
+    // biome-ignore lint/a11y/noLabelWithoutControl: the control is in children
+    <label className="block space-y-0.5">{content}</label>
   );
 }
 
 const AVATAR_COLORS = [
-  "bg-[#E3EDE7] text-[#1B4332]",
+  "bg-[#E3EDE7] text-leaf-dark",
   "bg-[#F3E8D8] text-[#7C4A15]",
   "bg-[#E4E9F2] text-[#2B4366]",
   "bg-[#EFE4EC] text-[#6B2D5C]",
@@ -249,7 +268,7 @@ export function Avatar({
         src={`/uploads/${person.photo_path}`}
         alt={`${person.first_name} ${person.last_name ?? ""}`.trim()}
         className={cn(
-          "rounded-full object-cover border border-[#E5E0D5] shrink-0 bg-[#EFECE4]",
+          "rounded-full object-cover border border-line shrink-0 bg-line-soft",
           sizeClass,
           className,
         )}
@@ -286,6 +305,58 @@ export function Avatar({
   );
 }
 
+const FIRST_FIELD =
+  "input:not([type=hidden]):not([type=file]), textarea, select";
+
+/**
+ * A modal built on the native <dialog>, which gives us the focus trap, Escape
+ * handling, inert background and dialog role for free.
+ */
+function ModalShell({
+  onClose,
+  label,
+  className,
+  children,
+}: {
+  onClose: () => void;
+  label: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (!dialog.open) dialog.showModal();
+    dialog.querySelector<HTMLElement>(FIRST_FIELD)?.focus();
+  }, []);
+
+  return (
+    <dialog
+      ref={ref}
+      aria-label={label}
+      onCancel={(e) => {
+        // File inputs also fire a bubbling "cancel" when their picker closes.
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        onClose();
+      }}
+      onMouseDown={(e) => {
+        // Only the backdrop reports the dialog itself as the target.
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className={cn(
+        "m-auto w-[calc(100%-1.5rem)] border bg-transparent p-0 text-ink shadow-2xl overflow-hidden backdrop:bg-black/35",
+        className,
+      )}
+    >
+      {children}
+    </dialog>
+  );
+}
+
+/** Mounts its children only while open, so forms always start fresh. */
 export function Dialog({
   open,
   onClose,
@@ -301,38 +372,22 @@ export function Dialog({
   children: ReactNode;
   maxWidth?: string;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3">
-      <button
-        type="button"
-        aria-label="Close dialog"
-        onClick={onClose}
-        className="fixed inset-0 bg-black/35 backdrop-blur-[1px] cursor-default"
-      />
-      <div
-        className={cn(
-          "relative z-10 w-full rounded-lg border border-[#E5E0D5] bg-[#FAF9F6] shadow-2xl overflow-hidden",
-          maxWidth,
-        )}
-      >
-        <div className="flex items-center justify-between gap-2 border-b border-[#E8E3D9] bg-white px-3 py-2">
+    <ModalShell
+      onClose={onClose}
+      label={title}
+      className={cn("rounded-lg border-line", maxWidth)}
+    >
+      <div className="bg-panel">
+        <div className="flex items-center justify-between gap-2 border-b border-line bg-white px-3 py-2">
           <div className="flex items-baseline gap-2 min-w-0">
-            <h3 className="text-sm font-semibold tracking-tight text-[#1C1917]">
+            <h3 className="text-sm font-semibold tracking-tight text-ink">
               {title}
             </h3>
             {subtitle ? (
-              <span className="text-xs text-[#78716C] truncate">
+              <span className="text-xs text-ink-subtle truncate">
                 {subtitle}
               </span>
             ) : null}
@@ -347,9 +402,9 @@ export function Dialog({
             <X className="h-3.5 w-3.5" />
           </Button>
         </div>
-        <div className="max-h-[85vh] overflow-y-auto p-3">{children}</div>
+        <div className="max-h-[80vh] overflow-y-auto p-3">{children}</div>
       </div>
-    </div>
+    </ModalShell>
   );
 }
 
@@ -367,7 +422,10 @@ export function Sheet({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      // An open dialog handles its own Escape; don't close the panel behind it.
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) {
+        onClose();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -376,9 +434,9 @@ export function Sheet({
   if (!open) return null;
 
   return (
-    <aside className="fixed right-4 top-4 bottom-4 z-40 w-[390px] max-w-[calc(100vw-2rem)] flex flex-col rounded-2xl border border-[#DDD7CB] bg-white/95 backdrop-blur-md shadow-2xl overflow-hidden">
+    <aside className="fixed right-4 top-4 bottom-4 z-40 w-[390px] max-w-[calc(100vw-2rem)] flex flex-col rounded-2xl border border-line-strong bg-white/95 backdrop-blur-md shadow-2xl overflow-hidden">
       {title !== undefined ? (
-        <div className="flex items-center justify-between gap-3 border-b border-[#EFECE4] px-5 py-3.5 shrink-0">
+        <div className="flex items-center justify-between gap-3 border-b border-line-soft px-5 py-3.5 shrink-0">
           <div className="min-w-0 flex-1">{title}</div>
           <Button
             variant="ghost"
@@ -446,7 +504,7 @@ export function LinkedText({ text }: { text: string }) {
         href={url}
         target="_blank"
         rel="noopener noreferrer"
-        className="text-[#2D6A4F] underline decoration-[#2D6A4F]/40 underline-offset-2 hover:text-[#1B4332] hover:decoration-[#1B4332] [overflow-wrap:anywhere]"
+        className="text-leaf underline decoration-leaf/40 underline-offset-2 hover:text-leaf-dark hover:decoration-leaf-dark [overflow-wrap:anywhere]"
       >
         {url}
       </a>,
@@ -458,4 +516,26 @@ export function LinkedText({ text }: { text: string }) {
   if (lastIndex === 0) return text;
   if (lastIndex < text.length) parts.push(text.slice(lastIndex));
   return <>{parts}</>;
+}
+
+/** Shown in place of content that could not be loaded, so it never looks empty. */
+export function LoadError({
+  error,
+  onRetry,
+}: {
+  error: Error;
+  onRetry: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="mx-auto my-16 max-w-sm rounded-2xl border border-line bg-white p-6 text-center shadow-xs"
+    >
+      <h2 className="text-sm font-semibold text-ink">Could not load this</h2>
+      <p className="mt-1 text-xs text-ink-subtle">{error.message}</p>
+      <Button size="sm" className="mt-4" onClick={onRetry}>
+        Try again
+      </Button>
+    </div>
+  );
 }

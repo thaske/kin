@@ -140,24 +140,5 @@ SELECT
   (SELECT COUNT(*) FROM note_people np WHERE np.person_id = p.id) AS note_count
 FROM people p;
 
-CREATE VIEW IF NOT EXISTS v_pending_review AS
-SELECT
-  f.id AS fact_id,
-  f.person_id,
-  TRIM(p.first_name || ' ' || COALESCE(p.last_name, '')) AS person_name,
-  f.type,
-  f.value,
-  f.date,
-  f.place,
-  f.confidence,
-  f.created_by,
-  n.id AS note_id,
-  n.title AS note_title,
-  n.body AS note_body,
-  n.source AS note_source
-FROM facts f
-JOIN people p ON p.id = f.person_id
-LEFT JOIN fact_notes fn ON fn.fact_id = f.id
-LEFT JOIN notes n ON n.id = fn.note_id
-WHERE f.created_by = 'agent' AND f.confidence = 'proposed'
-ORDER BY f.id DESC;
+-- Replaced by getPendingReview(), which returns one row per fact.
+DROP VIEW IF EXISTS v_pending_review;

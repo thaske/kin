@@ -212,7 +212,7 @@ export function TreeEdgesSvg({
               y1={bar.y}
               x2={bar.x2}
               y2={bar.y}
-              stroke="#B57B6E"
+              stroke="var(--color-union)"
               strokeWidth={widths.couple}
               strokeDasharray={bar.type === "married" ? undefined : "5 4"}
             />
@@ -221,7 +221,7 @@ export function TreeEdgesSvg({
               cy={bar.y}
               r={widths.ringRadius}
               fill="#FAF9F6"
-              stroke="#B57B6E"
+              stroke="var(--color-union)"
               strokeWidth={widths.bus}
             />
           </g>
@@ -232,7 +232,7 @@ export function TreeEdgesSvg({
 }
 
 const EXPANDER_BASE =
-  "absolute z-20 flex items-center justify-center gap-0.5 rounded-full border border-[#D6D0C4] bg-[#FAF9F6] text-[10px] font-semibold text-[#57534E] shadow-xs transition-colors hover:border-[#2D6A4F] hover:bg-[#E6F4EC] hover:text-[#1B4332] cursor-pointer";
+  "absolute z-20 flex items-center justify-center gap-0.5 rounded-full border border-line-strong bg-panel text-[10px] font-semibold text-ink-muted shadow-xs transition-colors hover:border-leaf hover:bg-leaf-wash hover:text-leaf-dark cursor-pointer";
 
 function ParentsExpanderButton({
   expanded,
@@ -471,12 +471,12 @@ function NodeExpanderButtons({
 function cardSurfaceClass(isFocus: boolean, selected: boolean): string {
   if (isFocus) {
     return selected
-      ? "border-[#1B4332] bg-[#1B4332] text-white ring-4 ring-[#2D6A4F]/25 shadow-lg"
-      : "border-[#1B4332] bg-[#1B4332] text-white shadow-md hover:bg-[#24533E]";
+      ? "border-leaf-dark bg-leaf-dark text-white ring-4 ring-leaf/25 shadow-lg"
+      : "border-leaf-dark bg-leaf-dark text-white shadow-md hover:bg-leaf-dark";
   }
   return selected
-    ? "border-[#2D6A4F] bg-white ring-4 ring-[#2D6A4F]/15 shadow-lg"
-    : "border-[#DDD7CB] bg-white shadow-xs hover:border-[#2D6A4F]/70 hover:shadow-md";
+    ? "border-leaf bg-white ring-4 ring-leaf/15 shadow-lg"
+    : "border-line-strong bg-white shadow-xs hover:border-leaf/70 hover:shadow-md";
 }
 
 export function TreePersonCard({
@@ -538,7 +538,7 @@ export function TreePersonCard({
           <div
             className={cn(
               "truncate text-[11.5px] font-semibold leading-tight",
-              isFocus ? "text-white" : "text-[#1C1917]",
+              isFocus ? "text-white" : "text-ink",
             )}
           >
             {person.first_name}
@@ -547,7 +547,7 @@ export function TreePersonCard({
             <div
               className={cn(
                 "truncate text-[11.5px] font-semibold leading-tight",
-                isFocus ? "text-white/95" : "text-[#1C1917]",
+                isFocus ? "text-white/95" : "text-ink",
               )}
             >
               {person.last_name}
@@ -557,7 +557,7 @@ export function TreePersonCard({
             <div
               className={cn(
                 "mt-0.5 truncate text-[10px] leading-tight tabular-nums",
-                isFocus ? "text-[#CDE5D7]" : "text-[#78716C]",
+                isFocus ? "text-leaf-line" : "text-ink-subtle",
               )}
             >
               {lifespan}
@@ -569,7 +569,7 @@ export function TreePersonCard({
       {person.pending_hint_count > 0 ? (
         <span
           title={`${person.pending_hint_count} pending hint${person.pending_hint_count > 1 ? "s" : ""}`}
-          className="pointer-events-none absolute -right-2 -top-2 z-20 flex h-5 min-w-5 items-center justify-center gap-0.5 rounded-full border border-[#B7DEC8] bg-[#E6F4EC] px-1 text-[10px] font-bold text-[#1B4332] shadow-xs"
+          className="pointer-events-none absolute -right-2 -top-2 z-20 flex h-5 min-w-5 items-center justify-center gap-0.5 rounded-full border border-leaf-line bg-leaf-wash px-1 text-[10px] font-bold text-leaf-dark shadow-xs"
         >
           <Leaf className="h-2.5 w-2.5" />
           {person.pending_hint_count}

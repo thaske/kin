@@ -1,16 +1,20 @@
 import { getDb } from "../db/database";
-import { type NoteKind, requireNote } from "./notes";
+import type {
+  CreatedBy,
+  Fact,
+  FactConfidence,
+  FactWithNotes,
+  NoteKind,
+} from "../shared/types";
+import { requireNote } from "./notes";
 import { requirePerson } from "./people";
 import {
   assertOneOf,
-  type CreatedBy,
   cleanText,
   parsePartialDate,
   requireText,
   VALID_CREATED_BY,
 } from "./validation";
-
-export type FactConfidence = "proposed" | "unverified" | "likely" | "verified";
 
 const VALID_CONFIDENCES = new Set<FactConfidence>([
   "proposed",
@@ -18,21 +22,6 @@ const VALID_CONFIDENCES = new Set<FactConfidence>([
   "likely",
   "verified",
 ]);
-
-export interface Fact {
-  id: number;
-  person_id: number;
-  type: string;
-  value: string;
-  date: string | null;
-  place: string | null;
-  confidence: FactConfidence;
-  created_by: CreatedBy;
-}
-
-export interface FactWithNotes extends Fact {
-  notes: Array<{ id: number; title: string | null; kind: NoteKind }>;
-}
 
 export interface CreateFactInput {
   person_id: number;
@@ -159,6 +148,38 @@ export function addFact(input: CreateFactInput): Fact {
 
     return fact;
   })();
+}
+
+export type UpdateFactInput = Partial<
+  Pick<Fact, "type" | "value" | "date" | "place" | "confidence">
+>;
+
+export function updateFact(factId: number, input: UpdateFactInput): Fact {
+  const db = getDb();
+  const existing = db
+    .query<Fact, [number]>(`SELECT * FROM facts WHERE id = ?`)
+    .get(factId);
+  if (!existing) throw new Error(`Fact #${factId} not found.`);
+
+  const next = { ...existing, ...input };
+  const updated = db
+    .query<
+      Fact,
+      [string, string, string | null, string | null, FactConfidence, number]
+    >(
+      `UPDATE facts SET type = ?, value = ?, date = ?, place = ?, confidence = ?
+       WHERE id = ? RETURNING *`,
+    )
+    .get(
+      requireText(next.type, "Fact type"),
+      requireText(next.value, "Fact value"),
+      parsePartialDate(next.date, "date"),
+      cleanText(next.place),
+      assertOneOf(next.confidence, VALID_CONFIDENCES, "confidence"),
+      factId,
+    );
+  if (!updated) throw new Error(`Failed to update fact #${factId}.`);
+  return updated;
 }
 
 export function proposeFact(input: ProposeFactInput): Fact {

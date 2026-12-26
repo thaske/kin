@@ -1,30 +1,6 @@
 import { getDb } from "../db/database";
-import {
-  listParentChildEdges,
-  listPartnerships,
-  type ParentChildEdge,
-  type Partnership,
-} from "./relationships";
-import type { Gender } from "./validation";
-
-interface TreePerson {
-  id: number;
-  first_name: string;
-  last_name: string | null;
-  birth_date: string | null;
-  death_date: string | null;
-  photo_path: string | null;
-  gender: Gender | null;
-  fact_count: number;
-  note_count: number;
-  pending_hint_count: number;
-}
-
-export interface TreeData {
-  people: TreePerson[];
-  parent_child: ParentChildEdge[];
-  partnerships: Partnership[];
-}
+import type { TreeData, TreePerson } from "../shared/types";
+import { listParentChildEdges, listPartnerships } from "./relationships";
 
 export function getTreeData(): TreeData {
   const people = getDb()

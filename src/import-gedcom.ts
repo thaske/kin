@@ -1,10 +1,7 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
-import {
-  extractGedcomFromBuffer,
-  type GedcomImportMode,
-  importGedcom,
-} from "./domain/gedcom";
+import { extractGedcomFromBuffer, importGedcom } from "./domain/gedcom";
+import type { GedcomImportMode } from "./shared/types";
 
 function usage(): never {
   console.error(

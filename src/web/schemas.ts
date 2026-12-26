@@ -1,0 +1,105 @@
+import { z } from "zod";
+
+/** Shapes of API input. The domain layer still checks what the values mean. */
+const text = z.string().nullish();
+export const idSchema = z.coerce.number().int().positive();
+
+const parentType = z.enum(["biological", "adoptive", "step"]);
+const partnershipType = z.enum(["married", "partner"]);
+const confidence = z.enum(["proposed", "unverified", "likely", "verified"]);
+const noteKind = z.enum(["hearsay", "lead", "evidence"]);
+const noteStatus = z.enum(["inbox", "researching", "processed", "disproved"]);
+
+/** Form fields repeat per value, so a single value arrives as a bare string. */
+const idList = z.preprocess(
+  (v) => (v === undefined || Array.isArray(v) ? v : [v]),
+  z.array(idSchema).optional(),
+);
+
+export const createPersonSchema = z.object({
+  first_name: z.string(),
+  last_name: text,
+  birth_date: text,
+  death_date: text,
+  bio: text,
+  gender: text,
+});
+export const updatePersonSchema = createPersonSchema.partial();
+
+export const addRelativeSchema = z.object({
+  relation: z.enum(["parent", "child", "partner", "sibling"]),
+  person_id: idSchema.optional(),
+  person: createPersonSchema.optional(),
+  parent_type: parentType.optional(),
+  partnership_type: partnershipType.optional(),
+  start_date: text,
+  end_date: text,
+  other_parent_id: idSchema.nullish(),
+});
+
+export const addParentSchema = z.object({
+  parent_id: idSchema,
+  type: parentType.optional(),
+});
+export const addChildSchema = z.object({
+  child_id: idSchema,
+  type: parentType.optional(),
+});
+export const addPartnerSchema = z.object({
+  partner_id: idSchema,
+  type: partnershipType.optional(),
+  start_date: text,
+  end_date: text,
+});
+
+export const addFactSchema = z.object({
+  type: z.string(),
+  value: z.string(),
+  date: text,
+  place: text,
+  confidence: confidence.optional(),
+  created_by: z.enum(["user", "agent"]).optional(),
+  note_ids: idList,
+});
+export const updateFactSchema = z
+  .object({
+    type: z.string(),
+    value: z.string(),
+    date: z.string().nullable(),
+    place: z.string().nullable(),
+    confidence,
+  })
+  .partial();
+export const linkNoteSchema = z.object({ note_id: idSchema });
+
+export const noteFilterSchema = z.object({
+  status: noteStatus.optional(),
+  kind: noteKind.optional(),
+  q: z.string().optional(),
+});
+export const addNoteSchema = z.object({
+  title: text,
+  body: z.string(),
+  source: text,
+  kind: noteKind.optional(),
+  status: noteStatus.optional(),
+  person_ids: idList,
+});
+export const updateNoteSchema = z
+  .object({
+    title: z.string().nullable(),
+    body: z.string(),
+    source: z.string().nullable(),
+    kind: noteKind,
+    status: noteStatus,
+  })
+  .partial();
+export const tagPersonSchema = z.object({ person_id: idSchema });
+
+export const approveSchema = z.object({
+  confidence: z.enum(["unverified", "likely"]).optional(),
+});
+export const importSchema = z.object({
+  mode: z.enum(["merge", "replace"]).default("merge"),
+  dry_run: z.enum(["true", "false"]).default("false"),
+});

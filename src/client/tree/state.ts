@@ -3,7 +3,7 @@ import type {
   Partnership,
   TreeData,
   TreePerson,
-} from "../api";
+} from "../../shared/types";
 
 export interface NodeVisibility {
   parents: boolean;
@@ -411,6 +411,26 @@ export function togglePersonSpouse(
   const nextMap = new Map(state.visibleSpouses);
   nextMap.set(personId, nextList);
   return { ...state, visibleSpouses: nextMap };
+}
+
+/**
+ * Shows every extra spouse of a person, or hides all but the first when they
+ * are already showing.
+ */
+export function toggleExtraSpouses(
+  state: TreeViewState,
+  personId: number,
+  spouses: Array<{ person: TreePerson; visible: boolean }>,
+): TreeViewState {
+  const allVisible = spouses.every((spouse) => spouse.visible);
+  const shown = allVisible ? spouses.slice(0, 1) : spouses;
+  return {
+    ...state,
+    visibleSpouses: new Map(state.visibleSpouses).set(
+      personId,
+      shown.map((spouse) => spouse.person.id),
+    ),
+  };
 }
 
 function walkRelated(

@@ -4,17 +4,26 @@ import { resolveUploadPath } from "../../storage/uploads";
 
 const CLIENT_DIST_DIR = resolve(import.meta.dir, "../../../dist/client");
 
+/** Uploads can be any file type, so none may run scripts as part of Kin. */
+function uploadHeaders(type: string): Record<string, string> {
+  const isPdf = type === "application/pdf";
+  const canPreview = isPdf || /^(image|audio|video)\/|^text\/plain/.test(type);
+  return {
+    "Cache-Control": "public, max-age=31536000, immutable",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Disposition": canPreview ? "inline" : "attachment",
+    // Browsers refuse to open their PDF viewer inside a sandbox.
+    ...(isPdf ? {} : { "Content-Security-Policy": "sandbox" }),
+  };
+}
+
 export function createAssetsRoutes(): Hono {
   const routes = new Hono();
 
   routes.get("/uploads/:filename", async (c) => {
     const file = Bun.file(resolveUploadPath(c.req.param("filename")));
     if (!(await file.exists())) return c.text("File not found", 404);
-    return new Response(file, {
-      headers: {
-        "Cache-Control": "public, max-age=31536000, immutable",
-      },
-    });
+    return new Response(file, { headers: uploadHeaders(file.type) });
   });
 
   routes.get("*", async (c) => {

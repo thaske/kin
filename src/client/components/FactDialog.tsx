@@ -1,0 +1,203 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { formatDate } from "../../shared/dates";
+import type { FactConfidence, FactWithNotes } from "../../shared/types";
+import { api } from "../api";
+import { INLINE_ERROR } from "../lib/queryClient";
+import { cn } from "../lib/utils";
+import { DateInput } from "./DateInput";
+import { FormActions } from "./FormActions";
+import { PersonPicker } from "./PersonSearch";
+import { Dialog, ErrorAlert, Field, Input, Select } from "./ui/primitives";
+
+const FACT_TYPE_PRESETS = [
+  "birth",
+  "residence",
+  "occupation",
+  "employer",
+  "education",
+  "marriage",
+  "military",
+  "immigration",
+  "death",
+  "burial",
+  "nickname",
+];
+
+interface FactFormProps {
+  onClose: () => void;
+  /** Edit this fact instead of adding one. */
+  fact?: FactWithNotes;
+  /** The person the fact is about; without it the form asks. */
+  personId?: number;
+  /** Suggested people, preselected when there is just one. */
+  suggestedPersonIds?: number[];
+  /** A note to link the new fact to. */
+  noteId?: number;
+  onAdded?: () => void;
+}
+
+export function FactDialog({
+  open,
+  ...props
+}: FactFormProps & { open: boolean }) {
+  return (
+    <Dialog
+      open={open}
+      onClose={props.onClose}
+      title={props.fact ? "Edit Fact" : "Add Fact"}
+    >
+      <FactForm {...props} />
+    </Dialog>
+  );
+}
+
+function FactForm({
+  onClose,
+  fact,
+  personId,
+  suggestedPersonIds = [],
+  noteId,
+  onAdded,
+}: FactFormProps) {
+  const [person, setPerson] = useState<number[]>(
+    suggestedPersonIds.length === 1 ? suggestedPersonIds : [],
+  );
+  const [type, setType] = useState(fact?.type ?? "residence");
+  const [value, setValue] = useState(fact?.value ?? "");
+  const [date, setDate] = useState(formatDate(fact?.date));
+  const [place, setPlace] = useState(fact?.place ?? "");
+  const [confidence, setConfidence] = useState<FactConfidence>(
+    fact?.confidence ?? "unverified",
+  );
+  const [noteIds, setNoteIds] = useState<number[]>(noteId ? [noteId] : []);
+
+  const { data: notes = [] } = useQuery({
+    queryKey: ["notes"],
+    queryFn: () => api.listNotes(),
+    enabled: !fact,
+  });
+
+  const mutation = useMutation({
+    meta: INLINE_ERROR,
+    mutationFn: () => {
+      const input = {
+        type,
+        value,
+        date: date.trim() || null,
+        place: place.trim() || null,
+        confidence,
+      };
+      return fact
+        ? api.updateFact(fact.id, input)
+        : api.addFact(personId ?? person[0], { ...input, note_ids: noteIds });
+    },
+    onSuccess: () => {
+      onClose();
+      if (!fact) onAdded?.();
+    },
+  });
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        mutation.mutate();
+      }}
+      className="space-y-2.5"
+    >
+      <ErrorAlert message={mutation.error?.message} />
+
+      {!fact && personId === undefined ? (
+        <Field label="Person *" group>
+          <PersonPicker value={person} onChange={setPerson} />
+        </Field>
+      ) : null}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <Field label="Type *">
+          <Input
+            required
+            list="fact-type-presets"
+            value={type}
+            onChange={(e) => setType(e.target.value)}
+          />
+        </Field>
+        <Field label="Confidence">
+          <Select
+            value={confidence}
+            onChange={(e) => setConfidence(e.target.value as FactConfidence)}
+          >
+            <option value="verified">Verified</option>
+            <option value="likely">Likely</option>
+            <option value="unverified">Unverified</option>
+            {fact?.confidence === "proposed" ? (
+              <option value="proposed">Proposed</option>
+            ) : null}
+          </Select>
+        </Field>
+      </div>
+      <datalist id="fact-type-presets">
+        {FACT_TYPE_PRESETS.map((preset) => (
+          <option key={preset} value={preset} />
+        ))}
+      </datalist>
+
+      <Field label="Description *">
+        <Input
+          required
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      </Field>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <Field label="Date">
+          <DateInput value={date} onChange={setDate} />
+        </Field>
+        <Field label="Place">
+          <Input value={place} onChange={(e) => setPlace(e.target.value)} />
+        </Field>
+      </div>
+
+      {!fact && notes.length > 0 ? (
+        <Field label="Supporting notes" group>
+          <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pt-1">
+            {notes.map((n) => {
+              const active = noteIds.includes(n.id);
+              return (
+                <button
+                  key={n.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() =>
+                    setNoteIds(
+                      active
+                        ? noteIds.filter((id) => id !== n.id)
+                        : [...noteIds, n.id],
+                    )
+                  }
+                  className={cn(
+                    "max-w-[220px] cursor-pointer truncate rounded-full border px-2.5 py-1 text-xs transition-colors",
+                    active
+                      ? "border-leaf bg-leaf-wash text-leaf-dark font-medium"
+                      : "border-line-strong bg-white text-ink-muted hover:bg-page",
+                  )}
+                >
+                  {n.title || `Note #${n.id}`}
+                </button>
+              );
+            })}
+          </div>
+        </Field>
+      ) : null}
+
+      <FormActions
+        onCancel={onClose}
+        submitLabel={fact ? "Save Changes" : "Add Fact"}
+        pending={mutation.isPending}
+        disabled={!fact && personId === undefined && person.length === 0}
+      />
+    </form>
+  );
+}

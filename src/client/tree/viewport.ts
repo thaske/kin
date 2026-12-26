@@ -19,8 +19,44 @@ export interface Point {
 const MIN_CAMERA_SCALE = 0.25;
 const MAX_CAMERA_SCALE = 2.2;
 
-export function clampScale(scale: number): number {
+function clampScale(scale: number): number {
   return Math.max(MIN_CAMERA_SCALE, Math.min(MAX_CAMERA_SCALE, scale));
+}
+
+/** Zooms by `factor` while keeping `point` still on screen. */
+export function zoomAround(
+  camera: Camera,
+  point: Point,
+  factor: number,
+): Camera {
+  const scale = clampScale(camera.scale * factor);
+  const ratio = scale / camera.scale;
+  return {
+    x: point.x - (point.x - camera.x) * ratio,
+    y: point.y - (point.y - camera.y) * ratio,
+    scale,
+  };
+}
+
+/** Wheel deltas may be in pixels, lines or pages; returns pixels. */
+function wheelPixels(delta: number, deltaMode: number): number {
+  if (deltaMode === 1) return delta * 18;
+  if (deltaMode === 2) return delta * 300;
+  return delta;
+}
+
+/** Moves the camera with a two-finger scroll or mouse wheel. */
+export function applyWheelPan(
+  camera: Camera,
+  deltaX: number,
+  deltaY: number,
+  deltaMode: number,
+): Camera {
+  return {
+    ...camera,
+    x: camera.x - wheelPixels(deltaX, deltaMode),
+    y: camera.y - wheelPixels(deltaY, deltaMode),
+  };
 }
 
 /**
@@ -33,21 +69,9 @@ export function applyWheelZoom(
   deltaY: number,
   deltaMode: number,
 ): Camera {
-  let normalizedDelta = deltaY;
-  if (deltaMode === 1) normalizedDelta *= 18;
-  else if (deltaMode === 2) normalizedDelta *= 300;
-
   // Clamp extreme deltas from fast mouse wheels while keeping trackpad pinches fluid
-  const clampedDelta = Math.max(-240, Math.min(240, normalizedDelta));
-  const factor = 2 ** (-0.0022 * clampedDelta);
-  const nextScale = clampScale(camera.scale * factor);
-  const ratio = nextScale / camera.scale;
-
-  return {
-    x: cursor.x - (cursor.x - camera.x) * ratio,
-    y: cursor.y - (cursor.y - camera.y) * ratio,
-    scale: nextScale,
-  };
+  const delta = Math.max(-240, Math.min(240, wheelPixels(deltaY, deltaMode)));
+  return zoomAround(camera, cursor, 2 ** (-0.0022 * delta));
 }
 
 /**

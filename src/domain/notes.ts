@@ -1,9 +1,7 @@
 import { getDb } from "../db/database";
+import type { InboxNote, Note, NoteKind, NoteStatus } from "../shared/types";
 import { requirePerson } from "./people";
 import { assertOneOf, cleanText, requireText } from "./validation";
-
-export type NoteKind = "hearsay" | "lead" | "evidence";
-export type NoteStatus = "inbox" | "researching" | "processed" | "disproved";
 
 const VALID_NOTE_KINDS = new Set<NoteKind>(["hearsay", "lead", "evidence"]);
 const VALID_NOTE_STATUSES = new Set<NoteStatus>([
@@ -24,22 +22,6 @@ const TAGGED_PEOPLE_SQL = `(
   FROM note_people np
   WHERE np.note_id = n.id
 ) AS tagged_person_ids`;
-
-export interface Note {
-  id: number;
-  title: string | null;
-  body: string;
-  source: string | null;
-  kind: NoteKind;
-  status: NoteStatus;
-  file_path: string | null;
-  created_at: string;
-}
-
-export interface InboxNote extends Note {
-  tagged_people: string | null;
-  tagged_person_ids?: string | null;
-}
 
 export interface CreateNoteInput {
   title?: string | null;
@@ -112,7 +94,7 @@ export function listNotesForPerson(personId: number): Note[] {
     .all(personId);
 }
 
-function getNoteById(id: number): Note | null {
+export function getNoteById(id: number): Note | null {
   return (
     getDb().query<Note, [number]>(`SELECT * FROM notes WHERE id = ?`).get(id) ??
     null
@@ -208,15 +190,27 @@ export function addNote(input: CreateNoteInput): Note {
   })();
 }
 
-export function updateNoteStatus(
-  noteId: number,
-  status: NoteStatus,
-): InboxNote | null {
-  assertOneOf(status, VALID_NOTE_STATUSES, "note status");
-  const result = getDb()
-    .query(`UPDATE notes SET status = ? WHERE id = ?`)
-    .run(status, noteId);
-  return result.changes > 0 ? getInboxNoteById(noteId) : null;
+export type UpdateNoteInput = Partial<
+  Pick<Note, "title" | "body" | "source" | "kind" | "status">
+>;
+
+export function updateNote(noteId: number, input: UpdateNoteInput): InboxNote {
+  const next = { ...requireNote(noteId), ...input };
+  getDb()
+    .query(
+      `UPDATE notes SET title = ?, body = ?, source = ?, kind = ?, status = ? WHERE id = ?`,
+    )
+    .run(
+      cleanText(next.title),
+      requireText(next.body, "Note body"),
+      cleanText(next.source),
+      assertOneOf(next.kind, VALID_NOTE_KINDS, "note kind"),
+      assertOneOf(next.status, VALID_NOTE_STATUSES, "note status"),
+      noteId,
+    );
+  const updated = getInboxNoteById(noteId);
+  if (!updated) throw new Error(`Note #${noteId} not found.`);
+  return updated;
 }
 
 export function linkNoteToPerson(noteId: number, personId: number): void {

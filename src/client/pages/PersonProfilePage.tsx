@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   BookOpen,
   Calendar,
@@ -17,20 +17,28 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import { api, type Person } from "../api";
-import { AddFactDialog } from "../components/AddFactDialog";
-import { AddNoteDialog } from "../components/AddNoteDialog";
+import { formatDate } from "../../shared/dates";
+import type {
+  FactWithNotes,
+  Note,
+  Person,
+  RelationKind,
+} from "../../shared/types";
+import { api, isNotFound } from "../api";
+import { AddRelativeDialog } from "../components/AddRelativeDialog";
+import { FactDialog } from "../components/FactDialog";
+import { HintCard, NoHints } from "../components/HintCard";
+import { NoteDialog } from "../components/NoteDialog";
+import { PersonFormDialog } from "../components/PersonForm";
 import {
-  AddRelativeDialog,
-  type RelativeRole,
-} from "../components/AddRelativeDialog";
-import { CommandSearch } from "../components/CommandSearch";
-import { TopNavBar } from "../components/NavigationChrome";
-import { PersonFormDialog } from "../components/PersonFormDialog";
-import { Avatar, Badge, Button, LinkedText } from "../components/ui/primitives";
-import { cn, formatDate, fullName } from "../lib/utils";
+  Avatar,
+  Badge,
+  Button,
+  LinkedText,
+  LoadError,
+} from "../components/ui/primitives";
+import { cn, fullName, isPendingHint } from "../lib/utils";
 import { ProfileFamilyColumn } from "./profile/ProfileFamilyColumn";
-import { ProfileHintsTab } from "./profile/ProfileHintsTab";
 import { ProfileSourcesColumn } from "./profile/ProfileSourcesColumn";
 import { ProfileTimelineColumn } from "./profile/ProfileTimelineColumn";
 
@@ -74,14 +82,15 @@ function ProfileHero({
   function handlePhotoPick(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (file) onPhotoUpload(file);
+    e.target.value = "";
   }
 
   return (
-    <div className="border-b border-[#E5E0D5] bg-gradient-to-b from-[#ECE7DC] via-[#F4F1EA] to-white">
+    <div className="border-b border-line bg-gradient-to-b from-line via-hover to-white">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 pt-7 pb-0">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6">
           <div className="flex items-center gap-5">
-            <div className="relative group shrink-0">
+            <div className="relative shrink-0">
               <Avatar
                 person={person}
                 size="xl"
@@ -90,10 +99,10 @@ function ProfileHero({
               <button
                 type="button"
                 onClick={() => photoInputRef.current?.click()}
-                className="absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full border border-line bg-white text-ink-muted shadow-sm hover:text-leaf cursor-pointer"
                 title="Upload portrait photo"
               >
-                <Camera className="h-5 w-5" />
+                <Camera className="h-4 w-4" />
               </button>
               <input
                 ref={photoInputRef}
@@ -105,12 +114,12 @@ function ProfileHero({
             </div>
 
             <div>
-              <h1 className="text-2xl sm:text-3xl font-bold text-[#1C1917] tracking-tight">
+              <h1 className="text-2xl sm:text-3xl font-bold text-ink tracking-tight">
                 {fullName(person)}
               </h1>
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[#57534E]">
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-muted">
                 <span className="inline-flex items-center gap-1.5">
-                  <Calendar className="h-3.5 w-3.5 text-[#78716C]" />
+                  <Calendar className="h-3.5 w-3.5 text-ink-subtle" />
                   <strong>Born:</strong>{" "}
                   {person.birth_date
                     ? formatDate(person.birth_date)
@@ -123,7 +132,7 @@ function ProfileHero({
                 ) : null}
               </div>
               {person.bio ? (
-                <p className="mt-2 max-w-2xl text-sm text-[#44403C] line-clamp-2">
+                <p className="mt-2 max-w-2xl text-sm text-ink-soft line-clamp-2">
                   {person.bio}
                 </p>
               ) : null}
@@ -133,7 +142,7 @@ function ProfileHero({
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Link
               to={`/?focus=${person.id}`}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#DDD7CB] bg-white px-3.5 text-sm font-medium text-[#1B4332] hover:bg-[#E6F4EC] transition-colors shadow-2xs"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-white px-3.5 text-sm font-medium text-leaf-dark hover:bg-leaf-wash transition-colors shadow-2xs"
             >
               <GitFork className="h-4 w-4" />
               View in Tree
@@ -160,19 +169,19 @@ function ProfileHero({
                 className={cn(
                   "inline-flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-medium transition-colors whitespace-nowrap cursor-pointer",
                   active
-                    ? "border-[#2D6A4F] text-[#1B4332]"
-                    : "border-transparent text-[#57534E] hover:text-[#1C1917] hover:border-[#D6D0C4]",
+                    ? "border-leaf text-leaf-dark"
+                    : "border-transparent text-ink-muted hover:text-ink hover:border-line-strong",
                 )}
               >
-                {tab.leaf ? <Leaf className="h-4 w-4 text-[#2D6A4F]" /> : null}
+                {tab.leaf ? <Leaf className="h-4 w-4 text-leaf" /> : null}
                 <span>{tab.label}</span>
                 {tab.count !== undefined && tab.count > 0 ? (
                   <span
                     className={cn(
                       "rounded-full px-2 py-0.5 text-[11px] font-semibold",
                       tab.leaf
-                        ? "bg-[#E6F4EC] text-[#1B4332]"
-                        : "bg-[#EFECE4] text-[#57534E]",
+                        ? "bg-leaf-wash text-leaf-dark"
+                        : "bg-line-soft text-ink-muted",
                     )}
                   >
                     {tab.count}
@@ -187,29 +196,133 @@ function ProfileHero({
   );
 }
 
+function LifeStory({ person, onEdit }: { person: Person; onEdit: () => void }) {
+  const navigate = useNavigate();
+  const deletePersonMutation = useMutation({
+    mutationFn: () => api.deletePerson(person.id),
+    onSuccess: () => navigate("/people"),
+  });
+
+  return (
+    <div className="mx-auto max-w-3xl rounded-2xl border border-line bg-white p-8 shadow-2xs">
+      <div className="flex items-center justify-between border-b border-line-soft pb-4">
+        <div className="flex items-center gap-2">
+          <BookOpen className="h-5 w-5 text-leaf" />
+          <h2 className="text-xl font-bold tracking-tight text-ink">
+            LifeStory of {fullName(person)}
+          </h2>
+        </div>
+        <Button variant="outline" size="sm" onClick={onEdit}>
+          <Pencil className="h-3.5 w-3.5" />
+          Edit Bio
+        </Button>
+      </div>
+
+      {person.bio ? (
+        <p className="mt-5 text-[15px] leading-relaxed text-ink whitespace-pre-wrap [overflow-wrap:anywhere]">
+          <LinkedText text={person.bio} />
+        </p>
+      ) : (
+        <p className="mt-5 text-sm text-ink-subtle">No biography yet.</p>
+      )}
+
+      <div className="mt-8 pt-6 border-t border-line-soft flex items-center justify-between">
+        <span className="text-xs text-ink-subtle">
+          Deleting removes this person and their facts.
+        </span>
+        <Button
+          variant="danger"
+          size="sm"
+          onClick={() => {
+            if (window.confirm(`Delete ${fullName(person)} permanently?`)) {
+              deletePersonMutation.mutate();
+            }
+          }}
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+          Delete Person
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function HintList({ hints }: { hints: FactWithNotes[] }) {
+  if (hints.length === 0) return <NoHints />;
+  return (
+    <div className="space-y-4">
+      {hints.map((hint) => (
+        <HintCard
+          key={hint.id}
+          factId={hint.id}
+          fact={hint}
+          notes={hint.notes}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Shown in place of a profile that is loading, missing or failed to load. */
+function ProfilePlaceholder({
+  isLoading,
+  error,
+  onRetry,
+}: {
+  isLoading: boolean;
+  error: Error | null;
+  onRetry: () => void;
+}) {
+  if (isLoading) {
+    return (
+      <div className="mx-auto max-w-7xl px-6 py-16 text-center text-sm text-ink-subtle">
+        Loading profile...
+      </div>
+    );
+  }
+  return (
+    <div className="mx-auto max-w-7xl px-6 py-16 text-center">
+      {error ? (
+        <LoadError error={error} onRetry={onRetry} />
+      ) : (
+        <h1 className="text-2xl font-bold tracking-tight text-ink">
+          Person not found
+        </h1>
+      )}
+      <Link
+        to="/people"
+        className="mt-4 inline-block text-sm font-medium text-leaf hover:underline"
+      >
+        Back to People
+      </Link>
+    </div>
+  );
+}
+
 export function PersonProfilePage() {
   const { id } = useParams();
   const personId = Number(id);
-  const navigate = useNavigate();
-  const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const activeTab = (searchParams.get("tab") as ProfileTab) || "facts";
   const [selectedFactId, setSelectedFactId] = useState<number | null>(null);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
-  const [addFactOpen, setAddFactOpen] = useState(false);
-  const [addNoteOpen, setAddNoteOpen] = useState(false);
-  const [relativeRole, setRelativeRole] = useState<RelativeRole | null>(null);
+  const [factDialog, setFactDialog] = useState<FactWithNotes | "new" | null>(
+    null,
+  );
+  const [noteDialog, setNoteDialog] = useState<Note | "new" | null>(null);
+  const [relation, setRelation] = useState<RelationKind | null>(null);
+  const validId = Number.isInteger(personId) && personId > 0;
 
   const {
     data: profile,
     isLoading,
-    isError,
+    error,
+    refetch,
   } = useQuery({
     queryKey: ["person", personId],
     queryFn: () => api.getPerson(personId),
-    enabled: Number.isInteger(personId) && personId > 0,
+    enabled: validId,
   });
 
   const uploadPhotoMutation = useMutation({
@@ -218,69 +331,29 @@ export function PersonProfilePage() {
       form.set("photo", file);
       return api.updatePerson(personId, form);
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["person", personId] });
-      qc.invalidateQueries({ queryKey: ["people"] });
-      qc.invalidateQueries({ queryKey: ["tree"] });
-    },
-  });
-
-  const deletePersonMutation = useMutation({
-    mutationFn: () => api.deletePerson(personId),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["people"] });
-      qc.invalidateQueries({ queryKey: ["tree"] });
-      navigate("/people");
-    },
   });
 
   function setTab(tab: ProfileTab) {
     setSearchParams(tab === "facts" ? {} : { tab }, { replace: true });
   }
 
-  if (isLoading) {
+  if (!profile) {
     return (
-      <div className="min-h-screen bg-[#F7F5F0]">
-        <TopNavBar onOpenSearch={() => setSearchOpen(true)} />
-        <div className="mx-auto max-w-7xl px-6 py-16 text-center text-sm text-[#78716C]">
-          Loading profile...
-        </div>
-      </div>
+      <ProfilePlaceholder
+        isLoading={isLoading}
+        error={isNotFound(error) ? null : error}
+        onRetry={refetch}
+      />
     );
   }
 
-  if (isError || !profile) {
-    return (
-      <div className="min-h-screen bg-[#F7F5F0]">
-        <TopNavBar onOpenSearch={() => setSearchOpen(true)} />
-        <div className="mx-auto max-w-7xl px-6 py-16 text-center">
-          <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">
-            Person not found
-          </h1>
-          <Link
-            to="/people"
-            className="mt-4 inline-block text-sm font-medium text-[#2D6A4F] hover:underline"
-          >
-            ← Back to People
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  const pendingHints = profile.facts.filter(
-    (f) => f.created_by === "agent" && f.confidence === "proposed",
-  );
-  const confirmedFacts = profile.facts.filter(
-    (f) => !(f.created_by === "agent" && f.confidence === "proposed"),
-  );
+  const pendingHints = profile.facts.filter(isPendingHint);
+  const confirmedFacts = profile.facts.filter((f) => !isPendingHint(f));
   const selectedFact =
     confirmedFacts.find((f) => f.id === selectedFactId) ?? null;
 
   return (
-    <div className="min-h-screen bg-[#F7F5F0] pb-16">
-      <TopNavBar onOpenSearch={() => setSearchOpen(true)} />
-
+    <>
       <ProfileHero
         person={profile.person}
         activeTab={activeTab}
@@ -290,7 +363,7 @@ export function PersonProfilePage() {
         onSelectTab={setTab}
         onPhotoUpload={(file) => uploadPhotoMutation.mutate(file)}
         onEdit={() => setEditOpen(true)}
-        onAddFact={() => setAddFactOpen(true)}
+        onAddFact={() => setFactDialog("new")}
       />
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 pt-6">
@@ -302,83 +375,37 @@ export function PersonProfilePage() {
                 facts={confirmedFacts}
                 selectedFactId={selectedFactId}
                 onSelectFact={setSelectedFactId}
-                onAddFact={() => setAddFactOpen(true)}
+                onAddFact={() => setFactDialog("new")}
+                onEditFact={setFactDialog}
               />
             </div>
             <div className="lg:col-span-4">
               <ProfileSourcesColumn
-                personId={profile.person.id}
                 notes={profile.notes}
                 selectedFact={selectedFact}
-                onAddNote={() => setAddNoteOpen(true)}
+                onAddNote={() => setNoteDialog("new")}
+                onEditNote={setNoteDialog}
               />
             </div>
             <div className="lg:col-span-3">
               <ProfileFamilyColumn
                 profile={profile}
-                onAddRelative={(role) => setRelativeRole(role)}
+                onAddRelative={setRelation}
               />
             </div>
           </div>
         ) : null}
 
         {activeTab === "story" ? (
-          <div className="mx-auto max-w-3xl rounded-2xl border border-[#E5E0D5] bg-white p-8 shadow-2xs">
-            <div className="flex items-center justify-between border-b border-[#EFECE4] pb-4">
-              <div className="flex items-center gap-2">
-                <BookOpen className="h-5 w-5 text-[#2D6A4F]" />
-                <h2 className="text-xl font-bold tracking-tight text-[#1C1917]">
-                  LifeStory of {fullName(profile.person)}
-                </h2>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setEditOpen(true)}
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                Edit Bio
-              </Button>
-            </div>
-
-            {profile.person.bio ? (
-              <p className="mt-5 text-[15px] leading-relaxed text-[#292524] whitespace-pre-wrap [overflow-wrap:anywhere]">
-                <LinkedText text={profile.person.bio} />
-              </p>
-            ) : (
-              <p className="mt-5 text-sm text-[#78716C]">No biography yet.</p>
-            )}
-
-            <div className="mt-8 pt-6 border-t border-[#EFECE4] flex items-center justify-between">
-              <span className="text-xs text-[#78716C]">
-                Deleting removes this person and their facts.
-              </span>
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => {
-                  if (
-                    window.confirm(
-                      `Delete ${fullName(profile.person)} permanently?`,
-                    )
-                  ) {
-                    deletePersonMutation.mutate();
-                  }
-                }}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Delete Person
-              </Button>
-            </div>
-          </div>
+          <LifeStory person={profile.person} onEdit={() => setEditOpen(true)} />
         ) : null}
 
         {activeTab === "sources" ? (
           <div className="mx-auto max-w-4xl">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <FileText className="h-5 w-5 text-[#2D6A4F]" />
-                <h2 className="text-lg font-bold tracking-tight text-[#1C1917]">
+                <FileText className="h-5 w-5 text-leaf" />
+                <h2 className="text-lg font-bold tracking-tight text-ink">
                   All Linked Sources & Notes
                 </h2>
                 <Badge tone="stone">{profile.notes.length}</Badge>
@@ -386,56 +413,52 @@ export function PersonProfilePage() {
               <Button
                 variant="primary"
                 size="sm"
-                onClick={() => setAddNoteOpen(true)}
+                onClick={() => setNoteDialog("new")}
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add Source / Note
               </Button>
             </div>
             <ProfileSourcesColumn
-              personId={profile.person.id}
               notes={profile.notes}
               selectedFact={null}
-              onAddNote={() => setAddNoteOpen(true)}
+              onAddNote={() => setNoteDialog("new")}
+              onEditNote={setNoteDialog}
             />
           </div>
         ) : null}
 
         {activeTab === "hints" ? (
           <div className="mx-auto max-w-3xl">
-            <ProfileHintsTab
-              personId={profile.person.id}
-              hints={pendingHints}
-            />
+            <HintList hints={pendingHints} />
           </div>
         ) : null}
       </main>
 
-      <CommandSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
       <PersonFormDialog
         open={editOpen}
         onClose={() => setEditOpen(false)}
         person={profile.person}
       />
-      <AddFactDialog
-        open={addFactOpen}
-        onClose={() => setAddFactOpen(false)}
+      <FactDialog
+        open={factDialog !== null}
+        onClose={() => setFactDialog(null)}
         personId={profile.person.id}
+        fact={factDialog === "new" ? undefined : (factDialog ?? undefined)}
       />
-      <AddNoteDialog
-        open={addNoteOpen}
-        onClose={() => setAddNoteOpen(false)}
+      <NoteDialog
+        open={noteDialog !== null}
+        onClose={() => setNoteDialog(null)}
         defaultPersonId={profile.person.id}
+        note={noteDialog === "new" ? undefined : (noteDialog ?? undefined)}
       />
-      {relativeRole ? (
+      {relation ? (
         <AddRelativeDialog
-          open
-          onClose={() => setRelativeRole(null)}
-          personId={profile.person.id}
-          personName={fullName(profile.person)}
-          role={relativeRole}
+          profile={profile}
+          relation={relation}
+          onClose={() => setRelation(null)}
         />
       ) : null}
-    </div>
+    </>
   );
 }

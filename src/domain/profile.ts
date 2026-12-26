@@ -1,23 +1,13 @@
-import { type FactWithNotes, listFactsForPerson } from "./facts";
-import { listNotesForPerson, type Note } from "./notes";
-import { getPersonById, type Person } from "./people";
+import type { PersonProfile } from "../shared/types";
+import { listFactsForPerson } from "./facts";
+import { listNotesForPerson } from "./notes";
+import { getPersonById } from "./people";
 import {
   getChildrenOf,
   getParentsOf,
   getPartnersOf,
   getSiblingsOf,
-  type RelatedPerson,
 } from "./relationships";
-
-export interface PersonProfile {
-  person: Person;
-  parents: RelatedPerson[];
-  children: RelatedPerson[];
-  partners: RelatedPerson[];
-  siblings: RelatedPerson[];
-  facts: FactWithNotes[];
-  notes: Note[];
-}
 
 export function getPersonProfile(personId: number): PersonProfile | null {
   const person = getPersonById(personId);

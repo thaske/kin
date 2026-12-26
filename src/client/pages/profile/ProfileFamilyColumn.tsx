@@ -1,10 +1,17 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import { Link } from "react-router-dom";
-import { api, type PersonProfile, type RelatedPerson } from "../../api";
-import type { RelativeRole } from "../../components/AddRelativeDialog";
+import { formatDate } from "../../../shared/dates";
+import type {
+  ParentChildType,
+  PartnershipType,
+  PersonProfile,
+  RelatedPerson,
+  RelationKind,
+} from "../../../shared/types";
+import { api } from "../../api";
 import { Avatar, Badge } from "../../components/ui/primitives";
-import { formatDate, formatLifespan, fullName } from "../../lib/utils";
+import { useUndoableRemoval } from "../../lib/useUndoableRemoval";
+import { formatLifespan, fullName } from "../../lib/utils";
 
 function FamilyMemberRow({
   person,
@@ -18,7 +25,7 @@ function FamilyMemberRow({
   onRemove?: () => void;
 }) {
   return (
-    <div className="group flex items-center gap-2.5 rounded-xl border border-transparent px-2 py-2 hover:border-[#E8E3D9] hover:bg-[#FAF9F6] transition-colors">
+    <div className="group flex items-center gap-2.5 rounded-xl border border-transparent px-2 py-2 hover:border-line hover:bg-panel transition-colors">
       <Link
         to={`/people/${person.id}`}
         className="flex items-center gap-2.5 min-w-0 flex-1"
@@ -26,12 +33,12 @@ function FamilyMemberRow({
         <Avatar person={person} size="sm" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span className="text-sm font-medium text-[#1C1917] truncate group-hover:text-[#2D6A4F]">
+            <span className="text-sm font-medium text-ink truncate group-hover:text-leaf">
               {fullName(person)}
             </span>
             {badge ? <Badge tone="stone">{badge}</Badge> : null}
           </div>
-          <div className="text-[11px] text-[#78716C] truncate">
+          <div className="text-[11px] text-ink-subtle truncate">
             {subtitle ?? formatLifespan(person.birth_date, person.death_date)}
           </div>
         </div>
@@ -41,8 +48,9 @@ function FamilyMemberRow({
         <button
           type="button"
           onClick={onRemove}
-          className="rounded p-1 text-[#A8A29E] opacity-0 group-hover:opacity-100 hover:bg-red-50 hover:text-red-600 transition-all cursor-pointer"
+          className="rounded p-1 text-ink-faint reveal-on-hover hover:bg-red-50 hover:text-red-600 cursor-pointer"
           title="Remove relationship"
+          aria-label={`Remove relationship with ${fullName(person)}`}
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -56,23 +64,21 @@ function FamilySectionHeader({
   onAdd,
 }: {
   title: string;
-  onAdd?: () => void;
+  onAdd: () => void;
 }) {
   return (
     <div className="flex items-center justify-between mb-1">
-      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#78716C]">
+      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
         {title}
       </h3>
-      {onAdd ? (
-        <button
-          type="button"
-          onClick={onAdd}
-          className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#2D6A4F] hover:underline cursor-pointer"
-        >
-          <Plus className="h-3 w-3" />
-          Add
-        </button>
-      ) : null}
+      <button
+        type="button"
+        onClick={onAdd}
+        className="inline-flex items-center gap-0.5 text-[11px] font-medium text-leaf hover:underline cursor-pointer"
+      >
+        <Plus className="h-3 w-3" />
+        Add
+      </button>
     </div>
   );
 }
@@ -82,36 +88,46 @@ export function ProfileFamilyColumn({
   onAddRelative,
 }: {
   profile: PersonProfile;
-  onAddRelative: (role: RelativeRole) => void;
+  onAddRelative: (relation: RelationKind) => void;
 }) {
-  const qc = useQueryClient();
   const personId = profile.person.id;
+  const removal = useUndoableRemoval();
+  const message = (p: RelatedPerson) => `Unlinked ${fullName(p)}`;
 
-  const invalidate = () => {
-    qc.invalidateQueries({ queryKey: ["person", personId] });
-    qc.invalidateQueries({ queryKey: ["tree"] });
-  };
+  const removeParent = (p: RelatedPerson) =>
+    removal.mutate({
+      message: message(p),
+      remove: () => api.removeParent(personId, p.id),
+      restore: () =>
+        api.addParent(personId, p.id, p.relation_type as ParentChildType),
+    });
 
-  const removeParent = useMutation({
-    mutationFn: (parentId: number) => api.removeParent(personId, parentId),
-    onSuccess: invalidate,
-  });
+  const removeChild = (c: RelatedPerson) =>
+    removal.mutate({
+      message: message(c),
+      remove: () => api.removeChild(personId, c.id),
+      restore: () =>
+        api.addChild(personId, c.id, c.relation_type as ParentChildType),
+    });
 
-  const removeChild = useMutation({
-    mutationFn: (childId: number) => api.removeChild(personId, childId),
-    onSuccess: invalidate,
-  });
-
-  const removePartner = useMutation({
-    mutationFn: (partnershipId: number) =>
-      api.removePartner(personId, partnershipId),
-    onSuccess: invalidate,
-  });
+  const removePartner = (p: RelatedPerson, partnershipId: number) =>
+    removal.mutate({
+      message: message(p),
+      remove: () => api.removePartner(personId, partnershipId),
+      restore: () =>
+        api.addPartner(
+          personId,
+          p.id,
+          p.relation_type as PartnershipType,
+          p.start_date,
+          p.end_date,
+        ),
+    });
 
   return (
-    <section className="rounded-2xl border border-[#E5E0D5] bg-white shadow-2xs overflow-hidden">
-      <div className="border-b border-[#EFECE4] px-4 py-3">
-        <h2 className="text-sm font-semibold text-[#1C1917]">Family</h2>
+    <section className="rounded-2xl border border-line bg-white shadow-2xs overflow-hidden">
+      <div className="border-b border-line-soft px-4 py-3">
+        <h2 className="text-sm font-semibold text-ink">Family</h2>
       </div>
 
       <div className="p-4 space-y-5">
@@ -122,7 +138,7 @@ export function ProfileFamilyColumn({
             onAdd={() => onAddRelative("parent")}
           />
           {profile.parents.length === 0 ? (
-            <p className="text-xs text-[#A8A29E] px-2 py-1">
+            <p className="text-xs text-ink-faint px-2 py-1">
               No parents linked
             </p>
           ) : (
@@ -133,32 +149,37 @@ export function ProfileFamilyColumn({
                 badge={
                   p.relation_type !== "biological" ? p.relation_type : undefined
                 }
-                onRemove={() => removeParent.mutate(p.id)}
+                onRemove={() => removeParent(p)}
               />
             ))
           )}
         </div>
 
         {/* Siblings */}
-        {profile.siblings.length > 0 ? (
-          <div className="pt-3 border-t border-[#EFECE4]">
-            <FamilySectionHeader
-              title={`Siblings (${profile.siblings.length})`}
-            />
-            {profile.siblings.map((s) => (
+        <div className="pt-3 border-t border-line-soft">
+          <FamilySectionHeader
+            title={`Siblings (${profile.siblings.length})`}
+            onAdd={() => onAddRelative("sibling")}
+          />
+          {profile.siblings.length === 0 ? (
+            <p className="text-xs text-ink-faint px-2 py-1">
+              No siblings linked
+            </p>
+          ) : (
+            profile.siblings.map((s) => (
               <FamilyMemberRow key={s.id} person={s} />
-            ))}
-          </div>
-        ) : null}
+            ))
+          )}
+        </div>
 
         {/* Spouses / Partners */}
-        <div className="pt-3 border-t border-[#EFECE4]">
+        <div className="pt-3 border-t border-line-soft">
           <FamilySectionHeader
             title={`Spouse & Partner (${profile.partners.length})`}
             onAdd={() => onAddRelative("partner")}
           />
           {profile.partners.length === 0 ? (
-            <p className="text-xs text-[#A8A29E] px-2 py-1">
+            <p className="text-xs text-ink-faint px-2 py-1">
               No spouse or partner linked
             </p>
           ) : (
@@ -174,7 +195,7 @@ export function ProfileFamilyColumn({
                 }
                 onRemove={
                   p.partnership_id
-                    ? () => removePartner.mutate(p.partnership_id as number)
+                    ? () => removePartner(p, p.partnership_id as number)
                     : undefined
                 }
               />
@@ -183,13 +204,13 @@ export function ProfileFamilyColumn({
         </div>
 
         {/* Children */}
-        <div className="pt-3 border-t border-[#EFECE4]">
+        <div className="pt-3 border-t border-line-soft">
           <FamilySectionHeader
             title={`Children (${profile.children.length})`}
             onAdd={() => onAddRelative("child")}
           />
           {profile.children.length === 0 ? (
-            <p className="text-xs text-[#A8A29E] px-2 py-1">
+            <p className="text-xs text-ink-faint px-2 py-1">
               No children linked
             </p>
           ) : (
@@ -200,7 +221,7 @@ export function ProfileFamilyColumn({
                 badge={
                   c.relation_type !== "biological" ? c.relation_type : undefined
                 }
-                onRemove={() => removeChild.mutate(c.id)}
+                onRemove={() => removeChild(c)}
               />
             ))
           )}

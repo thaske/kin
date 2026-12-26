@@ -2,27 +2,25 @@ import { type Context, Hono } from "hono";
 import {
   addFact,
   deleteFact,
-  type FactConfidence,
   linkFactToNote,
+  updateFact,
 } from "../../domain/facts";
-import {
-  extractGedcomFromBuffer,
-  type GedcomImportMode,
-  importGedcom,
-} from "../../domain/gedcom";
+import { extractGedcomFromBuffer, importGedcom } from "../../domain/gedcom";
+import { exportGedcom } from "../../domain/gedcom-export";
 import {
   addNote,
   deleteNote,
+  getNoteById,
   linkNoteToPerson,
   listAllNotes,
-  type NoteKind,
-  type NoteStatus,
   unlinkNoteFromPerson,
-  updateNoteStatus,
+  updateNote,
 } from "../../domain/notes";
 import {
   createPerson,
   deletePerson,
+  getPersonById,
+  isUploadInUse,
   listPeople,
   updatePerson,
 } from "../../domain/people";
@@ -30,11 +28,10 @@ import { getPersonProfile } from "../../domain/profile";
 import {
   addParentChild,
   addPartnership,
-  type ParentChildType,
-  type PartnershipType,
   removeParentChild,
   removePartnership,
 } from "../../domain/relationships";
+import { addRelative } from "../../domain/relatives";
 import {
   approveProposedFact,
   getPendingReview,
@@ -42,296 +39,217 @@ import {
   rejectProposedFact,
 } from "../../domain/review";
 import { getTreeData } from "../../domain/tree";
-import { saveUpload } from "../../storage/uploads";
-import { errorMessage, readFile, readIdList, readText } from "../http";
+import { createBackup } from "../../storage/backup";
+import { deleteUpload, saveUpload } from "../../storage/uploads";
+import { handleApiError, readBody, readFile } from "../http";
+import {
+  addChildSchema,
+  addFactSchema,
+  addNoteSchema,
+  addParentSchema,
+  addPartnerSchema,
+  addRelativeSchema,
+  approveSchema,
+  createPersonSchema,
+  idSchema,
+  importSchema,
+  linkNoteSchema,
+  noteFilterSchema,
+  tagPersonSchema,
+  updateFactSchema,
+  updateNoteSchema,
+  updatePersonSchema,
+} from "../schemas";
 
-function parseJsonError(c: Context, err: unknown, fallback: string) {
-  return c.json({ error: errorMessage(err, fallback) }, 400);
-}
+const idParam = (c: Context, name = "id") => idSchema.parse(c.req.param(name));
 
-function isMultipart(c: Context): boolean {
-  const ct = c.req.header("content-type") ?? "";
-  return ct.includes("multipart/form-data");
-}
-
-function buildPersonUpdateFromForm(
-  body: Record<string, string | File | (string | File)[]>,
-  photoPath: string | undefined,
-) {
-  const patch: Record<string, string | null | undefined> = {};
-  if (body.first_name !== undefined) {
-    patch.first_name = readText(body, "first_name") ?? undefined;
+/** Saves the upload, and removes it again if storing the record fails. */
+async function withUpload<T>(
+  file: File | null,
+  store: (filename: string | undefined) => T,
+): Promise<T> {
+  const filename = file ? await saveUpload(file) : undefined;
+  try {
+    return store(filename);
+  } catch (err) {
+    if (filename) await deleteUpload(filename);
+    throw err;
   }
-  if (body.last_name !== undefined)
-    patch.last_name = readText(body, "last_name");
-  if (body.birth_date !== undefined)
-    patch.birth_date = readText(body, "birth_date");
-  if (body.death_date !== undefined)
-    patch.death_date = readText(body, "death_date");
-  if (body.bio !== undefined) patch.bio = readText(body, "bio");
-  if (body.gender !== undefined) patch.gender = readText(body, "gender");
-  if (photoPath !== undefined) patch.photo_path = photoPath;
-  return patch;
+}
+
+async function removeUnusedUpload(filename?: string | null): Promise<void> {
+  if (filename && !isUploadInUse(filename)) await deleteUpload(filename);
+}
+
+function readPhoto(body: Record<string, unknown>): File | null {
+  const photo = readFile(body, "photo");
+  if (photo && !photo.type.startsWith("image/")) {
+    throw new Error("The photo must be an image file.");
+  }
+  return photo;
+}
+
+function download(body: BodyInit, type: string, extension: string): Response {
+  const today = new Date().toISOString().slice(0, 10);
+  return new Response(body, {
+    headers: {
+      "Content-Type": type,
+      "Content-Disposition": `attachment; filename="kin-${today}.${extension}"`,
+    },
+  });
 }
 
 function registerPeopleApi(api: Hono): void {
-  api.get("/people", (c) => {
-    const q = c.req.query("q") || undefined;
-    return c.json(listPeople(q));
-  });
+  api.get("/people", (c) => c.json(listPeople(c.req.query("q") || undefined)));
 
   api.post("/people", async (c) => {
-    try {
-      if (isMultipart(c)) {
-        const body = await c.req.parseBody();
-        const photo = readFile(body, "photo");
-        const photoPath = photo ? await saveUpload(photo) : null;
-        const person = createPerson({
-          first_name: readText(body, "first_name") ?? "",
-          last_name: readText(body, "last_name"),
-          birth_date: readText(body, "birth_date"),
-          death_date: readText(body, "death_date"),
-          bio: readText(body, "bio"),
-          gender: readText(body, "gender"),
-          photo_path: photoPath,
-        });
-        return c.json(person, 201);
-      }
-      const data = await c.req.json();
-      const person = createPerson(data);
-      return c.json(person, 201);
-    } catch (err) {
-      return parseJsonError(c, err, "Failed to create person.");
-    }
+    const body = await readBody(c);
+    const input = createPersonSchema.parse(body);
+    const person = await withUpload(readPhoto(body), (photo_path) =>
+      createPerson({ ...input, photo_path }),
+    );
+    return c.json(person, 201);
   });
 
   api.get("/people/:id", (c) => {
-    const profile = getPersonProfile(Number(c.req.param("id")));
+    const profile = getPersonProfile(idParam(c));
     if (!profile) return c.json({ error: "Person not found" }, 404);
     return c.json(profile);
   });
 
   api.patch("/people/:id", async (c) => {
-    const personId = Number(c.req.param("id"));
-    try {
-      if (isMultipart(c)) {
-        const body = await c.req.parseBody();
-        const photo = readFile(body, "photo");
-        const photoPath = photo ? await saveUpload(photo) : undefined;
-        return c.json(
-          updatePerson(personId, buildPersonUpdateFromForm(body, photoPath)),
-        );
-      }
-      const data = await c.req.json();
-      return c.json(updatePerson(personId, data));
-    } catch (err) {
-      return parseJsonError(c, err, "Failed to update person.");
-    }
+    const personId = idParam(c);
+    const body = await readBody(c);
+    const input = updatePersonSchema.parse(body);
+    const previousPhoto = getPersonById(personId)?.photo_path;
+    const person = await withUpload(readPhoto(body), (photo_path) =>
+      updatePerson(personId, { ...input, photo_path }),
+    );
+    await removeUnusedUpload(previousPhoto);
+    return c.json(person);
   });
 
-  api.delete("/people/:id", (c) => {
-    deletePerson(Number(c.req.param("id")));
+  api.delete("/people/:id", async (c) => {
+    const personId = idParam(c);
+    const photo = getPersonById(personId)?.photo_path;
+    deletePerson(personId);
+    await removeUnusedUpload(photo);
     return c.json({ ok: true });
   });
 }
 
 function registerRelationshipsApi(api: Hono): void {
+  api.post("/people/:id/relatives", async (c) => {
+    const input = addRelativeSchema.parse(await c.req.json());
+    return c.json(addRelative(idParam(c), input), 201);
+  });
+
   api.post("/people/:id/parents", async (c) => {
-    const childId = Number(c.req.param("id"));
-    try {
-      const data = (await c.req.json()) as {
-        parent_id: number;
-        type?: ParentChildType;
-      };
-      addParentChild(
-        Number(data.parent_id),
-        childId,
-        data.type ?? "biological",
-      );
-      return c.json({ ok: true }, 201);
-    } catch (err) {
-      return parseJsonError(c, err, "Failed to add parent.");
-    }
+    const { parent_id, type } = addParentSchema.parse(await c.req.json());
+    addParentChild(parent_id, idParam(c), type);
+    return c.json({ ok: true }, 201);
   });
 
   api.delete("/people/:id/parents/:parentId", (c) => {
-    removeParentChild(
-      Number(c.req.param("parentId")),
-      Number(c.req.param("id")),
-    );
+    removeParentChild(idParam(c, "parentId"), idParam(c));
     return c.json({ ok: true });
   });
 
   api.post("/people/:id/children", async (c) => {
-    const parentId = Number(c.req.param("id"));
-    try {
-      const data = (await c.req.json()) as {
-        child_id: number;
-        type?: ParentChildType;
-      };
-      addParentChild(
-        parentId,
-        Number(data.child_id),
-        data.type ?? "biological",
-      );
-      return c.json({ ok: true }, 201);
-    } catch (err) {
-      return parseJsonError(c, err, "Failed to add child.");
-    }
+    const { child_id, type } = addChildSchema.parse(await c.req.json());
+    addParentChild(idParam(c), child_id, type);
+    return c.json({ ok: true }, 201);
   });
 
   api.delete("/people/:id/children/:childId", (c) => {
-    removeParentChild(
-      Number(c.req.param("id")),
-      Number(c.req.param("childId")),
-    );
+    removeParentChild(idParam(c), idParam(c, "childId"));
     return c.json({ ok: true });
   });
 
   api.post("/people/:id/partners", async (c) => {
-    const personId = Number(c.req.param("id"));
-    try {
-      const data = (await c.req.json()) as {
-        partner_id: number;
-        type?: PartnershipType;
-        start_date?: string | null;
-        end_date?: string | null;
-      };
-      const partnership = addPartnership(
-        personId,
-        Number(data.partner_id),
-        data.type ?? "married",
-        data.start_date,
-        data.end_date,
-      );
-      return c.json(partnership, 201);
-    } catch (err) {
-      return parseJsonError(c, err, "Failed to add partnership.");
-    }
+    const input = addPartnerSchema.parse(await c.req.json());
+    const partnership = addPartnership(
+      idParam(c),
+      input.partner_id,
+      input.type,
+      input.start_date,
+      input.end_date,
+    );
+    return c.json(partnership, 201);
   });
 
   api.delete("/people/:id/partners/:partnershipId", (c) => {
-    removePartnership(Number(c.req.param("partnershipId")));
+    removePartnership(idParam(c, "partnershipId"));
     return c.json({ ok: true });
   });
 }
 
 function registerFactsApi(api: Hono): void {
   api.post("/people/:id/facts", async (c) => {
-    const personId = Number(c.req.param("id"));
-    try {
-      const data = (await c.req.json()) as {
-        type: string;
-        value: string;
-        date?: string | null;
-        place?: string | null;
-        confidence?: FactConfidence;
-        note_ids?: number[];
-      };
-      const fact = addFact({
-        person_id: personId,
-        type: data.type,
-        value: data.value,
-        date: data.date,
-        place: data.place,
-        confidence: data.confidence ?? "unverified",
-        note_ids: data.note_ids,
-      });
-      return c.json(fact, 201);
-    } catch (err) {
-      return parseJsonError(c, err, "Failed to add fact.");
-    }
+    const input = addFactSchema.parse(await c.req.json());
+    return c.json(addFact({ ...input, person_id: idParam(c) }), 201);
+  });
+
+  api.patch("/facts/:id", async (c) => {
+    const input = updateFactSchema.parse(await c.req.json());
+    return c.json(updateFact(idParam(c), input));
   });
 
   api.delete("/facts/:id", (c) => {
-    deleteFact(Number(c.req.param("id")));
+    deleteFact(idParam(c));
     return c.json({ ok: true });
   });
 
   api.post("/facts/:id/notes", async (c) => {
-    const factId = Number(c.req.param("id"));
-    try {
-      const data = (await c.req.json()) as { note_id: number };
-      linkFactToNote(factId, Number(data.note_id));
-      return c.json({ ok: true }, 201);
-    } catch (err) {
-      return parseJsonError(c, err, "Failed to link note to fact.");
-    }
+    const { note_id } = linkNoteSchema.parse(await c.req.json());
+    linkFactToNote(idParam(c), note_id);
+    return c.json({ ok: true }, 201);
   });
 }
 
 function registerNotesApi(api: Hono): void {
-  api.get("/notes", (c) => {
-    try {
-      const status = (c.req.query("status") || undefined) as
-        | NoteStatus
-        | undefined;
-      const kind = (c.req.query("kind") || undefined) as NoteKind | undefined;
-      const q = c.req.query("q") || undefined;
-      return c.json(listAllNotes({ status, kind, q }));
-    } catch (err) {
-      return parseJsonError(c, err, "Failed to list notes.");
-    }
-  });
+  api.get("/notes", (c) =>
+    c.json(
+      listAllNotes(
+        noteFilterSchema.parse({
+          status: c.req.query("status") || undefined,
+          kind: c.req.query("kind") || undefined,
+          q: c.req.query("q") || undefined,
+        }),
+      ),
+    ),
+  );
 
   api.post("/notes", async (c) => {
-    try {
-      if (isMultipart(c)) {
-        const body = await c.req.parseBody({ all: true });
-        const attachment = readFile(body, "file");
-        const filePath = attachment ? await saveUpload(attachment) : null;
-        const note = addNote({
-          title: readText(body, "title"),
-          body: readText(body, "body") ?? "",
-          source: readText(body, "source"),
-          kind: (readText(body, "kind") ?? "hearsay") as NoteKind,
-          status: (readText(body, "status") ?? "inbox") as NoteStatus,
-          file_path: filePath,
-          person_ids: readIdList(body, "person_ids"),
-        });
-        return c.json(note, 201);
-      }
-      const data = await c.req.json();
-      const note = addNote(data);
-      return c.json(note, 201);
-    } catch (err) {
-      return parseJsonError(c, err, "Failed to create note.");
-    }
-  });
-
-  api.patch("/notes/:id/status", async (c) => {
-    const noteId = Number(c.req.param("id"));
-    try {
-      const data = (await c.req.json()) as { status: NoteStatus };
-      const updated = updateNoteStatus(noteId, data.status);
-      if (!updated) return c.json({ error: "Note not found" }, 404);
-      return c.json(updated);
-    } catch (err) {
-      return parseJsonError(c, err, "Invalid note status.");
-    }
-  });
-
-  api.post("/notes/:id/people", async (c) => {
-    const noteId = Number(c.req.param("id"));
-    try {
-      const data = (await c.req.json()) as { person_id: number };
-      linkNoteToPerson(noteId, Number(data.person_id));
-      return c.json({ ok: true }, 201);
-    } catch (err) {
-      return parseJsonError(c, err, "Failed to tag person.");
-    }
-  });
-
-  api.delete("/notes/:id/people/:personId", (c) => {
-    unlinkNoteFromPerson(
-      Number(c.req.param("id")),
-      Number(c.req.param("personId")),
+    const body = await readBody(c);
+    const input = addNoteSchema.parse(body);
+    const note = await withUpload(readFile(body, "file"), (file_path) =>
+      addNote({ ...input, file_path }),
     );
+    return c.json(note, 201);
+  });
+
+  api.patch("/notes/:id", async (c) => {
+    const input = updateNoteSchema.parse(await c.req.json());
+    return c.json(updateNote(idParam(c), input));
+  });
+
+  api.delete("/notes/:id", async (c) => {
+    const noteId = idParam(c);
+    const attachment = getNoteById(noteId)?.file_path;
+    deleteNote(noteId);
+    await removeUnusedUpload(attachment);
     return c.json({ ok: true });
   });
 
-  api.delete("/notes/:id", (c) => {
-    deleteNote(Number(c.req.param("id")));
+  api.post("/notes/:id/people", async (c) => {
+    const { person_id } = tagPersonSchema.parse(await c.req.json());
+    linkNoteToPerson(idParam(c), person_id);
+    return c.json({ ok: true }, 201);
+  });
+
+  api.delete("/notes/:id/people/:personId", (c) => {
+    unlinkNoteFromPerson(idParam(c), idParam(c, "personId"));
     return c.json({ ok: true });
   });
 }
@@ -342,57 +260,49 @@ function registerReviewApi(api: Hono): void {
     return c.json({ items, count: items.length });
   });
 
-  api.get("/review/count", (c) => {
-    return c.json({ count: getPendingReviewCount() });
-  });
+  api.get("/review/count", (c) => c.json({ count: getPendingReviewCount() }));
 
   api.post("/review/:id/approve", async (c) => {
-    const factId = Number(c.req.param("id"));
-    try {
-      const data = (await c.req.json()) as { confidence?: string };
-      const confidence = data.confidence === "likely" ? "likely" : "unverified";
-      const updated = approveProposedFact(factId, confidence);
-      if (!updated) return c.json({ error: "Proposed fact not found" }, 404);
-      return c.json(updated);
-    } catch (err) {
-      return parseJsonError(c, err, "Failed to approve fact.");
-    }
+    const { confidence } = approveSchema.parse(await c.req.json());
+    const updated = approveProposedFact(idParam(c), confidence);
+    if (!updated) return c.json({ error: "Proposed fact not found" }, 404);
+    return c.json(updated);
   });
 
   api.post("/review/:id/reject", (c) => {
-    const factId = Number(c.req.param("id"));
-    if (!rejectProposedFact(factId)) {
+    if (!rejectProposedFact(idParam(c))) {
       return c.json({ error: "Proposed fact not found" }, 404);
     }
     return c.json({ ok: true });
   });
 }
 
-function registerImportApi(api: Hono): void {
+function registerDataApi(api: Hono): void {
   api.post("/import/gedcom", async (c) => {
-    try {
-      const body = await c.req.parseBody();
-      const file = readFile(body, "file");
-      if (!file) {
-        return c.json({ error: "Select a .ged or .zip file to import." }, 400);
-      }
-      const rawMode = readText(body, "mode");
-      const mode: GedcomImportMode =
-        rawMode === "replace" ? "replace" : "merge";
-      const dryRun = readText(body, "dry_run") === "true";
+    const body = await readBody(c);
+    const file = readFile(body, "file");
+    if (!file) throw new Error("Select a .ged or .zip file to import.");
+    const { mode, dry_run } = importSchema.parse(body);
 
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const gedcomText = extractGedcomFromBuffer(bytes, file.name);
-      const result = importGedcom(gedcomText, { mode, dryRun });
-      return c.json(result);
-    } catch (err) {
-      return parseJsonError(c, err, "Failed to import GEDCOM file.");
-    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const gedcomText = extractGedcomFromBuffer(bytes, file.name);
+    return c.json(
+      importGedcom(gedcomText, { mode, dryRun: dry_run === "true" }),
+    );
   });
+
+  api.get("/export/gedcom", () =>
+    download(exportGedcom(), "text/vnd.familysearch.gedcom", "ged"),
+  );
+
+  api.get("/backup", async () =>
+    download(await createBackup(), "application/gzip", "tar.gz"),
+  );
 }
 
 export function createApiRoutes(): Hono {
   const api = new Hono();
+  api.onError(handleApiError);
 
   api.get("/tree", (c) => c.json(getTreeData()));
   registerPeopleApi(api);
@@ -400,7 +310,7 @@ export function createApiRoutes(): Hono {
   registerFactsApi(api);
   registerNotesApi(api);
   registerReviewApi(api);
-  registerImportApi(api);
+  registerDataApi(api);
 
   return api;
 }

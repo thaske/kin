@@ -148,7 +148,9 @@ export async function runMcp(): Promise<void> {
         .string()
         .nullable()
         .optional()
-        .describe("Optional partial ISO date (YYYY, YYYY-MM, or YYYY-MM-DD)"),
+        .describe(
+          "Optional date: YYYY, YYYY-MM or YYYY-MM-DD, or 'about 1890' when approximate",
+        ),
       place: z
         .string()
         .nullable()

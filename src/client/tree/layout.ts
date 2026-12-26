@@ -3,7 +3,7 @@ import type {
   PartnershipType,
   TreeData,
   TreePerson,
-} from "../api";
+} from "../../shared/types";
 import {
   buildTreeGraph,
   getChildrenOfGroup,

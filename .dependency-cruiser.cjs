@@ -24,7 +24,7 @@ module.exports = {
       comment:
         "src/domain/validation.ts must stay pure with no db or domain dependencies.",
       from: { path: "^src/domain/validation\\.ts$" },
-      to: { path: "^src/" },
+      to: { path: "^src/(?!shared/)" },
     },
     {
       name: "domain-is-pure",
@@ -54,6 +54,14 @@ module.exports = {
       comment: "Browser client code must not import server-side modules.",
       from: { path: "^src/client/" },
       to: { path: "^src/(db|domain|storage|web)" },
+    },
+    {
+      name: "shared-is-leaf",
+      severity: "error",
+      comment:
+        "src/shared/ holds pure types and helpers used by both client and server.",
+      from: { path: "^src/shared/" },
+      to: { path: "^src/(?!shared/)" },
     },
     {
       name: "no-orphans",

@@ -1,243 +1,250 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useEffect, useState } from "react";
-import { api, type ParentChildType, type PartnershipType } from "../api";
+import { useMutation } from "@tanstack/react-query";
+import { useState } from "react";
+import type {
+  Gender,
+  ParentChildType,
+  PartnershipType,
+  PersonProfile,
+  RelationKind,
+} from "../../shared/types";
+import { api } from "../api";
+import { INLINE_ERROR } from "../lib/queryClient";
+import { toastInfo } from "../lib/toast";
 import { cn, fullName } from "../lib/utils";
-import {
-  Button,
-  Dialog,
-  ErrorAlert,
-  Field,
-  Input,
-  Select,
-} from "./ui/primitives";
+import { DateInput } from "./DateInput";
+import { FormActions } from "./FormActions";
+import { GenderSelect } from "./PersonForm";
+import { PersonPicker } from "./PersonSearch";
+import { Dialog, ErrorAlert, Field, Input, Select } from "./ui/primitives";
 
-export type RelativeRole = "parent" | "partner" | "child";
-
-const ROLE_LABELS: Record<RelativeRole, string> = {
+const TITLES: Record<RelationKind, string> = {
   parent: "Add Parent",
-  partner: "Add Spouse / Partner",
+  partner: "Add Partner",
   child: "Add Child",
+  sibling: "Add Sibling",
 };
 
 export function AddRelativeDialog({
-  open,
+  profile,
+  relation,
   onClose,
-  personId,
-  personName,
-  role,
 }: {
-  open: boolean;
+  profile: PersonProfile;
+  relation: RelationKind;
   onClose: () => void;
-  personId: number;
-  personName: string;
-  role: RelativeRole;
 }) {
-  const qc = useQueryClient();
-  const [mode, setMode] = useState<"new" | "existing">("new");
-  const [selectedId, setSelectedId] = useState("");
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [birthDate, setBirthDate] = useState("");
-  const [deathDate, setDeathDate] = useState("");
-  const [pcType, setPcType] = useState<ParentChildType>("biological");
-  const [partnerType, setPartnerType] = useState<PartnershipType>("married");
-  const [startDate, setStartDate] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  const { data: people = [] } = useQuery({
-    queryKey: ["people"],
-    queryFn: () => api.listPeople(),
-    enabled: open,
-  });
-
-  useEffect(() => {
-    if (!open) return;
-    setMode("new");
-    setSelectedId("");
-    setFirstName("");
-    setLastName("");
-    setBirthDate("");
-    setDeathDate("");
-    setPcType("biological");
-    setPartnerType("married");
-    setStartDate("");
-    setError(null);
-  }, [open]);
-
-  const mutation = useMutation({
-    mutationFn: async () => {
-      let targetId: number;
-      if (mode === "new") {
-        const created = await api.createPerson({
-          first_name: firstName,
-          last_name: lastName || null,
-          birth_date: birthDate || null,
-          death_date: deathDate || null,
-        });
-        targetId = created.id;
-      } else {
-        targetId = Number(selectedId);
-        if (!targetId) throw new Error("Please select an existing person.");
-      }
-
-      if (role === "parent") {
-        await api.addParent(personId, targetId, pcType);
-      } else if (role === "child") {
-        await api.addChild(personId, targetId, pcType);
-      } else {
-        await api.addPartner(
-          personId,
-          targetId,
-          partnerType,
-          startDate || null,
-        );
-      }
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["tree"] });
-      qc.invalidateQueries({ queryKey: ["people"] });
-      qc.invalidateQueries({ queryKey: ["person", personId] });
-      onClose();
-    },
-    onError: (err: Error) => setError(err.message),
-  });
-
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    setError(null);
-    mutation.mutate();
-  }
-
-  const candidates = people.filter((p) => p.id !== personId);
-
   return (
     <Dialog
-      open={open}
+      open
       onClose={onClose}
-      title={ROLE_LABELS[role]}
-      subtitle={`For ${personName}`}
+      title={TITLES[relation]}
+      subtitle={`For ${fullName(profile.person)}`}
     >
-      <form onSubmit={handleSubmit} className="space-y-2.5">
-        <ErrorAlert message={error} />
+      {relation === "sibling" && profile.parents.length === 0 ? (
+        <p className="py-4 text-center text-sm text-ink-muted">
+          Siblings are people who share a parent. Add a parent for{" "}
+          {profile.person.first_name} first.
+        </p>
+      ) : (
+        <AddRelativeForm
+          profile={profile}
+          relation={relation}
+          onClose={onClose}
+        />
+      )}
+    </Dialog>
+  );
+}
 
-        <div className="grid grid-cols-2 rounded-xl bg-[#EFECE4] p-1">
-          {(["new", "existing"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => setMode(m)}
-              className={cn(
-                "rounded-lg py-1.5 text-xs font-medium transition-colors cursor-pointer",
-                mode === m
-                  ? "bg-white text-[#1C1917] shadow-2xs"
-                  : "text-[#57534E] hover:text-[#1C1917]",
-              )}
-            >
-              {m === "new" ? "Create New Person" : "Link Existing Person"}
-            </button>
-          ))}
-        </div>
+function AddRelativeForm({
+  profile,
+  relation,
+  onClose,
+}: {
+  profile: PersonProfile;
+  relation: RelationKind;
+  onClose: () => void;
+}) {
+  const { person, parents, partners, children, siblings } = profile;
+  const [mode, setMode] = useState<"new" | "existing">("new");
+  const [existing, setExisting] = useState<number[]>([]);
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState(
+    relation === "sibling" ? (person.last_name ?? "") : "",
+  );
+  const [birthDate, setBirthDate] = useState("");
+  const [deathDate, setDeathDate] = useState("");
+  const [gender, setGender] = useState<Gender | "">("");
+  const [parentType, setParentType] = useState<ParentChildType>("biological");
+  const [partnerType, setPartnerType] = useState<PartnershipType>("married");
+  const [startDate, setStartDate] = useState("");
+  // With one partner, they are most likely the other parent.
+  const [otherParentId, setOtherParentId] = useState(
+    partners.length === 1 ? String(partners[0].id) : "",
+  );
 
-        {mode === "new" ? (
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="First Name *">
-                <Input
-                  required
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                />
-              </Field>
-              <Field label="Last Name">
-                <Input
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                />
-              </Field>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Birth Date">
-                <Input
-                  value={birthDate}
-                  onChange={(e) => setBirthDate(e.target.value)}
-                  placeholder="YYYY-MM-DD"
-                />
-              </Field>
-              <Field label="Death Date">
-                <Input
-                  value={deathDate}
-                  onChange={(e) => setDeathDate(e.target.value)}
-                  placeholder="YYYY-MM-DD"
-                />
-              </Field>
-            </div>
-          </div>
-        ) : (
-          <Field label="Select Person">
-            <Select
-              required
-              value={selectedId}
-              onChange={(e) => setSelectedId(e.target.value)}
-            >
-              <option value="">Choose a person...</option>
-              {candidates.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {fullName(p)}
-                  {p.birth_date ? ` (b. ${p.birth_date.slice(0, 4)})` : ""}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        )}
+  const alreadyRelated = {
+    parent: parents,
+    partner: partners,
+    child: children,
+    sibling: siblings,
+  }[relation].map((p) => p.id);
 
-        {role === "partner" ? (
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Relationship Type">
-              <Select
-                value={partnerType}
-                onChange={(e) =>
-                  setPartnerType(e.target.value as PartnershipType)
-                }
-              >
-                <option value="married">Married</option>
-                <option value="partner">Partner</option>
-              </Select>
-            </Field>
-            <Field label="Start / Marriage Date">
+  const mutation = useMutation({
+    meta: INLINE_ERROR,
+    mutationFn: () =>
+      api.addRelative(person.id, {
+        relation,
+        ...(mode === "existing"
+          ? { person_id: existing[0] }
+          : {
+              person: {
+                first_name: firstName,
+                last_name: lastName,
+                birth_date: birthDate,
+                death_date: deathDate,
+                gender,
+              },
+            }),
+        ...(relation === "partner"
+          ? { partnership_type: partnerType, start_date: startDate }
+          : { parent_type: parentType }),
+        ...(relation === "child" && otherParentId
+          ? { other_parent_id: Number(otherParentId) }
+          : {}),
+      }),
+    onSuccess: (added) => {
+      onClose();
+      toastInfo(`Added ${fullName(added)}`);
+    },
+  });
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        mutation.mutate();
+      }}
+      className="space-y-2.5"
+    >
+      <ErrorAlert message={mutation.error?.message} />
+
+      <div className="grid grid-cols-2 rounded-xl bg-line-soft p-1">
+        {(["new", "existing"] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={mode === m}
+            onClick={() => setMode(m)}
+            className={cn(
+              "rounded-lg py-1.5 text-xs font-medium transition-colors cursor-pointer",
+              mode === m
+                ? "bg-white text-ink shadow-2xs"
+                : "text-ink-muted hover:text-ink",
+            )}
+          >
+            {m === "new" ? "New person" : "Someone already in the tree"}
+          </button>
+        ))}
+      </div>
+
+      {mode === "new" ? (
+        <>
+          <div className="grid grid-cols-2 gap-2.5">
+            <Field label="First Name *">
               <Input
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                placeholder="YYYY-MM-DD"
+                required
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
               />
             </Field>
+            <Field label="Last Name">
+              <Input
+                value={lastName}
+                onChange={(e) => setLastName(e.target.value)}
+              />
+            </Field>
+            <Field label="Born">
+              <DateInput value={birthDate} onChange={setBirthDate} />
+            </Field>
+            <Field label="Died">
+              <DateInput value={deathDate} onChange={setDeathDate} />
+            </Field>
           </div>
-        ) : (
-          <Field label="Relationship Type">
+          <Field label="Gender">
+            <GenderSelect value={gender} onChange={setGender} />
+          </Field>
+        </>
+      ) : (
+        <Field label="Person" group>
+          <PersonPicker
+            value={existing}
+            onChange={setExisting}
+            excludeIds={[person.id, ...alreadyRelated]}
+          />
+        </Field>
+      )}
+
+      {relation === "partner" ? (
+        <div className="grid grid-cols-2 gap-2.5">
+          <Field label="Relationship">
             <Select
-              value={pcType}
-              onChange={(e) => setPcType(e.target.value as ParentChildType)}
+              value={partnerType}
+              onChange={(e) =>
+                setPartnerType(e.target.value as PartnershipType)
+              }
             >
-              <option value="biological">Biological</option>
-              <option value="adoptive">Adoptive</option>
-              <option value="step">Step</option>
+              <option value="married">Married</option>
+              <option value="partner">Partner</option>
             </Select>
           </Field>
-        )}
-
-        <div className="flex justify-end gap-1.5 pt-1">
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            variant="primary"
-            size="sm"
-            disabled={mutation.isPending}
-          >
-            {mutation.isPending ? "Saving..." : ROLE_LABELS[role]}
-          </Button>
+          <Field label={partnerType === "married" ? "Married on" : "Since"}>
+            <DateInput value={startDate} onChange={setStartDate} />
+          </Field>
         </div>
-      </form>
-    </Dialog>
+      ) : null}
+
+      {relation === "child" && partners.length > 0 ? (
+        <Field label="Other parent">
+          <Select
+            value={otherParentId}
+            onChange={(e) => setOtherParentId(e.target.value)}
+          >
+            <option value="">Not known / not listed</option>
+            {partners.map((p) => (
+              <option key={p.id} value={p.id}>
+                {fullName(p)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      ) : null}
+
+      {relation === "parent" || relation === "child" ? (
+        <Field label="Relationship">
+          <Select
+            value={parentType}
+            onChange={(e) => setParentType(e.target.value as ParentChildType)}
+          >
+            <option value="biological">Biological</option>
+            <option value="adoptive">Adoptive</option>
+            <option value="step">Step</option>
+          </Select>
+        </Field>
+      ) : (
+        relation === "sibling" && (
+          <p className="text-xs text-ink-subtle">
+            Will share these parents: {parents.map(fullName).join(" and ")}.
+          </p>
+        )
+      )}
+
+      <FormActions
+        onCancel={onClose}
+        submitLabel={TITLES[relation]}
+        pending={mutation.isPending}
+        disabled={mode === "existing" && existing.length === 0}
+      />
+    </form>
   );
 }

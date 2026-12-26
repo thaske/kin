@@ -1,0 +1,164 @@
+import {
+  FilePlus2,
+  HelpCircle,
+  Home,
+  Leaf,
+  Maximize2,
+  Minus,
+  Plus,
+  UserPlus,
+} from "lucide-react";
+import { useState } from "react";
+import { Button } from "../components/ui/primitives";
+import { cn } from "../lib/utils";
+
+/** Bottom-left: how much of the tree is showing, Home, and the legend. */
+export function TreeStatusTray({
+  visibleCount,
+  peopleCount,
+  onHome,
+}: {
+  visibleCount: number;
+  peopleCount: number;
+  onHome?: () => void;
+}) {
+  const [legendOpen, setLegendOpen] = useState(false);
+
+  return (
+    <div className="fixed bottom-4 left-4 z-30 flex items-end gap-2">
+      <div className="relative">
+        {legendOpen ? (
+          <div className="absolute bottom-full left-0 mb-2 w-60 rounded-xl border border-line-strong bg-white/95 backdrop-blur-md p-3 text-xs text-ink-soft shadow-xl space-y-2">
+            <div className="font-semibold text-ink">Tree Legend</div>
+            <div className="flex items-center gap-2">
+              <span className="h-0.5 w-6 bg-ink-subtle inline-block" />
+              <span>Biological parent–child</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="h-0.5 w-6 border-t-2 border-dashed border-ink-subtle inline-block" />
+              <span>Adoptive / step</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="h-0.5 w-6 bg-union inline-block" />
+              <span>Married / partner</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Leaf className="h-3.5 w-3.5 text-leaf" />
+              <span>Pending hints</span>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="flex items-center gap-1 rounded-2xl border border-line-strong bg-white/92 backdrop-blur-md px-2.5 py-1.5 shadow-lg text-xs text-ink-muted">
+          <span className="font-medium text-ink tabular-nums">
+            {visibleCount < peopleCount
+              ? `${visibleCount} of ${peopleCount} shown`
+              : `${peopleCount} ${peopleCount === 1 ? "person" : "people"}`}
+          </span>
+          {onHome ? (
+            <>
+              <span className="text-line-strong mx-1">|</span>
+              <button
+                type="button"
+                onClick={onHome}
+                className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 hover:bg-hover hover:text-ink cursor-pointer"
+                title="Reset to home person"
+              >
+                <Home className="h-3.5 w-3.5" />
+                <span>Home</span>
+              </button>
+            </>
+          ) : null}
+          <span className="text-line-strong mx-1">|</span>
+          <button
+            type="button"
+            onClick={() => setLegendOpen((o) => !o)}
+            className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 hover:bg-hover hover:text-ink cursor-pointer"
+          >
+            <HelpCircle className="h-3.5 w-3.5" />
+            <span>Legend</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Bottom-right: quick add buttons and zoom. */
+export function TreeControls({
+  scale,
+  inspectorOpen,
+  onAddNote,
+  onAddPerson,
+  onZoom,
+  onFit,
+}: {
+  scale: number;
+  inspectorOpen: boolean;
+  onAddNote: () => void;
+  onAddPerson: () => void;
+  onZoom: (factor: number) => void;
+  onFit: () => void;
+}) {
+  return (
+    <div
+      className={cn(
+        "fixed bottom-4 z-30 flex items-center gap-2 transition-all duration-200",
+        inspectorOpen ? "right-[418px]" : "right-4",
+      )}
+    >
+      <div className="flex items-center gap-1 rounded-2xl border border-line-strong bg-white/92 backdrop-blur-md p-1.5 shadow-lg">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onAddNote}
+          title="Quick capture research note"
+        >
+          <FilePlus2 className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Note</span>
+        </Button>
+        <Button variant="primary" size="sm" onClick={onAddPerson}>
+          <UserPlus className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">Add Person</span>
+        </Button>
+      </div>
+
+      <div className="flex items-center gap-0.5 rounded-2xl border border-line-strong bg-white/92 backdrop-blur-md p-1.5 shadow-lg">
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => onZoom(0.82)}
+          aria-label="Zoom out"
+        >
+          <Minus className="h-3.5 w-3.5" />
+        </Button>
+        <button
+          type="button"
+          onClick={onFit}
+          className="px-2 text-[11px] font-medium text-ink-muted hover:text-ink cursor-pointer tabular-nums"
+          title="Fit tree to view"
+        >
+          {Math.round(scale * 100)}%
+        </button>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => onZoom(1.22)}
+          aria-label="Zoom in"
+        >
+          <Plus className="h-3.5 w-3.5" />
+        </Button>
+        <div className="h-4 w-px bg-line mx-0.5" />
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onFit}
+          aria-label="Fit to view"
+          title="Fit to view"
+        >
+          <Maximize2 className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+    </div>
+  );
+}

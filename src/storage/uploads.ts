@@ -1,3 +1,4 @@
+import { unlink } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { ensureDataDirs, UPLOADS_DIR } from "../db/database";
 
@@ -17,4 +18,13 @@ export async function saveUpload(file: File): Promise<string> {
 
 export function resolveUploadPath(filename: string): string {
   return join(UPLOADS_DIR, basename(filename));
+}
+
+/** Removes an upload; a file that is already gone is not an error. */
+export async function deleteUpload(filename: string): Promise<void> {
+  await unlink(resolveUploadPath(filename)).catch((err) => {
+    if (err.code !== "ENOENT") {
+      console.error(`Could not remove upload ${filename}:`, err);
+    }
+  });
 }

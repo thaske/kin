@@ -1,43 +1,28 @@
 import { inflateRawSync } from "node:zlib";
 import { getDb } from "../db/database";
-import { addFact, type FactConfidence, linkFactToNote } from "./facts";
 import {
-  addNote,
-  linkNoteToPerson,
-  type NoteKind,
-  type NoteStatus,
-} from "./notes";
+  type ParsedGedcomDate,
+  parseDateInput,
+  parseGedcomDate,
+} from "../shared/dates";
+import type {
+  FactConfidence,
+  GedcomImportMode,
+  GedcomImportResult,
+  GedcomImportSummary,
+  NoteKind,
+  NoteStatus,
+  ParentChildType,
+  PartnershipType,
+} from "../shared/types";
+import { addFact, linkFactToNote } from "./facts";
+import { addNote, linkNoteToPerson } from "./notes";
 import { createPerson, getPersonByExternalId, updatePerson } from "./people";
-import { addParentChild, addPartnership } from "./relationships";
-
-export type GedcomImportMode = "merge" | "replace";
+import { addParentChild, addPartnership, isAncestorOf } from "./relationships";
 
 export interface GedcomImportOptions {
   mode?: GedcomImportMode;
   dryRun?: boolean;
-}
-
-interface GedcomImportSummary {
-  people_created: number;
-  people_updated: number;
-  partnerships: number;
-  parent_child: number;
-  facts_created: number;
-  notes_created: number;
-  unbundled_media: number;
-}
-
-export interface GedcomImportResult {
-  mode: GedcomImportMode;
-  dry_run: boolean;
-  summary: GedcomImportSummary;
-  warnings: string[];
-}
-
-export interface ParsedGedcomDate {
-  iso: string | null;
-  raw: string;
-  isRangeOrApprox: boolean;
 }
 
 interface GedNode {
@@ -53,78 +38,11 @@ interface SourceInfo {
   author: string | null;
 }
 
-const MONTHS: Record<string, string> = {
-  jan: "01",
-  january: "01",
-  gennaio: "01",
-  janvier: "01",
-  januar: "01",
-  enero: "01",
-  feb: "02",
-  february: "02",
-  febbraio: "02",
-  fevrier: "02",
-  février: "02",
-  februar: "02",
-  febrero: "02",
-  mar: "03",
-  march: "03",
-  marzo: "03",
-  mars: "03",
-  marz: "03",
-  märz: "03",
-  apr: "04",
-  april: "04",
-  aprile: "04",
-  avril: "04",
-  abril: "04",
-  may: "05",
-  maggio: "05",
-  mai: "05",
-  mayo: "05",
-  jun: "06",
-  june: "06",
-  giugno: "06",
-  juin: "06",
-  juni: "06",
-  junio: "06",
-  jul: "07",
-  july: "07",
-  luglio: "07",
-  juillet: "07",
-  juli: "07",
-  julio: "07",
-  aug: "08",
-  august: "08",
-  agosto: "08",
-  aout: "08",
-  août: "08",
-  sep: "09",
-  sept: "09",
-  september: "09",
-  settembre: "09",
-  septembre: "09",
-  septiembre: "09",
-  oct: "10",
-  october: "10",
-  ottobre: "10",
-  octobre: "10",
-  oktober: "10",
-  octubre: "10",
-  nov: "11",
-  november: "11",
-  novembre: "11",
-  noviembre: "11",
-  dec: "12",
-  december: "12",
-  dicembre: "12",
-  decembre: "12",
-  décembre: "12",
-  dezember: "12",
-  diciembre: "12",
-};
+/** EVEN types Kin writes on export for details GEDCOM has no tag for. */
+export const PARTNERSHIP_EVENT = "Partnership";
+export const PARTNERSHIP_END_EVENT = "Partnership ended";
 
-const EVENT_TAG_MAP: Record<string, string> = {
+export const EVENT_TAG_MAP: Record<string, string> = {
   RESI: "residence",
   BURI: "burial",
   _MILT: "military",
@@ -133,75 +51,6 @@ const EVENT_TAG_MAP: Record<string, string> = {
   BAPM: "baptism",
   MARR: "marriage",
 };
-
-function parseSlashDate(s: string): string | null {
-  const slash = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (!slash) return null;
-  const n1 = Number(slash[1]);
-  const n2 = Number(slash[2]);
-  const [day, month] = n2 > 12 && n1 <= 12 ? [n2, n1] : [n1, n2];
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-  return `${slash[3]}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-}
-
-function parseNamedMonthDate(s: string): string | null {
-  const dmy = s.match(/^(\d{1,2})\s+([\p{L}]+)\.?\s+(\d{4})$/u);
-  if (dmy) {
-    const mon = MONTHS[dmy[2].toLowerCase()];
-    if (mon) return `${dmy[3]}-${mon}-${dmy[1].padStart(2, "0")}`;
-  }
-  const my = s.match(/^([\p{L}]+)\.?\s+(\d{4})$/u);
-  if (my) {
-    const mon = MONTHS[my[1].toLowerCase()];
-    if (mon) return `${my[2]}-${mon}`;
-  }
-  return null;
-}
-
-function parseSingleDate(raw: string): string | null {
-  const s = raw.trim();
-  if (!s) return null;
-  if (/^\d{4}(-\d{2}(-\d{2})?)?$/.test(s)) return s;
-  return parseSlashDate(s) ?? parseNamedMonthDate(s);
-}
-
-export function parseGedcomDate(raw: string | undefined): ParsedGedcomDate {
-  const trimmed = (raw ?? "").trim();
-  if (!trimmed) return { iso: null, raw: "", isRangeOrApprox: false };
-
-  const direct = parseSingleDate(trimmed);
-  if (direct) return { iso: direct, raw: trimmed, isRangeOrApprox: false };
-
-  const qualMatch = trimmed.match(
-    /^(?:abt\.?|about|bef\.?|before|aft\.?|after|est\.?|cal\.?|circa|c\.)\s+(.+)$/i,
-  );
-  if (qualMatch) {
-    return {
-      iso: parseSingleDate(qualMatch[1]),
-      raw: trimmed,
-      isRangeOrApprox: true,
-    };
-  }
-
-  const betMatch = trimmed.match(/^(?:bet\.?|between)\s+(.+?)\s+and\s+(.+)$/i);
-  if (betMatch) {
-    const startIso = parseSingleDate(betMatch[1]);
-    if (startIso) return { iso: startIso, raw: trimmed, isRangeOrApprox: true };
-  }
-
-  const rangeMatch = trimmed.match(/^(.+?)\s*[-–]\s*(.+)$/);
-  if (rangeMatch) {
-    const startIso = parseSingleDate(rangeMatch[1]);
-    if (startIso) return { iso: startIso, raw: trimmed, isRangeOrApprox: true };
-  }
-
-  const yearMatch = trimmed.match(/\b(\d{4})\b/);
-  return {
-    iso: yearMatch ? yearMatch[1] : null,
-    raw: trimmed,
-    isRangeOrApprox: true,
-  };
-}
 
 function isZipSignature(bytes: Uint8Array): boolean {
   return (
@@ -373,6 +222,23 @@ function parseNameNode(node: GedNode): {
   return { first_name: first, last_name: last || null, full };
 }
 
+/** Keeps "about 1890" as approximate; other qualifiers live on in the vital fact. */
+function personDate(parsed: ParsedGedcomDate): string | null {
+  return parseDateInput(parsed.raw) ?? parsed.iso;
+}
+
+/** Date of a Kin-exported family event, or undefined when it is absent. */
+function familyEventDate(
+  fam: GedNode,
+  type: string,
+): string | null | undefined {
+  const event = allChildren(fam, "EVEN").find(
+    (e) => getText(firstChild(e, "TYPE")) === type,
+  );
+  if (!event) return undefined;
+  return personDate(parseGedcomDate(firstChild(event, "DATE")?.value));
+}
+
 function clearDatabaseTables(): void {
   getDb().exec(`
     DELETE FROM fact_notes;
@@ -393,6 +259,8 @@ class GedcomImporter {
   readonly noteCache = new Map<string, number>();
   readonly factCache = new Map<string, number>();
   readonly indiToId = new Map<string, number>();
+  /** Non-biological links from FAMC/PEDI, keyed by "child xref|family xref". */
+  readonly pedigrees = new Map<string, ParentChildType>();
   readonly warnings: string[] = [];
   readonly summary: GedcomImportSummary;
   private nextVirtualId = -1;
@@ -834,6 +702,19 @@ class GedcomImporter {
     }
   }
 
+  /** Notes adoptive and step links, applied when the family is imported. */
+  private rememberPedigrees(indi: GedNode): void {
+    for (const famc of allChildren(indi, "FAMC")) {
+      const pedigree = getText(firstChild(famc, "PEDI")).toLowerCase();
+      if (pedigree === "adopted" || pedigree === "step") {
+        this.pedigrees.set(
+          `${indi.xref}|${famc.value.trim()}`,
+          pedigree === "adopted" ? "adoptive" : "step",
+        );
+      }
+    }
+  }
+
   importIndividual(indi: GedNode): void {
     if (!indi.xref) return;
     const nameNodes = allChildren(indi, "NAME");
@@ -866,11 +747,12 @@ class GedcomImporter {
     const personId = this.upsertIndividual(
       indi.xref,
       primaryName,
-      birtDate.iso,
-      deatDate.iso,
+      personDate(birtDate),
+      personDate(deatDate),
       gender,
     );
     this.indiToId.set(indi.xref, personId);
+    this.rememberPedigrees(indi);
 
     const seenNames = new Set<string>([primaryName.full.toLowerCase()]);
     for (const altNode of nameNodes.slice(1)) {
@@ -936,12 +818,21 @@ class GedcomImporter {
 
   private linkFamilyChildren(fam: GedNode, parentIds: number[]): void {
     for (const chil of allChildren(fam, "CHIL")) {
-      const chilId = this.indiToId.get(chil.value.trim());
+      const childXref = chil.value.trim();
+      const chilId = this.indiToId.get(childXref);
       if (chilId === undefined) continue;
+      const type =
+        this.pedigrees.get(`${childXref}|${fam.xref}`) ?? "biological";
       for (const parentId of parentIds) {
+        if (parentId === chilId || isAncestorOf(chilId, parentId)) {
+          this.warnings.push(
+            `Skipped a parent link in family ${fam.xref ?? ""}: ${childXref} would become their own ancestor.`,
+          );
+          continue;
+        }
         this.summary.parent_child++;
         if (!this.dryRun) {
-          addParentChild(parentId, chilId, "biological", "user");
+          addParentChild(parentId, chilId, type, "user");
         }
       }
     }
@@ -961,7 +852,16 @@ class GedcomImporter {
       );
       this.summary.partnerships++;
       if (!this.dryRun) {
-        addPartnership(husbId, wifeId, "married", marrDate.iso, null);
+        const partneredOn = familyEventDate(fam, PARTNERSHIP_EVENT);
+        const type: PartnershipType =
+          !marr && partneredOn !== undefined ? "partner" : "married";
+        addPartnership(
+          husbId,
+          wifeId,
+          type,
+          partneredOn ?? personDate(marrDate),
+          familyEventDate(fam, PARTNERSHIP_END_EVENT) ?? null,
+        );
       }
       this.importFamilyMarriage(marr, husbId, wifeId, marrDate);
     }

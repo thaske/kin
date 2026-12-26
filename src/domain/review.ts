@@ -1,27 +1,40 @@
 import { getDb } from "../db/database";
-import type { Fact, FactConfidence } from "./facts";
-import type { CreatedBy } from "./validation";
+import type { Fact, PendingReviewItem } from "../shared/types";
 
-export interface PendingReviewItem {
-  fact_id: number;
-  person_id: number;
-  person_name: string;
-  type: string;
-  value: string;
-  date: string | null;
-  place: string | null;
-  confidence: FactConfidence;
-  created_by: CreatedBy;
-  note_id: number | null;
-  note_title: string | null;
-  note_body: string | null;
-  note_source: string | null;
-}
+type PendingFact = Omit<PendingReviewItem, "notes">;
+type LinkedNote = PendingReviewItem["notes"][number] & { fact_id: number };
 
 export function getPendingReview(): PendingReviewItem[] {
-  return getDb()
-    .query<PendingReviewItem, []>(`SELECT * FROM v_pending_review`)
+  const db = getDb();
+  const facts = db
+    .query<PendingFact, []>(
+      `SELECT f.id AS fact_id, f.person_id,
+              TRIM(p.first_name || ' ' || COALESCE(p.last_name, '')) AS person_name,
+              f.type, f.value, f.date, f.place, f.confidence, f.created_by
+       FROM facts f
+       JOIN people p ON p.id = f.person_id
+       WHERE f.created_by = 'agent' AND f.confidence = 'proposed'
+       ORDER BY f.id DESC`,
+    )
     .all();
+  const notes = db
+    .query<LinkedNote, []>(
+      `SELECT fn.fact_id, n.id, n.title, n.body, n.source
+       FROM fact_notes fn
+       JOIN facts f ON f.id = fn.fact_id
+       JOIN notes n ON n.id = fn.note_id
+       WHERE f.created_by = 'agent' AND f.confidence = 'proposed'
+       ORDER BY n.id DESC`,
+    )
+    .all();
+
+  const notesByFact = Map.groupBy(notes, (note) => note.fact_id);
+  return facts.map((fact) => ({
+    ...fact,
+    notes: (notesByFact.get(fact.fact_id) ?? []).map(
+      ({ id, title, body, source }) => ({ id, title, body, source }),
+    ),
+  }));
 }
 
 export function getPendingReviewCount(): number {

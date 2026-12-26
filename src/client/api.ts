@@ -1,139 +1,73 @@
-type CreatedBy = "user" | "agent";
-export type ParentChildType = "biological" | "adoptive" | "step";
-export type PartnershipType = "married" | "partner";
-export type NoteKind = "hearsay" | "lead" | "evidence";
-export type NoteStatus = "inbox" | "researching" | "processed" | "disproved";
-export type FactConfidence = "proposed" | "unverified" | "likely" | "verified";
-export type Gender = "male" | "female" | "other";
+import type {
+  Fact,
+  FactConfidence,
+  GedcomImportResult,
+  InboxNote,
+  Note,
+  NoteKind,
+  NoteStatus,
+  ParentChildType,
+  Partnership,
+  PartnershipType,
+  PendingReviewItem,
+  Person,
+  PersonProfile,
+  PersonSummary,
+  RelationKind,
+  TreeData,
+} from "../shared/types";
 
-export interface Person {
-  id: number;
-  first_name: string;
-  last_name: string | null;
-  birth_date: string | null;
-  death_date: string | null;
-  bio: string | null;
-  photo_path: string | null;
-  gender: Gender | null;
-  created_by: CreatedBy;
-}
+/** Plain links: the browser downloads the response. */
+export const BACKUP_URL = "/api/backup";
+export const GEDCOM_EXPORT_URL = "/api/export/gedcom";
 
-export interface PersonSummary extends Person {
-  fact_count: number;
-  note_count: number;
-}
+type Ok = { ok: boolean };
 
-export interface RelatedPerson extends Person {
-  relation_type: string;
-  partnership_id?: number;
-  start_date?: string | null;
-  end_date?: string | null;
-}
-
-export interface FactWithNotes {
-  id: number;
-  person_id: number;
+export interface FactInput {
   type: string;
   value: string;
   date: string | null;
   place: string | null;
   confidence: FactConfidence;
-  created_by: CreatedBy;
-  notes: Array<{ id: number; title: string | null; kind: NoteKind }>;
 }
 
-export interface Note {
-  id: number;
-  title: string | null;
+export interface NoteInput {
+  title: string;
   body: string;
   source: string | null;
   kind: NoteKind;
   status: NoteStatus;
-  file_path: string | null;
-  created_at: string;
 }
 
-export interface InboxNote extends Note {
-  tagged_people: string | null;
-  tagged_person_ids?: string | null;
+/** Either an existing person (`person_id`) or details for a new one. */
+export interface RelativeInput {
+  relation: RelationKind;
+  person_id?: number;
+  person?: {
+    first_name: string;
+    last_name?: string;
+    birth_date?: string;
+    death_date?: string;
+    gender?: string;
+  };
+  parent_type?: ParentChildType;
+  partnership_type?: PartnershipType;
+  start_date?: string;
+  end_date?: string;
+  other_parent_id?: number;
 }
 
-export interface PersonProfile {
-  person: Person;
-  parents: RelatedPerson[];
-  children: RelatedPerson[];
-  partners: RelatedPerson[];
-  siblings: RelatedPerson[];
-  facts: FactWithNotes[];
-  notes: Note[];
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
 }
 
-export interface TreePerson {
-  id: number;
-  first_name: string;
-  last_name: string | null;
-  birth_date: string | null;
-  death_date: string | null;
-  photo_path: string | null;
-  gender: Gender | null;
-  fact_count: number;
-  note_count: number;
-  pending_hint_count: number;
-}
-
-export interface ParentChildEdge {
-  parent_id: number;
-  child_id: number;
-  type: ParentChildType;
-  created_by: CreatedBy;
-}
-
-export interface Partnership {
-  id: number;
-  person_a_id: number;
-  person_b_id: number;
-  type: PartnershipType;
-  start_date: string | null;
-  end_date: string | null;
-}
-
-export interface TreeData {
-  people: TreePerson[];
-  parent_child: ParentChildEdge[];
-  partnerships: Partnership[];
-}
-
-interface GedcomImportSummary {
-  people_created: number;
-  people_updated: number;
-  partnerships: number;
-  parent_child: number;
-  facts_created: number;
-  notes_created: number;
-  unbundled_media: number;
-}
-
-export interface GedcomImportResult {
-  mode: "merge" | "replace";
-  dry_run: boolean;
-  summary: GedcomImportSummary;
-  warnings: string[];
-}
-
-export interface PendingReviewItem {
-  fact_id: number;
-  person_id: number;
-  person_name: string;
-  type: string;
-  value: string;
-  date: string | null;
-  place: string | null;
-  confidence: FactConfidence;
-  created_by: CreatedBy;
-  note_id: number | null;
-  note_title: string | null;
-  note_body: string | null;
-  note_source: string | null;
+export function isNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -146,7 +80,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     } catch {
       // ignore non-json error body
     }
-    throw new Error(message);
+    throw new ApiError(message, res.status);
   }
   return (await res.json()) as T;
 }
@@ -166,49 +100,38 @@ function jsonRequest<T>(
 export const api = {
   getTree: () => request<TreeData>("/api/tree"),
 
-  listPeople: (q?: string) =>
-    request<PersonSummary[]>(
-      q ? `/api/people?q=${encodeURIComponent(q)}` : "/api/people",
-    ),
+  listPeople: () => request<PersonSummary[]>("/api/people"),
 
   getPerson: (id: number) => request<PersonProfile>(`/api/people/${id}`),
 
-  createPerson: (data: FormData | Record<string, unknown>) =>
-    data instanceof FormData
-      ? request<Person>("/api/people", { method: "POST", body: data })
-      : jsonRequest<Person>("/api/people", "POST", data),
+  createPerson: (data: FormData) =>
+    request<Person>("/api/people", { method: "POST", body: data }),
 
-  updatePerson: (id: number, data: FormData | Record<string, unknown>) =>
-    data instanceof FormData
-      ? request<Person>(`/api/people/${id}`, { method: "PATCH", body: data })
-      : jsonRequest<Person>(`/api/people/${id}`, "PATCH", data),
+  updatePerson: (id: number, data: FormData) =>
+    request<Person>(`/api/people/${id}`, { method: "PATCH", body: data }),
 
-  deletePerson: (id: number) =>
-    jsonRequest<{ ok: boolean }>(`/api/people/${id}`, "DELETE"),
+  addRelative: (personId: number, data: RelativeInput) =>
+    jsonRequest<Person>(`/api/people/${personId}/relatives`, "POST", data),
+
+  deletePerson: (id: number) => jsonRequest<Ok>(`/api/people/${id}`, "DELETE"),
 
   addParent: (childId: number, parentId: number, type: ParentChildType) =>
-    jsonRequest<{ ok: boolean }>(`/api/people/${childId}/parents`, "POST", {
+    jsonRequest<Ok>(`/api/people/${childId}/parents`, "POST", {
       parent_id: parentId,
       type,
     }),
 
   removeParent: (childId: number, parentId: number) =>
-    jsonRequest<{ ok: boolean }>(
-      `/api/people/${childId}/parents/${parentId}`,
-      "DELETE",
-    ),
+    jsonRequest<Ok>(`/api/people/${childId}/parents/${parentId}`, "DELETE"),
 
   addChild: (parentId: number, childId: number, type: ParentChildType) =>
-    jsonRequest<{ ok: boolean }>(`/api/people/${parentId}/children`, "POST", {
+    jsonRequest<Ok>(`/api/people/${parentId}/children`, "POST", {
       child_id: childId,
       type,
     }),
 
   removeChild: (parentId: number, childId: number) =>
-    jsonRequest<{ ok: boolean }>(
-      `/api/people/${parentId}/children/${childId}`,
-      "DELETE",
-    ),
+    jsonRequest<Ok>(`/api/people/${parentId}/children/${childId}`, "DELETE"),
 
   addPartner: (
     personId: number,
@@ -225,70 +148,56 @@ export const api = {
     }),
 
   removePartner: (personId: number, partnershipId: number) =>
-    jsonRequest<{ ok: boolean }>(
+    jsonRequest<Ok>(
       `/api/people/${personId}/partners/${partnershipId}`,
       "DELETE",
     ),
 
   addFact: (
     personId: number,
-    data: {
-      type: string;
-      value: string;
-      date?: string | null;
-      place?: string | null;
-      confidence?: FactConfidence;
-      note_ids?: number[];
-    },
-  ) => jsonRequest(`/api/people/${personId}/facts`, "POST", data),
+    data: FactInput & { note_ids?: number[]; created_by?: string },
+  ) => jsonRequest<Fact>(`/api/people/${personId}/facts`, "POST", data),
+
+  updateFact: (factId: number, data: Partial<FactInput>) =>
+    jsonRequest<Fact>(`/api/facts/${factId}`, "PATCH", data),
 
   deleteFact: (factId: number) =>
-    jsonRequest<{ ok: boolean }>(`/api/facts/${factId}`, "DELETE"),
+    jsonRequest<Ok>(`/api/facts/${factId}`, "DELETE"),
 
   linkFactToNote: (factId: number, noteId: number) =>
-    jsonRequest<{ ok: boolean }>(`/api/facts/${factId}/notes`, "POST", {
+    jsonRequest<Ok>(`/api/facts/${factId}/notes`, "POST", {
       note_id: noteId,
     }),
 
-  listNotes: (params?: { status?: string; kind?: string; q?: string }) => {
-    const qs = new URLSearchParams();
-    if (params?.status) qs.set("status", params.status);
-    if (params?.kind) qs.set("kind", params.kind);
-    if (params?.q) qs.set("q", params.q);
-    const suffix = qs.toString() ? `?${qs.toString()}` : "";
-    return request<InboxNote[]>(`/api/notes${suffix}`);
-  },
+  listNotes: () => request<InboxNote[]>("/api/notes"),
 
-  createNote: (data: FormData | Record<string, unknown>) =>
-    data instanceof FormData
-      ? request<Note>("/api/notes", { method: "POST", body: data })
-      : jsonRequest<Note>("/api/notes", "POST", data),
+  createNote: (data: FormData) =>
+    request<Note>("/api/notes", { method: "POST", body: data }),
 
-  updateNoteStatus: (noteId: number, status: NoteStatus) =>
-    jsonRequest<InboxNote>(`/api/notes/${noteId}/status`, "PATCH", { status }),
+  updateNote: (noteId: number, data: Partial<NoteInput>) =>
+    jsonRequest<InboxNote>(`/api/notes/${noteId}`, "PATCH", data),
 
   tagNotePerson: (noteId: number, personId: number) =>
-    jsonRequest<{ ok: boolean }>(`/api/notes/${noteId}/people`, "POST", {
+    jsonRequest<Ok>(`/api/notes/${noteId}/people`, "POST", {
       person_id: personId,
     }),
 
   untagNotePerson: (noteId: number, personId: number) =>
-    jsonRequest<{ ok: boolean }>(
-      `/api/notes/${noteId}/people/${personId}`,
-      "DELETE",
-    ),
+    jsonRequest<Ok>(`/api/notes/${noteId}/people/${personId}`, "DELETE"),
 
   deleteNote: (noteId: number) =>
-    jsonRequest<{ ok: boolean }>(`/api/notes/${noteId}`, "DELETE"),
+    jsonRequest<Ok>(`/api/notes/${noteId}`, "DELETE"),
 
   getReview: () =>
     request<{ items: PendingReviewItem[]; count: number }>("/api/review"),
+
+  getReviewCount: () => request<{ count: number }>("/api/review/count"),
 
   approveReview: (factId: number, confidence: "likely" | "unverified") =>
     jsonRequest(`/api/review/${factId}/approve`, "POST", { confidence }),
 
   rejectReview: (factId: number) =>
-    jsonRequest<{ ok: boolean }>(`/api/review/${factId}/reject`, "POST"),
+    jsonRequest<Ok>(`/api/review/${factId}/reject`, "POST"),
 
   importGedcom: (form: FormData) =>
     request<GedcomImportResult>("/api/import/gedcom", {

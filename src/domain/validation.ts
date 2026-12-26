@@ -1,7 +1,5 @@
-const PARTIAL_ISO_DATE_RE = /^\d{4}(-\d{2}(-\d{2})?)?$/;
-
-export type CreatedBy = "user" | "agent";
-export type Gender = "male" | "female" | "other";
+import { parseDateInput } from "../shared/dates";
+import type { CreatedBy, Gender } from "../shared/types";
 
 export const VALID_CREATED_BY = new Set<CreatedBy>(["user", "agent"]);
 
@@ -45,10 +43,11 @@ export function parsePartialDate(
 ): string | null {
   const cleaned = cleanText(value);
   if (!cleaned) return null;
-  if (!PARTIAL_ISO_DATE_RE.test(cleaned)) {
+  const date = parseDateInput(cleaned);
+  if (!date) {
     throw new Error(
-      `Invalid ${field} "${cleaned}". Use ISO partial format: YYYY, YYYY-MM, or YYYY-MM-DD.`,
+      `Can't read ${field.replace("_", " ")} "${cleaned}". Try 1950, June 1950, 12 Jun 1950, 1950-06-12 or about 1950.`,
     );
   }
-  return cleaned;
+  return date;
 }

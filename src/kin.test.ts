@@ -1,5 +1,6 @@
+import { Database } from "bun:sqlite";
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -8,6 +9,9 @@ process.env.KIN_DATA_DIR = tempDir;
 
 const domain = await import("./domain");
 const { app } = await import("./server");
+const { formatDate, parseDateInput, parseGedcomDate } = await import(
+  "./shared/dates"
+);
 const {
   buildTreeGraph,
   createFocusHistory,
@@ -50,8 +54,8 @@ describe("domain invariants", () => {
     });
 
     expect(() =>
-      domain.createPerson({ first_name: "Bad", birth_date: "May 1940" }),
-    ).toThrow(/ISO partial format/);
+      domain.createPerson({ first_name: "Bad", birth_date: "sometime" }),
+    ).toThrow(/Can't read birth date/);
 
     expect(() => domain.addParentChild(alice.id, alice.id)).toThrow(
       /own parent/,
@@ -169,7 +173,7 @@ describe("web API & SPA routes", () => {
     const [alice] = domain.listPeople("Alice");
     const [note] = domain.getResearchInbox();
 
-    const statusRes = await app.request(`/api/notes/${note.id}/status`, {
+    const statusRes = await app.request(`/api/notes/${note.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status: "researching" }),
@@ -291,18 +295,16 @@ const SAMPLE_GEDCOM = `0 HEAD
 
 describe("GEDCOM import", () => {
   test("normalizes English, Italian, slash, range, and qualified dates", () => {
-    expect(domain.parseGedcomDate("4 Feb 2004").iso).toBe("2004-02-04");
-    expect(domain.parseGedcomDate("8 maggio 1871").iso).toBe("1871-05-08");
-    expect(domain.parseGedcomDate("25/08/1908").iso).toBe("1908-08-25");
-    expect(domain.parseGedcomDate("Bef. 21 Oct 1931")).toEqual({
+    expect(parseGedcomDate("4 Feb 2004").iso).toBe("2004-02-04");
+    expect(parseGedcomDate("8 maggio 1871").iso).toBe("1871-05-08");
+    expect(parseGedcomDate("25/08/1908").iso).toBe("1908-08-25");
+    expect(parseGedcomDate("Bef. 21 Oct 1931")).toEqual({
       iso: "1931-10-21",
       raw: "Bef. 21 Oct 1931",
       isRangeOrApprox: true,
     });
-    expect(domain.parseGedcomDate("3 Feb 1941-9 Nov 1944").iso).toBe(
-      "1941-02-03",
-    );
-    expect(domain.parseGedcomDate("unknown").iso).toBeNull();
+    expect(parseGedcomDate("3 Feb 1941-9 Nov 1944").iso).toBe("1941-02-03");
+    expect(parseGedcomDate("unknown").iso).toBeNull();
   });
 
   test("supports dry-run, merge idempotency, replace, and zip upload API", async () => {
@@ -1524,5 +1526,256 @@ describe("tree visibility, expand/collapse, and layout", () => {
     );
     expect(culled.length).toBeLessThan(layout.nodes.length);
     expect(culled.some((n) => n.personId === farSelectedId)).toBe(true);
+  });
+});
+
+describe("dates", () => {
+  test("accepts natural dates, keeps approximation, rejects impossible ones", () => {
+    const accepted: Array<[string, string, string]> = [
+      ["1950", "1950", "1950"],
+      ["june 1950", "1950-06", "Jun 1950"],
+      ["12 Jun 1950", "1950-06-12", "12 Jun 1950"],
+      ["June 12, 1950", "1950-06-12", "12 Jun 1950"],
+      ["about 1890", "1890~", "about 1890"],
+      ["c1890", "1890~", "about 1890"],
+      ["1890~", "1890~", "about 1890"],
+      ["2000-02-29", "2000-02-29", "29 Feb 2000"],
+    ];
+    for (const [input, stored, shown] of accepted) {
+      expect(parseDateInput(input)).toBe(stored);
+      expect(formatDate(stored)).toBe(shown);
+      expect(parseDateInput(shown)).toBe(stored);
+    }
+    for (const bad of [
+      "1950-13",
+      "1950-02-31",
+      "1900-02-29",
+      "31 Apr 1950",
+      "before 1950",
+      "1950-1955",
+      "unknown",
+    ]) {
+      expect(parseDateInput(bad)).toBeNull();
+    }
+  });
+});
+
+const postJson = (path: string, body: unknown, method = "POST") =>
+  app.request(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+describe("relatives", () => {
+  test("creates and links in one step, or saves nothing", async () => {
+    const mum = domain.createPerson({ first_name: "Mum" });
+    const dad = domain.createPerson({ first_name: "Dad" });
+    const added = await postJson(`/api/people/${mum.id}/relatives`, {
+      relation: "child",
+      person: { first_name: "Kid" },
+      other_parent_id: dad.id,
+    });
+    expect(added.status).toBe(201);
+    const kid = (await added.json()) as { id: number };
+    expect(
+      domain
+        .getParentsOf(kid.id)
+        .map((p) => p.id)
+        .sort(),
+    ).toEqual([mum.id, dad.id].sort());
+
+    const sibling = domain.addRelative(kid.id, {
+      relation: "sibling",
+      person: { first_name: "Sib" },
+    });
+    expect(domain.getParentsOf(sibling.id)).toHaveLength(2);
+
+    const before = domain.listPeople().length;
+    const failed = await postJson(`/api/people/${mum.id}/relatives`, {
+      relation: "sibling",
+      person: { first_name: "Orphan" },
+    });
+    expect(failed.status).toBe(400);
+    expect(domain.listPeople()).toHaveLength(before);
+  });
+
+  test("rejects parent cycles", () => {
+    const [a, b, c] = ["A", "B", "C"].map((first_name) =>
+      domain.createPerson({ first_name }),
+    );
+    domain.addParentChild(a.id, b.id);
+    domain.addParentChild(b.id, c.id);
+    expect(() => domain.addParentChild(c.id, a.id)).toThrow(/own ancestor/);
+    domain.addParentChild(a.id, b.id, "adoptive"); // changing the type is fine
+  });
+});
+
+describe("API input, uploads and downloads", () => {
+  test("hints with several notes appear once", () => {
+    const person = domain.createPerson({ first_name: "Hinted" });
+    const notes = ["one", "two"].map((body) => domain.addNote({ body }));
+    const fact = domain.proposeFact({
+      person_id: person.id,
+      type: "birth",
+      value: "Rome",
+      note_id: notes[0].id,
+    });
+    domain.linkFactToNote(fact.id, notes[1].id);
+    const hints = domain
+      .getPendingReview()
+      .filter((h) => h.fact_id === fact.id);
+    expect(hints).toHaveLength(1);
+    expect(hints[0].notes.map((n) => n.body).sort()).toEqual(["one", "two"]);
+  });
+
+  test("edits facts and notes, and explains bad input", async () => {
+    const person = domain.createPerson({ first_name: "Edit" });
+    const fact = domain.addFact({
+      person_id: person.id,
+      type: "job",
+      value: "Baker",
+      place: "Lucca",
+    });
+    const edited = await postJson(
+      `/api/facts/${fact.id}`,
+      { date: "about 1890", place: null },
+      "PATCH",
+    );
+    expect(await edited.json()).toMatchObject({
+      value: "Baker",
+      date: "1890~",
+      place: null,
+    });
+
+    const note = domain.addNote({ body: "old", title: "Keep" });
+    await postJson(`/api/notes/${note.id}`, { body: "new" }, "PATCH");
+    expect(domain.searchNotes("new")[0]).toMatchObject({
+      id: note.id,
+      title: "Keep",
+    });
+
+    for (const [path, body] of [
+      ["/api/people", {}],
+      ["/api/people/nope/facts", { type: "job", value: "x" }],
+      ["/api/notes", { body: "x", kind: "nope" }],
+    ] as const) {
+      expect((await postJson(path, body)).status).toBe(400);
+    }
+    const broken = await app.request("/api/people", {
+      method: "POST",
+      body: "{",
+    });
+    expect(broken.status).toBe(400);
+  });
+
+  test("replaced and orphaned uploads are removed from disk", async () => {
+    const uploads = () => readdirSync(join(tempDir, "uploads"));
+    const start = uploads().length;
+    const send = (path: string, method: string, fields: object) => {
+      const form = new FormData();
+      for (const [key, value] of Object.entries(fields)) form.set(key, value);
+      return app.request(path, { method, body: form });
+    };
+    const image = (name: string) =>
+      new File(["x"], name, { type: "image/png" });
+
+    const created = await send("/api/people", "POST", {
+      first_name: "Pic",
+      photo: image("a.png"),
+    });
+    const { id } = (await created.json()) as { id: number };
+    expect(uploads()).toHaveLength(start + 1);
+
+    const path = `/api/people/${id}`;
+    await send(path, "PATCH", { photo: image("b.png") });
+    expect(uploads()).toHaveLength(start + 1);
+    const bad = await send(path, "PATCH", {
+      photo: image("c.png"),
+      birth_date: "nope",
+    });
+    expect(bad.status).toBe(400);
+    const notImage = await send(path, "PATCH", {
+      photo: new File(["x"], "x.html", { type: "text/html" }),
+    });
+    expect(notImage.status).toBe(400);
+    expect(uploads()).toHaveLength(start + 1);
+
+    await app.request(path, { method: "DELETE" });
+    expect(uploads()).toHaveLength(start);
+  });
+
+  test("backup holds a readable database", async () => {
+    const res = await app.request("/api/backup");
+    expect(res.status).toBe(200);
+    const files = await new Bun.Archive(await res.blob()).files();
+    const db = Database.deserialize(
+      await (files.get("family.db") as File).bytes(),
+    );
+    const row = db.query("SELECT COUNT(*) AS n FROM people").get();
+    expect(row).toEqual({ n: domain.listPeople().length });
+  });
+});
+
+describe("GEDCOM export", () => {
+  test("round-trips people, families, dates and long notes", () => {
+    const longBody = `${"word ".repeat(120)}end\nsecond line`;
+    const pa = domain.createPerson({
+      first_name: "Exp Pa",
+      last_name: "Port",
+      gender: "male",
+      birth_date: "about 1890",
+      death_date: "1950-06-12",
+    });
+    const ma = domain.createPerson({ first_name: "Exp Ma", gender: "female" });
+    const kid = domain.createPerson({ first_name: "Exp Kid", bio: longBody });
+    domain.addPartnership(pa.id, ma.id, "partner", "1910", "1930-02");
+    domain.addParentChild(pa.id, kid.id, "adoptive");
+    domain.addParentChild(ma.id, kid.id, "biological");
+    domain.addFact({
+      person_id: pa.id,
+      type: "job",
+      value: "Baker",
+      date: "1912",
+      place: "Lucca",
+    });
+
+    const text = domain.exportGedcom();
+    expect(text).toContain("2 DATE ABT 1890");
+    expect(Math.max(...text.split("\n").map((l) => l.length))).toBeLessThan(
+      256,
+    );
+
+    domain.importGedcom(text, { mode: "replace" });
+    const people = new Map(domain.listPeople().map((p) => [p.first_name, p]));
+    const pa2 = people.get("Exp Pa");
+    const kid2 = people.get("Exp Kid");
+    if (!pa2 || !kid2) throw new Error("People were lost in the round trip.");
+    expect(pa2).toMatchObject({
+      last_name: "Port",
+      gender: "male",
+      birth_date: "1890~",
+      death_date: "1950-06-12",
+    });
+    const parentTypes = Object.fromEntries(
+      domain.getParentsOf(kid2.id).map((p) => [p.first_name, p.relation_type]),
+    );
+    expect(parentTypes).toEqual({
+      "Exp Pa": "adoptive",
+      "Exp Ma": "biological",
+    });
+    const partnership = domain
+      .listPartnerships()
+      .find((p) => [p.person_a_id, p.person_b_id].includes(pa2.id));
+    expect(partnership).toMatchObject({
+      type: "partner",
+      start_date: "1910",
+      end_date: "1930-02",
+    });
+    const profile = JSON.stringify(domain.getPersonProfile(kid2.id));
+    expect(profile).toContain(JSON.stringify(longBody).slice(1, -1));
+    expect(
+      domain.listFactsForPerson(pa2.id).find((f) => f.value === "Baker"),
+    ).toMatchObject({ date: "1912", place: "Lucca" });
   });
 });

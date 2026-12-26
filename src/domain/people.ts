@@ -1,32 +1,13 @@
 import { getDb } from "../db/database";
+import type { CreatedBy, Gender, Person, PersonSummary } from "../shared/types";
 import {
   assertOneOf,
-  type CreatedBy,
   cleanText,
-  type Gender,
   parseGender,
   parsePartialDate,
   requireText,
   VALID_CREATED_BY,
 } from "./validation";
-
-export interface Person {
-  id: number;
-  first_name: string;
-  last_name: string | null;
-  birth_date: string | null;
-  death_date: string | null;
-  bio: string | null;
-  photo_path: string | null;
-  gender: Gender | null;
-  external_id: string | null;
-  created_by: CreatedBy;
-}
-
-export interface PersonSummary extends Person {
-  fact_count: number;
-  note_count: number;
-}
 
 export interface CreatePersonInput {
   first_name: string;
@@ -197,4 +178,15 @@ export function updatePerson(id: number, input: UpdatePersonInput): Person {
 
 export function deletePerson(id: number): void {
   getDb().query(`DELETE FROM people WHERE id = ?`).run(id);
+}
+
+/** Whether any person photo or note attachment still points at this upload. */
+export function isUploadInUse(filename: string): boolean {
+  const row = getDb()
+    .query<{ used: number }, [string, string]>(
+      `SELECT EXISTS(SELECT 1 FROM people WHERE photo_path = ?)
+           OR EXISTS(SELECT 1 FROM notes WHERE file_path = ?) AS used`,
+    )
+    .get(filename, filename);
+  return row?.used === 1;
 }

@@ -1,14 +1,14 @@
 import { getDb } from "../db/database";
-import { type Person, requirePerson } from "./people";
-import {
-  assertOneOf,
-  type CreatedBy,
-  parsePartialDate,
-  VALID_CREATED_BY,
-} from "./validation";
-
-export type ParentChildType = "biological" | "adoptive" | "step";
-export type PartnershipType = "married" | "partner";
+import type {
+  CreatedBy,
+  ParentChildEdge,
+  ParentChildType,
+  Partnership,
+  PartnershipType,
+  RelatedPerson,
+} from "../shared/types";
+import { requirePerson } from "./people";
+import { assertOneOf, parsePartialDate, VALID_CREATED_BY } from "./validation";
 
 const VALID_PC_TYPES = new Set<ParentChildType>([
   "biological",
@@ -19,29 +19,6 @@ const VALID_PARTNERSHIP_TYPES = new Set<PartnershipType>([
   "married",
   "partner",
 ]);
-
-export interface ParentChildEdge {
-  parent_id: number;
-  child_id: number;
-  type: ParentChildType;
-  created_by: CreatedBy;
-}
-
-export interface Partnership {
-  id: number;
-  person_a_id: number;
-  person_b_id: number;
-  type: PartnershipType;
-  start_date: string | null;
-  end_date: string | null;
-}
-
-export interface RelatedPerson extends Person {
-  relation_type: string;
-  partnership_id?: number;
-  start_date?: string | null;
-  end_date?: string | null;
-}
 
 export function getParentsOf(personId: number): RelatedPerson[] {
   return getDb()
@@ -100,6 +77,21 @@ export function listPartnerships(): Partnership[] {
   return getDb().query<Partnership, []>(`SELECT * FROM partnerships`).all();
 }
 
+/** Walks up from `personId`; UNION also stops on cycles already in old data. */
+export function isAncestorOf(ancestorId: number, personId: number): boolean {
+  const row = getDb()
+    .query<{ found: number }, [number, number]>(
+      `WITH RECURSIVE ancestors(id) AS (
+         SELECT parent_id FROM parent_child WHERE child_id = ?
+         UNION
+         SELECT pc.parent_id FROM parent_child pc JOIN ancestors a ON pc.child_id = a.id
+       )
+       SELECT EXISTS(SELECT 1 FROM ancestors WHERE id = ?) AS found`,
+    )
+    .get(personId, ancestorId);
+  return row?.found === 1;
+}
+
 export function addParentChild(
   parentId: number,
   childId: number,
@@ -112,6 +104,11 @@ export function addParentChild(
   assertOneOf(createdBy, VALID_CREATED_BY, "created_by");
   requirePerson(parentId, "Parent");
   requirePerson(childId, "Child");
+  if (isAncestorOf(childId, parentId)) {
+    throw new Error(
+      "That would make someone their own ancestor. Check who is the parent.",
+    );
+  }
 
   getDb()
     .query(

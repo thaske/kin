@@ -7,13 +7,42 @@
   --font-mono:
     "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
     monospace;
+
+  /* Text, darkest to lightest */
+  --color-ink: #1c1917;
+  --color-ink-soft: #44403c;
+  --color-ink-muted: #57534e;
+  --color-ink-subtle: #78716c;
+  --color-ink-faint: #a8a29e;
+
+  /* Brand green */
+  --color-leaf: #2d6a4f;
+  --color-leaf-dark: #1b4332;
+  --color-leaf-line: #b7dec8;
+  --color-leaf-wash: #e6f4ec;
+  --color-leaf-mist: #f3f9f5;
+
+  /* Marriage lines on the tree */
+  --color-union: #b57b6e;
+
+  /* Borders, lightest to darkest */
+  --color-line-soft: #efece4;
+  --color-line: #e5e0d5;
+  --color-line-strong: #ddd7cb;
+  --color-line-bold: #c7c0b2;
+
+  /* Surfaces */
+  --color-page: #f7f5f0;
+  --color-panel: #faf9f6;
+  --color-canvas: #f5f2eb;
+  --color-hover: #f2efe9;
 }
 
 @layer base {
   body {
     font-family: var(--font-sans);
-    background-color: #f7f5f0;
-    color: #1c1917;
+    background-color: var(--color-page);
+    color: var(--color-ink);
     margin: 0;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -25,7 +54,7 @@
 }
 
 .tree-dot-grid {
-  background-color: #f5f2eb;
+  background-color: var(--color-canvas);
   background-image: radial-gradient(#d6d0c4 1px, transparent 1px);
   background-size: 24px 24px;
 }
@@ -36,4 +65,20 @@
   background-repeat: no-repeat;
   background-position: right 0.65rem center;
   background-size: 1rem 1rem;
+}
+
+/* Row actions that appear on hover, but stay visible where hover does not exist. */
+@utility reveal-on-hover {
+  opacity: 0;
+  transition: opacity 150ms;
+
+  &:focus-visible,
+  .group:hover &,
+  .group:focus-within & {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    opacity: 1;
+  }
 }

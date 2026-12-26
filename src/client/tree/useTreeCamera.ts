@@ -1,0 +1,316 @@
+import {
+  type PointerEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  type LayoutNode,
+  NODE_HEIGHT,
+  NODE_WIDTH,
+  type TreeLayout,
+} from "./layout";
+import {
+  applyPinchZoom,
+  applyWheelPan,
+  applyWheelZoom,
+  type Camera,
+  type Point,
+  type ViewportSize,
+  zoomAround,
+} from "./viewport";
+
+const ANIMATION_MS = 300;
+const CLICK_SLOP_PX = 3;
+const FIT_PADDING_PX = 110;
+const INSPECTOR_WIDTH_PX = 390;
+
+type Gesture =
+  | { mode: "none" }
+  | { mode: "pan"; moved: boolean; camera: Camera; start: Point }
+  | { mode: "pinch"; camera: Camera; start: [Point, Point] };
+
+/** Safari reports trackpad pinches as these instead of ctrl+wheel. */
+interface SafariGestureEvent extends Event {
+  scale: number;
+  clientX: number;
+  clientY: number;
+}
+
+/**
+ * Pan, zoom and fit for the tree canvas. Refits whenever `fitRequest` changes;
+ * `onBackgroundClick` fires for a press on the canvas that did not drag.
+ */
+export function useTreeCamera(
+  layout: TreeLayout,
+  fitRequest: number,
+  onBackgroundClick: () => void,
+) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, scale: 1 });
+  const [viewport, setViewport] = useState<ViewportSize>({
+    width: 0,
+    height: 0,
+  });
+  const [animating, setAnimating] = useState(false);
+  const animationTimer = useRef<number | undefined>(undefined);
+  const cameraRef = useRef(camera);
+  cameraRef.current = camera;
+
+  const pointersRef = useRef(new Map<number, Point>());
+  const gestureRef = useRef<Gesture>({ mode: "none" });
+  const anchorRef = useRef<LayoutNode | null>(null);
+  const fittedRequestRef = useRef<number | null>(null);
+
+  const stopAnimating = useCallback(() => {
+    window.clearTimeout(animationTimer.current);
+    setAnimating(false);
+  }, []);
+
+  const animateTo = useCallback((next: Camera) => {
+    window.clearTimeout(animationTimer.current);
+    setAnimating(true);
+    setCamera(next);
+    animationTimer.current = window.setTimeout(
+      () => setAnimating(false),
+      ANIMATION_MS,
+    );
+  }, []);
+
+  useEffect(() => () => window.clearTimeout(animationTimer.current), []);
+
+  const fitView = useCallback(
+    (animate = true) => {
+      const el = containerRef.current;
+      if (!el || layout.nodes.length === 0) return;
+      const { clientWidth: w, clientHeight: h } = el;
+      const { minX, minY, maxX, maxY } = layout.bounds;
+      const scale = Math.max(
+        0.35,
+        Math.min(
+          1,
+          (w - FIT_PADDING_PX * 2) / Math.max(maxX - minX, NODE_WIDTH),
+          (h - FIT_PADDING_PX * 2) / Math.max(maxY - minY, NODE_HEIGHT),
+        ),
+      );
+      const next = {
+        x: w / 2 - ((minX + maxX) / 2) * scale,
+        y: h / 2 - ((minY + maxY) / 2) * scale,
+        scale,
+      };
+      if (animate) animateTo(next);
+      else setCamera(next);
+    },
+    [layout, animateTo],
+  );
+
+  // Fit when the tree is re-centred; the very first fit should not slide in.
+  useEffect(() => {
+    if (layout.nodes.length === 0) return;
+    if (fittedRequestRef.current === fitRequest) return;
+    const isFirst = fittedRequestRef.current === null;
+    fittedRequestRef.current = fitRequest;
+    fitView(!isFirst);
+  }, [layout, fitRequest, fitView]);
+
+  // Keep the toggled node still on screen while the tree reflows around it.
+  useLayoutEffect(() => {
+    const anchor = anchorRef.current;
+    anchorRef.current = null;
+    const moved = anchor && layout.nodeByKey.get(anchor.key);
+    if (!anchor || !moved) return;
+    setCamera((prev) => ({
+      ...prev,
+      x: prev.x + (anchor.x - moved.x) * prev.scale,
+      y: prev.y + (anchor.y - moved.y) * prev.scale,
+    }));
+  }, [layout]);
+
+  const anchorNode = useCallback((node: LayoutNode) => {
+    anchorRef.current = node;
+  }, []);
+
+  /** Centres a point, leaving room for the inspector on wide screens. */
+  const centerOn = useCallback(
+    (pos: Point) => {
+      const el = containerRef.current;
+      if (!el) return;
+      const { clientWidth: w, clientHeight: h } = el;
+      const centerX = w > 900 ? (w - INSPECTOR_WIDTH_PX) / 2 : w / 2;
+      const scale = Math.max(cameraRef.current.scale, 0.92);
+      animateTo({
+        x: centerX - pos.x * scale,
+        y: h / 2 - pos.y * scale,
+        scale,
+      });
+    },
+    [animateTo],
+  );
+
+  const zoomBy = useCallback(
+    (factor: number) => {
+      const el = containerRef.current;
+      if (!el) return;
+      const center = { x: el.clientWidth / 2, y: el.clientHeight / 2 };
+      animateTo(zoomAround(cameraRef.current, center, factor));
+    },
+    [animateTo],
+  );
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() =>
+      setViewport({ width: el.clientWidth, height: el.clientHeight }),
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Two-finger scroll pans; pinch or Ctrl/Cmd+scroll zooms around the cursor.
+  // Listeners are attached by hand because React's wheel events are passive.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const toLocal = (e: { clientX: number; clientY: number }): Point => {
+      const rect = el.getBoundingClientRect();
+      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    };
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      stopAnimating();
+      const cursor = toLocal(e);
+      setCamera((prev) =>
+        e.ctrlKey || e.metaKey
+          ? applyWheelZoom(
+              prev,
+              cursor,
+              // Browsers send trackpad pinches as ctrl+wheel with tiny deltas.
+              e.ctrlKey ? e.deltaY * 5 : e.deltaY,
+              e.deltaMode,
+            )
+          : applyWheelPan(prev, e.deltaX, e.deltaY, e.deltaMode),
+      );
+    };
+
+    let lastScale = 1;
+    const onGestureStart = (e: Event) => {
+      e.preventDefault();
+      stopAnimating();
+      lastScale = 1;
+    };
+    const onGestureChange = (event: Event) => {
+      event.preventDefault();
+      // On touch screens the pointer handlers already deal with the pinch.
+      if (pointersRef.current.size > 0) return;
+      const e = event as SafariGestureEvent;
+      const factor = e.scale / lastScale;
+      lastScale = e.scale;
+      const cursor = toLocal(e);
+      setCamera((prev) => zoomAround(prev, cursor, factor));
+    };
+
+    el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("gesturestart", onGestureStart);
+    el.addEventListener("gesturechange", onGestureChange);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("gesturestart", onGestureStart);
+      el.removeEventListener("gesturechange", onGestureChange);
+    };
+  }, [stopAnimating]);
+
+  function localPoint(e: PointerEvent<HTMLDivElement>): Point {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+
+  function onPointerDown(e: PointerEvent<HTMLDivElement>) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if ((e.target as HTMLElement).closest("button")) return;
+
+    const start = localPoint(e);
+    pointersRef.current.set(e.pointerId, start);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    stopAnimating();
+
+    const points = [...pointersRef.current.values()];
+    if (points.length === 1) {
+      gestureRef.current = {
+        mode: "pan",
+        moved: false,
+        camera: cameraRef.current,
+        start,
+      };
+    } else if (points.length === 2) {
+      gestureRef.current = {
+        mode: "pinch",
+        camera: cameraRef.current,
+        start: [points[0], points[1]],
+      };
+    }
+  }
+
+  function onPointerMove(e: PointerEvent<HTMLDivElement>) {
+    if (!pointersRef.current.has(e.pointerId)) return;
+    const point = localPoint(e);
+    pointersRef.current.set(e.pointerId, point);
+
+    const gesture = gestureRef.current;
+    if (gesture.mode === "pinch") {
+      const [p1, p2] = pointersRef.current.values();
+      setCamera(applyPinchZoom(gesture.camera, ...gesture.start, p1, p2));
+    } else if (gesture.mode === "pan") {
+      const dx = point.x - gesture.start.x;
+      const dy = point.y - gesture.start.y;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) > CLICK_SLOP_PX) {
+        gesture.moved = true;
+      }
+      setCamera({
+        ...gesture.camera,
+        x: gesture.camera.x + dx,
+        y: gesture.camera.y + dy,
+      });
+    }
+  }
+
+  function onPointerEnd(e: PointerEvent<HTMLDivElement>) {
+    if (!pointersRef.current.delete(e.pointerId)) return;
+    const gesture = gestureRef.current;
+    const [remaining] = pointersRef.current.values();
+
+    if (pointersRef.current.size === 1) {
+      // One finger lifted from a pinch: carry on as a pan.
+      gestureRef.current = {
+        mode: "pan",
+        moved: true,
+        camera: cameraRef.current,
+        start: remaining,
+      };
+    } else if (pointersRef.current.size === 0) {
+      gestureRef.current = { mode: "none" };
+      if (gesture.mode === "pan" && !gesture.moved && e.type === "pointerup") {
+        onBackgroundClick();
+      }
+    }
+  }
+
+  return {
+    containerRef,
+    camera,
+    viewport,
+    animating,
+    fitView,
+    zoomBy,
+    centerOn,
+    anchorNode,
+    pointerHandlers: {
+      onPointerDown,
+      onPointerMove,
+      onPointerUp: onPointerEnd,
+      onPointerCancel: onPointerEnd,
+    },
+  };
+}

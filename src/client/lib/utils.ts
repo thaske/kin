@@ -1,5 +1,6 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
+import type { Fact } from "../../shared/types";
 
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
@@ -27,50 +28,56 @@ function extractYear(dateStr?: string | null): number | null {
   return match ? Number(match[1]) : null;
 }
 
-export function formatDate(dateStr?: string | null): string {
-  if (!dateStr) return "";
-  const parts = dateStr.split("-");
-  if (parts.length === 1) return parts[0];
-  const months = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-  ];
-  const monthIdx = Number(parts[1]) - 1;
-  const monthName = months[monthIdx] ?? parts[1];
-  if (parts.length === 2) return `${monthName} ${parts[0]}`;
-  return `${Number(parts[2])} ${monthName} ${parts[0]}`;
+/** "c." marks approximate dates, which are stored with a trailing "~". */
+function formatYear(dateStr?: string | null): string | null {
+  const year = extractYear(dateStr);
+  if (year === null) return null;
+  return dateStr?.endsWith("~") ? `c. ${year}` : String(year);
 }
 
 export function formatLifespan(
   birthDate?: string | null,
   deathDate?: string | null,
 ): string {
-  const b = extractYear(birthDate);
-  const d = extractYear(deathDate);
+  const b = formatYear(birthDate);
+  const d = formatYear(deathDate);
   if (b && d) return `${b} – ${d}`;
   if (b) return `b. ${b}`;
   if (d) return `d. ${d}`;
   return "";
 }
 
+/** The age in years, or null when unknown. Approximate dates give "about 30". */
 export function ageAtEvent(
   birthDate?: string | null,
   eventDate?: string | null,
-): number | null {
+): string | null {
   const b = extractYear(birthDate);
   const e = extractYear(eventDate);
-  if (b === null || e === null || e < b) return null;
-  return e - b;
+  if (!birthDate || !eventDate || b === null || e === null || e < b)
+    return null;
+  // Whole dates let us tell whether the birthday had passed; years alone don't.
+  const [birthDay, eventDay] = [birthDate.slice(5), eventDate.slice(5)];
+  const exact = birthDay.length === 5 && eventDay.length === 5;
+  const age = e - b - (exact && eventDay < birthDay ? 1 : 0);
+  const approximate = birthDate.endsWith("~") || eventDate.endsWith("~");
+  return approximate ? `about ${Math.max(age, 0)}` : String(Math.max(age, 0));
+}
+
+/** Case-insensitive match on every word typed, in any order. */
+export function matchesPerson(
+  person: {
+    first_name: string;
+    last_name?: string | null;
+    bio?: string | null;
+  },
+  query: string,
+): boolean {
+  const text = `${fullName(person)} ${person.bio ?? ""}`.toLowerCase();
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => text.includes(word));
 }
 
 export function isImageFile(filename?: string | null): boolean {
@@ -80,4 +87,9 @@ export function isImageFile(filename?: string | null): boolean {
 
 export function formatFactType(type: string): string {
   return type.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+/** Facts an agent suggested that nobody has accepted or rejected yet. */
+export function isPendingHint(fact: Fact): boolean {
+  return fact.created_by === "agent" && fact.confidence === "proposed";
 }
