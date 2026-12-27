@@ -168,10 +168,37 @@ function PeopleTable({
   );
 }
 
+function SortSelect({
+  sort,
+  onChange,
+  searching,
+}: {
+  sort: PeopleSort;
+  onChange: (sort: PeopleSort) => void;
+  /** Search results come closest match first instead. */
+  searching: boolean;
+}) {
+  return (
+    <Select
+      value={searching ? "match" : sort}
+      disabled={searching}
+      onChange={(e) => onChange(e.target.value as PeopleSort)}
+      aria-label="Sort people"
+      className="w-auto shrink-0 border-transparent bg-transparent text-ink-muted hover:text-ink"
+    >
+      {searching ? <option value="match">Sort: Best Match</option> : null}
+      <option value="name">Sort: Name</option>
+      <option value="birth">Sort: Birth Year</option>
+      <option value="facts">Sort: Most Facts</option>
+    </Select>
+  );
+}
+
 export function PeoplePage() {
   const { addPerson, importGedcom } = useAppActions();
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<PeopleSort>("name");
+  const searching = query.trim() !== "";
 
   const {
     items: people,
@@ -194,7 +221,7 @@ export function PeoplePage() {
           <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-ink">
             People
             <span className="text-sm font-normal tracking-normal tabular-nums text-ink-subtle">
-              {page && query.trim()
+              {page && searching
                 ? `${page.total} of ${page.everyone}`
                 : (page?.total ?? 0)}
             </span>
@@ -244,16 +271,7 @@ export function PeoplePage() {
               className="pl-9"
             />
           </div>
-          <Select
-            value={sort}
-            onChange={(e) => setSort(e.target.value as PeopleSort)}
-            aria-label="Sort people"
-            className="w-auto shrink-0 border-transparent bg-transparent text-ink-muted hover:text-ink"
-          >
-            <option value="name">Sort: Name</option>
-            <option value="birth">Sort: Birth Year</option>
-            <option value="facts">Sort: Most Facts</option>
-          </Select>
+          <SortSelect sort={sort} onChange={setSort} searching={searching} />
         </div>
 
         {error && !page ? (
@@ -274,7 +292,10 @@ export function PeoplePage() {
           </div>
         ) : (
           <>
-            <PeopleTable people={people} byInitial={sort === "name"} />
+            <PeopleTable
+              people={people}
+              byInitial={sort === "name" && !searching}
+            />
             <LoadMore more={more} />
           </>
         )}

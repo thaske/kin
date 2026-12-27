@@ -1,6 +1,6 @@
 import { getDb } from "../db/database";
 import { allocateSlug } from "../db/personSlugs";
-import { ALIAS_TYPES, matchesPerson } from "../shared/peopleSearch";
+import { ALIAS_TYPES, rankPeople } from "../shared/peopleSearch";
 import type {
   CreatedBy,
   Gender,
@@ -61,9 +61,7 @@ export function listPeople(search?: string): PersonSummary[] {
       aliases: byPerson.get(person.id)?.map((alias) => alias.value) ?? [],
     }));
   const query = cleanText(search);
-  return query
-    ? people.filter((person) => matchesPerson(person, query))
-    : people;
+  return query ? rankPeople(people, query) : people;
 }
 
 const { compare } = new Intl.Collator();
@@ -100,14 +98,14 @@ export function pagePeople({
   const query = cleanText(q);
   const found = all.filter(
     (person) =>
-      (!ids || ids.includes(person.id)) &&
-      !exclude.includes(person.id) &&
-      (!query || matchesPerson(person, query)),
+      (!ids || ids.includes(person.id)) && !exclude.includes(person.id),
   );
   if (sort) found.sort(PEOPLE_ORDER[sort]);
+  // The closest matches come first; `sort` then only settles ties.
+  const ordered = query ? rankPeople(found, query) : found;
   return {
-    items: ids ? found : found.slice(offset, offset + limit),
-    total: found.length,
+    items: ids ? ordered : ordered.slice(offset, offset + limit),
+    total: ordered.length,
     everyone: all.length,
   };
 }

@@ -1,4 +1,5 @@
 import { getDb } from "../db/database";
+import { foldText, searchWords } from "../shared/foldText";
 import {
   type Attachment,
   type InboxNote,
@@ -117,21 +118,30 @@ interface NoteFilters {
   has_attachment?: boolean;
   /** Ranked search: words that begin with these. */
   q?: string;
-  /** Every word, anywhere in the note, its people or its file names. */
+  /** Every word, accents aside, anywhere in the note, its people or its file names. */
   contains?: string;
   exclude?: number[];
 }
 
-/** SQLite only ignores case in ASCII, so other letters are tried in each case. */
-function likePatterns(word: string): string[] {
-  const lower = word.toLowerCase();
-  const upper = word.toUpperCase();
-  const [first = "", ...rest] = lower;
-  const capitalized = first.toUpperCase() + rest.join("");
-  const isAscii = [...word].every((char) => char.charCodeAt(0) < 128);
-  return (isAscii ? [lower] : [lower, upper, capitalized]).map(
-    (variant) => `%${variant.replace(/[\\%_]/g, "\\$&")}%`,
-  );
+/**
+ * Of the notes in `from`, those with every word somewhere in them. SQLite can't
+ * ignore accents, so the comparing happens here.
+ */
+function idsContaining(
+  words: string[],
+  from: string,
+  params: (string | number)[],
+): number[] {
+  return getDb()
+    .query<{ id: number; text: string }, (string | number)[]>(
+      `SELECT n.id, ${NOTE_TEXT_SQL} AS text ${from}`,
+    )
+    .all(...params)
+    .filter(({ text }) => {
+      const folded = foldText(text);
+      return words.every((word) => folded.includes(word));
+    })
+    .map(({ id }) => id);
 }
 
 function noteConditions(filters: NoteFilters) {
@@ -174,20 +184,16 @@ function noteConditions(filters: NoteFilters) {
     clauses.push("n.id NOT IN (SELECT value FROM json_each(?))");
     params.push(JSON.stringify(filters.exclude));
   }
-  const words = filters.contains?.split(/\s+/).filter(Boolean) ?? [];
-  if (words.length) {
-    const matches = words.map((word) => {
-      const patterns = likePatterns(word);
-      params.push(...patterns);
-      return `(${patterns.map(() => "text LIKE ? ESCAPE '\\'").join(" OR ")})`;
-    });
-    clauses.push(
-      `EXISTS (SELECT 1 FROM (SELECT ${NOTE_TEXT_SQL} AS text) WHERE ${matches.join(" AND ")})`,
-    );
-  }
-  const from = `FROM notes n
+  const source = () => `FROM notes n
      ${fts ? "JOIN notes_fts ON n.id = notes_fts.rowid" : ""}
      ${clauses.length ? `WHERE ${clauses.join(" AND ")}` : ""}`;
+  const words = searchWords(filters.contains ?? "");
+  if (words.length) {
+    const ids = idsContaining(words, source(), params);
+    clauses.push("n.id IN (SELECT value FROM json_each(?))");
+    params.push(JSON.stringify(ids));
+  }
+  const from = source();
   const order = `${fts ? "bm25(notes_fts)," : ""} n.created_at DESC, n.id DESC`;
   return { from, order, params };
 }

@@ -222,7 +222,7 @@ export function createMcpServer(): McpServer {
         .string()
         .optional()
         .describe(
-          "Optional name, alias (non-proposed aka or nickname) or bio filter",
+          "Optional name, alias (non-proposed aka or nickname) or bio filter. Ignores accents and allows a typo or two in names, closest matches first, so check the spelling of what comes back",
         ),
     }),
     ({ search }) => listPeople(search),

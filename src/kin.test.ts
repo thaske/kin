@@ -2430,7 +2430,7 @@ describe("API input, uploads and downloads", () => {
   });
 
   test("people search matches aliases with names but never proposed or unrelated facts", async () => {
-    const { matchesPerson } = await import("./shared/peopleSearch");
+    const { rankPeople } = await import("./shared/peopleSearch");
     const { id: person_id } = domain.createPerson({
       first_name: "Harriet",
       last_name: "Liddell",
@@ -2442,11 +2442,11 @@ describe("API input, uploads and downloads", () => {
     domain.addFact({ person_id, type: "nickname", value: "Hetty" });
     domain.addFact({ person_id, type: "occupation", value: "Bookbinder" });
     domain.addFact({ ...alternate, value: "Hattie", confidence: "proposed" });
-    const pending = domain.proposeFact({ ...alternate, value: "Harrietta" });
+    const pending = domain.proposeFact({ ...alternate, value: "Philippa" });
     const [person] = domain.listPeople("Liddell");
     expect(person.aliases).toEqual(["Henrietta, May", "Hetty"]);
     for (const query of ["LIDDELL hetty", "henriETT", "botanist"]) {
-      expect(matchesPerson(person, query)).toBe(true);
+      expect(rankPeople([person], query)).toEqual([person]);
       const response = await app.request(
         `/api/people?q=${encodeURIComponent(query)}`,
       );
@@ -2455,12 +2455,47 @@ describe("API input, uploads and downloads", () => {
         total: 1,
       });
     }
-    for (const query of ["Bookbinder", "Hattie", "Harrietta"]) {
-      expect(matchesPerson(person, query)).toBe(false);
+    for (const query of ["Bookbinder", "Hattie", "Philippa"]) {
+      expect(rankPeople([person], query)).toEqual([]);
       expect(domain.listPeople(query)).toEqual([]);
     }
     domain.approveProposedFact(pending.id);
-    expect(domain.listPeople("Harrietta")[0].id).toBe(person_id);
+    expect(domain.listPeople("Philippa")[0].id).toBe(person_id);
+  });
+
+  test("people search forgives accents and typos, closest first", async () => {
+    const { rankPeople } = await import("./shared/peopleSearch");
+    const people = [
+      { first_name: "Maria", last_name: "Nowak" },
+      { first_name: "Edmund", last_name: "Marlowski" },
+      { first_name: "Marie", last_name: "Smith-Jones" },
+      { first_name: "\u00c9lodie", last_name: "Wa\u0142\u0119sa" },
+      { first_name: "Sean", last_name: "O'Brien", bio: "Born 1890, a cooper" },
+      { first_name: "Stra\u00dfe", aliases: ["Kowalczyk"] },
+    ];
+    const find = (query: string) =>
+      rankPeople(people, query).map((p) => p.first_name);
+    for (const query of [
+      "Marlovski",
+      "marlofsky",
+      "Malrowski",
+      "marlovs",
+      "marlovski edmnud",
+    ])
+      expect(find(query)).toEqual(["Edmund"]);
+    expect(find("elodie walesa")).toEqual(["\u00c9lodie"]);
+    expect(find("O\u2019BRIEN")).toEqual(["Sean"]);
+    expect(find("obrein")).toEqual(["Sean"]);
+    expect(find("smyth")).toEqual(["Marie"]);
+    expect(find("smith-jnes")).toEqual(["Marie"]);
+    expect(find("strasse")).toEqual(["Stra\u00dfe"]);
+    expect(find("covalczyk")).toEqual(["Stra\u00dfe"]);
+    // Exact before close, whatever order they came in.
+    expect(find("marie")).toEqual(["Marie", "Maria"]);
+    // Short words, numbers and bios have to match as written.
+    for (const query of ["now nwk", "1891", "coopre", "marlowski zzz"])
+      expect(find(query)).toEqual([]);
+    expect(find("1890 cooper")).toEqual(["Sean"]);
   });
 
   test("rejecting a hint saves a processed research note with the reason and sources", async () => {
@@ -3400,6 +3435,7 @@ describe("long lists load in pages", () => {
       "STONE-KX7",
       "quillfeath",
       "\u00e9lodie vellum",
+      "ELODIE vellum",
     ])
       expect(await find(text)).toEqual([note.id]);
     expect(await find("vellumbook nowhere")).toEqual([]);
