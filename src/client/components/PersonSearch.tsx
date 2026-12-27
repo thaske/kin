@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { Plus, X } from "lucide-react";
+import { Plus, Search, X } from "lucide-react";
 import {
+  type ComponentProps,
   type KeyboardEvent,
   type ReactNode,
   useId,
@@ -14,18 +15,64 @@ import { Avatar, Button, Input } from "./ui/primitives";
 
 const MAX_RESULTS = 8;
 
+function SearchField({
+  spotlight,
+  ...props
+}: ComponentProps<"input"> & { spotlight: boolean }) {
+  if (!spotlight) return <Input {...props} />;
+  return (
+    <div className="flex items-center gap-3 px-4">
+      <Search className="h-5 w-5 shrink-0 text-ink-subtle" />
+      <input
+        {...props}
+        className="h-14 min-w-0 flex-1 bg-transparent text-xl text-ink outline-none placeholder:text-ink-faint"
+      />
+    </div>
+  );
+}
+
+function PersonSummaryLine({ person }: { person: PersonSummary }) {
+  return (
+    <>
+      <Avatar person={person} size="sm" />
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-medium text-ink">
+          {fullName(person)}
+          {person.aliases.length ? (
+            <span className="font-normal text-ink-subtle">
+              {` (${person.aliases.join(", ")})`}
+            </span>
+          ) : null}
+        </span>
+        <span className="block truncate text-xs text-ink-subtle">
+          {formatLifespan(person.birth_date, person.death_date)}
+        </span>
+      </span>
+    </>
+  );
+}
+
+function emptyMessage(query: string, isPending: boolean, error: Error | null) {
+  if (error) return error.message;
+  if (isPending) return "Loading...";
+  return query ? `No one matches "${query}".` : "No one to choose from yet.";
+}
+
 /** A search box over everyone in the tree: type, arrow keys, Enter. */
 export function PersonSearch({
   onPick,
   excludeIds = [],
   placeholder = "Search by name or alias...",
   autoFocus = false,
+  spotlight = false,
   renderActions,
 }: {
   onPick: (person: PersonSummary) => void;
   excludeIds?: number[];
   placeholder?: string;
   autoFocus?: boolean;
+  /** One large, frameless field, with results only once something is typed. */
+  spotlight?: boolean;
   renderActions?: (person: PersonSummary) => ReactNode;
 }) {
   const listId = useId();
@@ -37,9 +84,12 @@ export function PersonSearch({
     error,
   } = useQuery({ queryKey: ["people"], queryFn: api.listPeople });
 
-  const matches = people
-    .filter((p) => !excludeIds.includes(p.id) && matchesPerson(p, query))
-    .slice(0, MAX_RESULTS);
+  const idle = spotlight && !query.trim();
+  const matches = idle
+    ? []
+    : people
+        .filter((p) => !excludeIds.includes(p.id) && matchesPerson(p, query))
+        .slice(0, MAX_RESULTS);
   const active = Math.min(activeIndex, matches.length - 1);
 
   function pick(person: PersonSummary) {
@@ -65,41 +115,49 @@ export function PersonSearch({
     }
   }
 
+  const inputProps: ComponentProps<"input"> = {
+    role: "combobox",
+    "aria-label": placeholder,
+    "aria-expanded": matches.length > 0,
+    "aria-controls": listId,
+    "aria-activedescendant": matches[active]
+      ? `${listId}-${matches[active].id}`
+      : undefined,
+    autoComplete: "off",
+    autoFocus,
+    value: query,
+    onChange: (e) => {
+      setQuery(e.target.value);
+      setActiveIndex(0);
+    },
+    onKeyDown: handleKeyDown,
+    placeholder,
+  };
+
   return (
-    <div className="space-y-1.5">
-      <Input
-        role="combobox"
-        aria-label={placeholder}
-        aria-expanded={matches.length > 0}
-        aria-controls={listId}
-        aria-activedescendant={
-          matches[active] ? `${listId}-${matches[active].id}` : undefined
-        }
-        autoComplete="off"
-        autoFocus={autoFocus}
-        value={query}
-        onChange={(e) => {
-          setQuery(e.target.value);
-          setActiveIndex(0);
-        }}
-        onKeyDown={handleKeyDown}
-        placeholder={placeholder}
-      />
-      {matches.length === 0 ? (
-        <p className="px-1 py-2 text-xs text-ink-subtle">
-          {error
-            ? error.message
-            : isPending
-              ? "Loading..."
-              : query
-                ? `No one matches "${query}".`
-                : "No one to choose from yet."}
+    <div className={cn(!spotlight && "space-y-1.5")}>
+      <SearchField spotlight={spotlight} {...inputProps} />
+      {idle ? null : matches.length === 0 ? (
+        <p
+          className={cn(
+            "text-ink-subtle",
+            spotlight
+              ? "border-t border-line px-4 py-4 text-sm"
+              : "px-1 py-2 text-xs",
+          )}
+        >
+          {emptyMessage(query, isPending, error)}
         </p>
       ) : (
         <div
           id={listId}
           role="listbox"
-          className="max-h-64 space-y-0.5 overflow-y-auto"
+          className={cn(
+            "space-y-0.5 overflow-y-auto",
+            spotlight
+              ? "max-h-[min(25rem,60vh)] border-t border-line p-2"
+              : "max-h-64",
+          )}
         >
           {matches.map((person, index) => (
             <div
@@ -119,20 +177,7 @@ export function PersonSearch({
                 onClick={() => pick(person)}
                 className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-2 py-1.5 text-left"
               >
-                <Avatar person={person} size="sm" />
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium text-ink">
-                    {fullName(person)}
-                    {person.aliases.length ? (
-                      <span className="font-normal text-ink-subtle">
-                        {` (${person.aliases.join(", ")})`}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="block truncate text-xs text-ink-subtle">
-                    {formatLifespan(person.birth_date, person.death_date)}
-                  </span>
-                </span>
+                <PersonSummaryLine person={person} />
               </button>
               {renderActions?.(person)}
             </div>

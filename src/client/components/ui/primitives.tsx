@@ -281,7 +281,7 @@ const FIRST_FIELD =
  * A modal built on the native <dialog>, which gives us the focus trap, Escape
  * handling, inert background and dialog role for free.
  */
-function ModalShell({
+export function ModalShell({
   onClose,
   label,
   className,

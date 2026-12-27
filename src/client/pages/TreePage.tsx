@@ -30,7 +30,11 @@ import {
   TreeEdgesSvg,
   TreePersonCard,
 } from "../tree/TreeCanvasNodes";
-import { TreeControls, TreeStatusTray } from "../tree/TreeOverlays";
+import {
+  TreeControls,
+  TreeStatusTray,
+  TreeThemeToggle,
+} from "../tree/TreeOverlays";
 import { useTreeCamera } from "../tree/useTreeCamera";
 import { useTreeFocus } from "../tree/useTreeFocus";
 import { getVisibleNodes, type Point } from "../tree/viewport";
@@ -300,6 +304,7 @@ export function TreePage() {
         {renderCanvas()}
       </div>
 
+      <TreeThemeToggle inspectorOpen={selectedId !== null} />
       <TreeBreadcrumbs
         history={history}
         peopleById={peopleById}

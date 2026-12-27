@@ -100,7 +100,7 @@ function NoteDetailPane({
             {note.title || `Note #${note.id}`}
           </h2>
           <div className="flex items-center gap-1">
-            <Button variant="primary" size="sm" onClick={onPromote}>
+            <Button variant="outline" size="sm" onClick={onPromote}>
               <Sparkles className="h-3.5 w-3.5" />
               Promote to Fact
             </Button>

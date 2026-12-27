@@ -9,6 +9,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { useState } from "react";
+import { ThemeToggle } from "../components/NavigationChrome";
 import { Button } from "../components/ui/primitives";
 import { cn } from "../lib/utils";
 
@@ -88,6 +89,20 @@ export function TreeStatusTray({
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Top-right: light or dark. Beside an open inspector it needs a wide window. */
+export function TreeThemeToggle({ inspectorOpen }: { inspectorOpen: boolean }) {
+  return (
+    <div
+      className={cn(
+        "fixed top-4 z-30 rounded-2xl border border-line-strong bg-surface/92 backdrop-blur-md p-1.5 shadow-lg transition-all duration-200",
+        inspectorOpen ? "right-[418px] max-xl:hidden" : "right-4",
+      )}
+    >
+      <ThemeToggle className="rounded-xl" />
     </div>
   );
 }

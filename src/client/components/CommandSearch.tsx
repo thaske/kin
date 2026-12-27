@@ -1,7 +1,7 @@
 import { GitFork, User } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { PersonSearch } from "./PersonSearch";
-import { Dialog } from "./ui/primitives";
+import { ModalShell } from "./ui/primitives";
 
 /** Jump to a person: on the tree when already there, otherwise their profile. */
 export function CommandSearch({
@@ -22,35 +22,42 @@ export function CommandSearch({
     navigate(path);
   }
 
+  if (!open) return null;
+
   return (
-    <Dialog
-      open={open}
+    // Pinned from the top, so the field stays put as results come and go.
+    <ModalShell
       onClose={onClose}
-      title="Jump to a person"
-      maxWidth="max-w-lg"
+      label="Search people"
+      className="mt-[18vh] max-w-xl rounded-2xl border-line-strong"
     >
-      <PersonSearch
-        placeholder="Search by name, alias or biography..."
-        onPick={(p) => {
-          onClose();
-          onOpenPerson(p);
-        }}
-        renderActions={(p) => (
-          <button
-            type="button"
-            title={onTree ? "Open profile" : "Show on the tree"}
-            aria-label={onTree ? "Open profile" : "Show on the tree"}
-            onClick={() => go(onTree ? `/people/${p.slug}` : `/?focus=${p.id}`)}
-            className="shrink-0 cursor-pointer rounded-lg p-1.5 text-ink-muted hover:bg-surface hover:text-leaf-dark"
-          >
-            {onTree ? (
-              <User className="h-3.5 w-3.5" />
-            ) : (
-              <GitFork className="h-3.5 w-3.5" />
-            )}
-          </button>
-        )}
-      />
-    </Dialog>
+      <div className="bg-surface/90 backdrop-blur-xl">
+        <PersonSearch
+          spotlight
+          placeholder="Search people"
+          onPick={(p) => {
+            onClose();
+            onOpenPerson(p);
+          }}
+          renderActions={(p) => (
+            <button
+              type="button"
+              title={onTree ? "Open profile" : "Show on the tree"}
+              aria-label={onTree ? "Open profile" : "Show on the tree"}
+              onClick={() =>
+                go(onTree ? `/people/${p.slug}` : `/?focus=${p.id}`)
+              }
+              className="shrink-0 cursor-pointer rounded-lg p-1.5 text-ink-muted hover:bg-surface hover:text-leaf-dark"
+            >
+              {onTree ? (
+                <User className="h-3.5 w-3.5" />
+              ) : (
+                <GitFork className="h-3.5 w-3.5" />
+              )}
+            </button>
+          )}
+        />
+      </div>
+    </ModalShell>
   );
 }
