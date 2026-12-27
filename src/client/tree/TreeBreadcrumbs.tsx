@@ -225,10 +225,10 @@ export function TreeBreadcrumbs({
     <nav
       aria-label="Tree focus history"
       className={cn(
-        "fixed bottom-[58px] left-4 z-30 flex items-center gap-1 rounded-2xl border border-line-strong bg-surface/92 backdrop-blur-md p-1 shadow-lg transition-all duration-200",
+        "fixed bottom-[58px] left-4 z-30 flex max-md:hidden items-center gap-1 rounded-2xl border border-line-strong bg-surface/92 backdrop-blur-md p-1 shadow-lg transition-all duration-200",
         inspectorOpen
           ? "max-w-[calc(100vw-434px)] max-xl:bottom-[118px]"
-          : "max-w-[calc(100vw-32px)] max-md:bottom-[118px]",
+          : "max-w-[calc(100vw-32px)]",
       )}
     >
       <div className="flex items-center gap-0.5">

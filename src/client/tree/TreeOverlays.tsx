@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   FilePlus2,
   HelpCircle,
   Home,
@@ -9,9 +10,43 @@ import {
   UserPlus,
 } from "lucide-react";
 import { useState } from "react";
-import { ThemeToggle } from "../components/NavigationChrome";
 import { Button } from "../components/ui/primitives";
 import { cn } from "../lib/utils";
+
+/** Phones get one short row in place of the trays below; a pinch zooms. */
+export function MobileTreeBar({
+  onBack,
+  onHome,
+  onFit,
+}: {
+  onBack?: () => void;
+  onHome?: () => void;
+  onFit: () => void;
+}) {
+  const buttons = [
+    { label: "Previous focus person", icon: ArrowLeft, onClick: onBack },
+    { label: "Reset to home person", icon: Home, onClick: onHome },
+    { label: "Fit to view", icon: Maximize2, onClick: onFit },
+  ];
+  return (
+    <div className="fixed bottom-4 left-4 z-30 flex md:hidden rounded-2xl border border-line-strong bg-surface/92 p-0.5 shadow-lg backdrop-blur-md">
+      {buttons.map(({ label, icon: Icon, onClick }) =>
+        onClick ? (
+          <Button
+            key={label}
+            variant="ghost"
+            size="icon"
+            className="h-10 w-11 rounded-xl"
+            onClick={onClick}
+            aria-label={label}
+          >
+            <Icon className="h-4 w-4" />
+          </Button>
+        ) : null,
+      )}
+    </div>
+  );
+}
 
 /** Bottom-left: how much of the tree is showing, Home, and the legend. */
 export function TreeStatusTray({
@@ -30,9 +65,9 @@ export function TreeStatusTray({
   return (
     <div
       className={cn(
-        "fixed bottom-4 left-4 z-30 flex items-end gap-2",
+        "fixed bottom-4 left-4 z-30 flex items-end gap-2 max-md:hidden",
         // Sits above the controls wherever the two do not fit side by side.
-        inspectorOpen ? "max-xl:bottom-16" : "max-md:bottom-16",
+        inspectorOpen && "max-xl:bottom-16",
       )}
     >
       <div className="relative">
@@ -109,20 +144,6 @@ export function TreeStatusTray({
   );
 }
 
-/** Top-right: light or dark. Beside an open inspector it needs a wide window. */
-export function TreeThemeToggle({ inspectorOpen }: { inspectorOpen: boolean }) {
-  return (
-    <div
-      className={cn(
-        "fixed top-4 z-30 rounded-2xl border border-line-strong bg-surface/92 backdrop-blur-md p-1.5 shadow-lg transition-all duration-200",
-        inspectorOpen ? "right-[418px] max-xl:hidden" : "right-4",
-      )}
-    >
-      <ThemeToggle className="rounded-xl" />
-    </div>
-  );
-}
-
 /** Bottom-right: quick add buttons and zoom. */
 export function TreeControls({
   scale,
@@ -142,7 +163,7 @@ export function TreeControls({
   return (
     <div
       className={cn(
-        "fixed bottom-4 z-30 flex items-center gap-2 transition-all duration-200",
+        "fixed bottom-4 z-30 flex items-center gap-2 transition-all duration-200 max-md:hidden",
         inspectorOpen ? "right-[418px]" : "right-4",
       )}
     >
@@ -155,7 +176,7 @@ export function TreeControls({
           title="Quick capture research note"
         >
           <FilePlus2 className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Note</span>
+          Note
         </Button>
         <Button
           variant="primary"
@@ -164,7 +185,7 @@ export function TreeControls({
           onClick={onAddPerson}
         >
           <UserPlus className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Add Person</span>
+          Add Person
         </Button>
       </div>
 

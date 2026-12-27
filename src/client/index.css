@@ -1,8 +1,5 @@
 @import "tailwindcss";
 
-/* index.html sets data-theme before first paint; lib/theme.ts keeps it current. */
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
-
 @theme {
   --font-sans:
     "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -73,53 +70,56 @@
   color-scheme: light;
 }
 
-:root[data-theme="dark"] {
-  color-scheme: dark;
+/* Kin follows the device: there is no theme setting of its own. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
 
-  --color-ink: #ece8e1;
-  --color-ink-soft: #cfc9bf;
-  --color-ink-muted: #b0a99e;
-  --color-ink-subtle: #989186;
-  --color-ink-faint: #777066;
+    --color-ink: #ece8e1;
+    --color-ink-soft: #cfc9bf;
+    --color-ink-muted: #b0a99e;
+    --color-ink-subtle: #989186;
+    --color-ink-faint: #777066;
 
-  --color-leaf: #74c69d;
-  --color-leaf-dark: #a5dcc0;
-  --color-leaf-line: #2f5a45;
-  --color-leaf-wash: #20362b;
-  --color-leaf-mist: #1c2621;
-  --color-leaf-fill-dark: #25573f;
+    --color-leaf: #74c69d;
+    --color-leaf-dark: #a5dcc0;
+    --color-leaf-line: #2f5a45;
+    --color-leaf-wash: #20362b;
+    --color-leaf-mist: #1c2621;
+    --color-leaf-fill-dark: #25573f;
 
-  --color-status-inbox: #9cc7e6;
-  --color-status-inbox-wash: #1f3647;
-  --color-status-researching: #ecc274;
-  --color-status-researching-wash: #43320f;
-  --color-status-processed: #a5dcc0;
-  --color-status-processed-wash: #20402f;
-  --color-status-disproved: #eea893;
-  --color-status-disproved-wash: #4a261b;
+    --color-status-inbox: #9cc7e6;
+    --color-status-inbox-wash: #1f3647;
+    --color-status-researching: #ecc274;
+    --color-status-researching-wash: #43320f;
+    --color-status-processed: #a5dcc0;
+    --color-status-processed-wash: #20402f;
+    --color-status-disproved: #eea893;
+    --color-status-disproved-wash: #4a261b;
 
-  --color-danger: #f0a091;
-  --color-danger-line: #5f2f28;
-  --color-danger-wash: #3a1d19;
-  --color-danger-wash-strong: #4a2520;
-  --color-warning: #ecc274;
+    --color-danger: #f0a091;
+    --color-danger-line: #5f2f28;
+    --color-danger-wash: #3a1d19;
+    --color-danger-wash-strong: #4a2520;
+    --color-warning: #ecc274;
 
-  --color-toast: #3a3630;
-  --color-toast-error: #8c2f22;
+    --color-toast: #3a3630;
+    --color-toast-error: #8c2f22;
 
-  --color-union: #c98d80;
+    --color-union: #c98d80;
 
-  --color-line-soft: #2b2824;
-  --color-line: #35312c;
-  --color-line-strong: #433e37;
-  --color-line-bold: #5a544b;
+    --color-line-soft: #2b2824;
+    --color-line: #35312c;
+    --color-line-strong: #433e37;
+    --color-line-bold: #5a544b;
 
-  --color-surface: #1f1d1a;
-  --color-page: #191714;
-  --color-panel: #1b1916;
-  --color-canvas: #151311;
-  --color-dot: #35312c;
-  --color-hover: #2b2824;
+    --color-surface: #1f1d1a;
+    --color-page: #191714;
+    --color-panel: #1b1916;
+    --color-canvas: #151311;
+    --color-dot: #35312c;
+    --color-hover: #2b2824;
+  }
 }
 
 @layer base {

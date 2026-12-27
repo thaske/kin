@@ -31,9 +31,9 @@ import {
   TreePersonCard,
 } from "../tree/TreeCanvasNodes";
 import {
+  MobileTreeBar,
   TreeControls,
   TreeStatusTray,
-  TreeThemeToggle,
 } from "../tree/TreeOverlays";
 import { useTreeCamera } from "../tree/useTreeCamera";
 import { useTreeFocus } from "../tree/useTreeFocus";
@@ -294,8 +294,11 @@ export function TreePage() {
     );
   }
 
+  const goHome =
+    defaultFocusId !== null ? () => centerTreeOn(defaultFocusId) : undefined;
+
   return (
-    <div className="relative h-screen w-screen overflow-hidden tree-dot-grid select-none">
+    <div className="relative h-dvh w-screen overflow-hidden tree-dot-grid select-none">
       <div
         ref={containerRef}
         {...pointerHandlers}
@@ -304,7 +307,6 @@ export function TreePage() {
         {renderCanvas()}
       </div>
 
-      <TreeThemeToggle inspectorOpen={selectedId !== null} />
       <TreeBreadcrumbs
         history={history}
         peopleById={peopleById}
@@ -317,12 +319,20 @@ export function TreePage() {
         visibleCount={layout.positions.size}
         peopleCount={peopleById.size}
         inspectorOpen={selectedId !== null}
-        onHome={
-          defaultFocusId !== null
-            ? () => centerTreeOn(defaultFocusId)
-            : undefined
-        }
+        onHome={goHome}
       />
+      {/* On a phone the inspector covers the tree, and this with it. */}
+      {selectedId === null ? (
+        <MobileTreeBar
+          onBack={
+            history && history.index > 0
+              ? () => jumpTo(history.index - 1)
+              : undefined
+          }
+          onHome={goHome}
+          onFit={() => fitView()}
+        />
+      ) : null}
       <TreeControls
         scale={camera.scale}
         inspectorOpen={selectedId !== null}

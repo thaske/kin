@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { GitFork, Inbox, Leaf, Moon, Search, Sun, Users } from "lucide-react";
+import { GitFork, Inbox, Leaf, Search, Users } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { api } from "../api";
-import { toggleTheme, useTheme } from "../lib/theme";
 import { cn } from "../lib/utils";
 
 const NAV_ITEMS = [
@@ -43,23 +42,6 @@ function usePendingReviewCount(): number {
 const ICON_BUTTON =
   "flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center text-ink-subtle transition-colors hover:bg-hover hover:text-ink";
 
-export function ThemeToggle({ className }: { className?: string }) {
-  const dark = useTheme() === "dark";
-  const label = dark ? "Switch to light mode" : "Switch to dark mode";
-  const Icon = dark ? Sun : Moon;
-  return (
-    <button
-      type="button"
-      onClick={toggleTheme}
-      aria-label={label}
-      title={label}
-      className={cn(ICON_BUTTON, className)}
-    >
-      <Icon className="h-3.5 w-3.5" />
-    </button>
-  );
-}
-
 function SearchButton({
   onClick,
   className,
@@ -89,7 +71,7 @@ export function FloatingNavPill({
   const pendingCount = usePendingReviewCount();
 
   return (
-    <div className="fixed left-4 top-4 z-30 flex items-center gap-1.5 rounded-2xl border border-line-strong bg-surface/92 backdrop-blur-md p-1.5 shadow-lg">
+    <div className="fixed left-4 top-4 z-30 max-md:right-4 flex items-center gap-1.5 rounded-2xl border border-line-strong bg-surface/92 backdrop-blur-md p-1.5 shadow-lg">
       <Link
         to="/"
         className="flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-leaf-dark hover:bg-hover transition-colors"
@@ -106,7 +88,7 @@ export function FloatingNavPill({
 
       <div className="h-5 w-px bg-line mx-0.5" />
 
-      <nav className="flex items-center gap-0.5">
+      <nav className="flex items-center gap-0.5 max-md:flex-1">
         {NAV_ITEMS.map(({ to, label, icon: Icon, match }) => {
           const active = match(pathname);
           const isReview = to === "/review";
@@ -115,7 +97,7 @@ export function FloatingNavPill({
               key={to}
               to={to}
               className={cn(
-                "flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors",
+                "flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors max-md:flex-1",
                 active
                   ? "bg-leaf-fill text-white shadow-2xs"
                   : "text-ink-muted hover:bg-hover hover:text-ink",
@@ -197,10 +179,7 @@ export function TopNavBar({ onOpenSearch }: { onOpenSearch: () => void }) {
           </nav>
         </div>
 
-        <div className="flex items-center gap-1">
-          <SearchButton onClick={onOpenSearch} className="rounded-lg" />
-          <ThemeToggle className="rounded-lg" />
-        </div>
+        <SearchButton onClick={onOpenSearch} className="rounded-lg" />
       </div>
     </header>
   );
