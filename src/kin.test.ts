@@ -102,7 +102,7 @@ describe("domain invariants", () => {
       title: "1950 Census lead",
       body: "Alice Rivera lived on Maple Street in Toledo.",
       source: "1950 Census",
-      kind: "lead",
+      category: "source",
       person_ids: [alice.id],
     });
 
@@ -420,7 +420,7 @@ describe("GEDCOM import", () => {
     expect(
       profile1.notes.some(
         (n) =>
-          n.kind === "lead" &&
+          n.category === "research" &&
           n.status === "researching" &&
           n.body.includes("Check 1920 census record\nSecond line"),
       ),
@@ -2287,7 +2287,7 @@ describe("relatives", () => {
     const parent = domain.createPerson({ first_name: "Parent" });
     const child = domain.createPerson({ first_name: "Child" });
     domain.addParentChild(parent.id, child.id, "unspecified", "agent");
-    const note = domain.addNote({ body: "Family account", kind: "lead" });
+    const note = domain.addNote({ body: "Family account" });
     await postJson("/api/relationship-notes", {
       person_id: child.id,
       relative_id: parent.id,
@@ -2370,7 +2370,7 @@ describe("relatives", () => {
     const note = domain.addNote({
       title: "Register",
       body: "Unclear handwriting",
-      kind: "lead",
+      category: "source",
     });
     const input = {
       person_id: kid.id,
@@ -2400,7 +2400,7 @@ describe("relatives", () => {
           {
             id: note.id,
             title: "Register",
-            kind: "lead",
+            category: "source",
             explanation: "May be adoptive",
           },
         ],
@@ -2721,7 +2721,7 @@ describe("API input, uploads and downloads", () => {
     for (const [path, body] of [
       ["/api/people", {}],
       ["/api/people/nope/facts", { type: "job", value: "x" }],
-      ["/api/notes", { body: "x", kind: "nope" }],
+      ["/api/notes", { body: "x", category: "nope" }],
     ] as const) {
       expect((await postJson(path, body)).status).toBe(400);
     }
@@ -2773,7 +2773,7 @@ describe("API input, uploads and downloads", () => {
     const before = files();
     const form = new FormData();
     form.set("body", "Stories");
-    form.set("category", "story");
+    form.set("category", "memory");
     for (const body of ["first", "second"])
       form.append("file", new File([body], "Our notes.md"));
     const created = await app.request("/api/notes", {
@@ -2782,7 +2782,7 @@ describe("API input, uploads and downloads", () => {
     });
     expect(created.status).toBe(201);
     const note = (await created.json()) as import("./shared/types").Note;
-    expect(note.category).toBe("story");
+    expect(note.category).toBe("memory");
     const [first, second] = note.attachments;
     expect(first.original_name).toBe("Our notes.md");
     expect(first.file_path).not.toBe(second.file_path);
@@ -3487,7 +3487,6 @@ describe("MCP server", () => {
         person_id: person.id,
         category: "memory",
         status: "inbox",
-        kind: "hearsay",
         has_attachment: true,
       };
       expect(
@@ -3661,7 +3660,8 @@ test("parent migration keeps known types, authors and evidence across restarts",
     expect(first.exitCode).toBe(0);
     // Bring back what an earlier version of Kin had, to see it removed again.
     const earlier = new Database(join(dir, "family.db"));
-    earlier.exec(`ALTER TABLE relationship_notes ADD COLUMN qualifier TEXT NOT NULL DEFAULT 'context'
+    earlier.exec(`PRAGMA user_version = 0;
+      ALTER TABLE relationship_notes ADD COLUMN qualifier TEXT NOT NULL DEFAULT 'context'
         CHECK (qualifier IN ('context', 'supports', 'questions'));
       UPDATE relationship_notes SET explanation = 'Old register';
       CREATE TABLE note_redirects (old_id INTEGER PRIMARY KEY);

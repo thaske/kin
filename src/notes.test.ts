@@ -87,7 +87,8 @@ test("a file shared by several old notes stays attached to each", () => {
       `db.exec("INSERT INTO notes (id, body) VALUES (1, 'a'), (2, 'b'), (3, 'c')")`,
     );
     const old = new Database(join(dir, "family.db"));
-    old.exec(`DROP TABLE attachments;
+    old.exec(`PRAGMA user_version = 0;
+      DROP TABLE attachments;
       CREATE TABLE attachments (id INTEGER PRIMARY KEY AUTOINCREMENT,
         note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
         file_path TEXT NOT NULL UNIQUE, original_name TEXT NOT NULL);
@@ -149,8 +150,7 @@ test("legacy note paths survive migration and repeated startup", () => {
       expect(run.exitCode).toBe(0);
       expect(JSON.parse(run.stdout.toString())).toMatchObject({
         body: "[A](/people/ada-reed) [B](/people/ada-reed-1900) [external](https://example.org/people/1) [missing](/people/99)",
-        category: null,
-        kind: "lead",
+        category: "research",
         attachments: [
           { id: 1, note_id: 1, original_name: "old.pdf", file_path: "old.pdf" },
         ],

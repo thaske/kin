@@ -86,12 +86,12 @@ export function runSeed(): void {
   addParentChild(conrad.id, dexter.id, "biological");
   addParentChild(noreen.id, dexter.id, "biological");
 
-  // 3 messy hearsay / lead / evidence notes
+  // 3 messy notes
   const note1 = addNote({
     title: "Aunt Cora's memory about Edmund's shipyard job",
     body: "Cora thinks Grandpa Edmund worked at the Westinghouse plant in East Pittsburgh right after the war, maybe around 1947, before moving to a smaller machine shop in Braddock. She also mentioned he might have had an older brother who stayed in Erie.",
     source: "Phone call with Aunt Cora (2025-11)",
-    kind: "hearsay",
+    category: "memory",
     status: "inbox",
     person_ids: [edmund.id, cora.id],
   });
@@ -100,7 +100,7 @@ export function runSeed(): void {
     title: "1940 US Census — Buffalo Ward 15",
     body: "Found Wanda Tarnicki, age 15, living at 418 Fillmore Ave, Buffalo, NY with parents Casimir and Zofia Tarnicki. Occupation listed as student, completed 2 years of high school.",
     source: "1940 US Federal Census, ED 64-312",
-    kind: "evidence",
+    category: "source",
     status: "researching",
     person_ids: [wanda.id],
   });
@@ -109,7 +109,7 @@ export function runSeed(): void {
     title: "Wedding announcement clipping in attic box",
     body: "Pittsburgh Press clipping dated May 20, 1946: 'Miss Wanda Tarnicki of Buffalo wed Mr. Edmund Marlowski at St. Stanislaus Church on Saturday morning. The couple will reside in Lawrenceville.'",
     source: "Pittsburgh Press clipping (Cora's attic box)",
-    kind: "evidence",
+    category: "source",
     status: "inbox",
     person_ids: [edmund.id, wanda.id],
   });

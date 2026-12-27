@@ -2,14 +2,8 @@ export type CreatedBy = "user" | "agent";
 export type ParentChildType =
   "unspecified" | "biological" | "adoptive" | "step";
 export type PartnershipType = "married" | "partner" | "divorced";
-export const NOTE_CATEGORIES = [
-  "source",
-  "memory",
-  "research",
-  "story",
-] as const;
+export const NOTE_CATEGORIES = ["source", "memory", "research"] as const;
 export type NoteCategory = (typeof NOTE_CATEGORIES)[number];
-export type NoteKind = "hearsay" | "lead" | "evidence";
 export type NoteStatus = "inbox" | "researching" | "processed" | "disproved";
 export type FactConfidence = "proposed" | "unverified" | "likely" | "verified";
 export type Gender = "male" | "female" | "other";
@@ -77,7 +71,11 @@ export interface Fact {
 }
 
 export interface FactWithNotes extends Fact {
-  notes: Array<{ id: number; title: string | null; kind: NoteKind }>;
+  notes: Array<{
+    id: number;
+    title: string | null;
+    category: NoteCategory | null;
+  }>;
 }
 
 export interface Attachment {
@@ -92,7 +90,6 @@ export interface Note {
   title: string | null;
   body: string;
   source: string | null;
-  kind: NoteKind;
   category: NoteCategory | null;
   attachments: Attachment[];
   status: NoteStatus;

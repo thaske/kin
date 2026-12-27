@@ -12,7 +12,7 @@ import { NoteDetails } from "./NoteDetails";
 import { Button, Input } from "./ui/primitives";
 
 type HintNote = Pick<Note, "id" | "title"> &
-  Partial<Pick<Note, "body" | "source" | "kind" | "status">>;
+  Partial<Pick<Note, "body" | "source" | "status">>;
 
 type Vitals = Pick<Person, "birth_date" | "death_date">;
 

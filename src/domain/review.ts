@@ -138,7 +138,6 @@ export function rejectProposedFact(
       ]
         .filter(Boolean)
         .join("\n\n"),
-      kind: "lead",
       category: "research",
       status: "processed",
       person_ids: [fact.person_id],

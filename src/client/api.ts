@@ -5,7 +5,6 @@ import type {
   InboxNote,
   Note,
   NoteCategory,
-  NoteKind,
   NoteStatus,
   Page,
   ParentChildType,
@@ -40,7 +39,6 @@ export interface NoteInput {
   title: string;
   body: string;
   source: string | null;
-  kind: NoteKind;
   category: NoteCategory | null;
   status: NoteStatus;
 }
@@ -79,7 +77,6 @@ export interface PeopleQuery {
 /** Empty values mean no filter. */
 export interface NoteQuery {
   status?: NoteStatus | "";
-  kind?: NoteKind | "";
   category?: NoteCategory | "";
   has_attachment?: true;
   contains?: string;

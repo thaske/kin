@@ -15,7 +15,6 @@ import {
   type InboxNote,
   NOTE_CATEGORIES,
   type NoteCategory,
-  type NoteKind,
   type NoteStatus,
 } from "../../shared/types";
 import { api, isNotFound, type NoteQuery } from "../api";
@@ -307,14 +306,12 @@ export function InboxPage() {
   const [statusFilter, setStatusFilter] = useState<NoteStatus | "">("");
   const [categoryFilter, setCategoryFilter] = useState<NoteCategory | "">("");
   const [attachedOnly, setAttachedOnly] = useState(false);
-  const [kindFilter, setKindFilter] = useState<NoteKind | "">("");
   const [addNoteOpen, setAddNoteOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<InboxNote | null>(null);
   const [promotingNote, setPromotingNote] = useState<InboxNote | null>(null);
 
   const filters: NoteQuery = {
     status: statusFilter,
-    kind: kindFilter,
     category: categoryFilter,
     has_attachment: attachedOnly || undefined,
     contains: query.trim(),
@@ -435,26 +432,15 @@ export function InboxPage() {
                 onChange={(e) =>
                   setCategoryFilter(e.target.value as NoteCategory | "")
                 }
-                aria-label="Filter by category"
+                aria-label="Filter by type"
                 className="w-auto border-transparent bg-transparent text-ink-muted hover:text-ink"
               >
-                <option value="">All categories</option>
+                <option value="">All types</option>
                 {NOTE_CATEGORIES.map((value) => (
                   <option key={value} value={value}>
                     {value[0].toUpperCase() + value.slice(1)}
                   </option>
                 ))}
-              </Select>
-              <Select
-                value={kindFilter}
-                onChange={(e) => setKindFilter(e.target.value as NoteKind | "")}
-                aria-label="Filter by kind"
-                className="w-auto shrink-0 border-transparent bg-transparent text-ink-muted hover:text-ink"
-              >
-                <option value="">All kinds</option>
-                <option value="evidence">Evidence</option>
-                <option value="lead">Lead</option>
-                <option value="hearsay">Hearsay</option>
               </Select>
             </div>
             {error && !page ? (

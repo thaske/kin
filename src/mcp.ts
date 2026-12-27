@@ -219,10 +219,10 @@ function summarizeRelative({
 }: RelatedPerson) {
   return {
     ...relative,
-    evidence: evidence.map(({ id, title, kind, status, explanation }) => ({
+    evidence: evidence.map(({ id, title, category, status, explanation }) => ({
       id,
       title,
-      kind,
+      category,
       status,
       explanation,
     })),
@@ -355,7 +355,6 @@ export function createMcpServer(): McpServer {
     z.object({
       query: z.string().optional(),
       category: z.enum(NOTE_CATEGORIES).optional(),
-      kind: z.enum(["hearsay", "lead", "evidence"]).optional(),
       status: z
         .enum(["inbox", "researching", "processed", "disproved"])
         .optional(),
@@ -453,7 +452,7 @@ export function createMcpServer(): McpServer {
 
   registerTypedTool(
     "add_note",
-    "Add a new research note (hearsay, lead, or evidence) and optionally tag people.",
+    "Add a note and optionally tag people.",
     z.object({
       title: z
         .string()
@@ -464,29 +463,29 @@ export function createMcpServer(): McpServer {
         .string()
         .min(1)
         .describe("Full body of the research note (Markdown supported)"),
-      category: z.enum(NOTE_CATEGORIES).optional(),
+      category: z
+        .enum(NOTE_CATEGORIES)
+        .optional()
+        .describe(
+          "source: a record or document; memory: what someone remembers or was told; research: your own findings, leads and open questions",
+        ),
       source: z
         .string()
         .nullable()
         .optional()
         .describe("Source of the note (person, document, URL)"),
-      kind: z
-        .enum(["hearsay", "lead", "evidence"])
-        .default("hearsay")
-        .describe("Kind of note"),
       person_ids: z
         .array(z.number().int().positive())
         .optional()
         .describe("Optional array of person IDs to tag on this note"),
     }),
-    ({ title, body, source, kind, category, person_ids }) =>
+    ({ title, body, source, category, person_ids }) =>
       summarizeNote(
         requireNote(
           addNote({
             title: title ?? null,
             body,
             source: source ?? null,
-            kind,
             category,
             person_ids,
           }).id,

@@ -10,7 +10,7 @@ import type {
   GedcomImportMode,
   GedcomImportResult,
   GedcomImportSummary,
-  NoteKind,
+  NoteCategory,
   NoteStatus,
   ParentChildType,
   PartnershipType,
@@ -349,7 +349,7 @@ class GedcomImporter {
     title: string | null;
     body: string;
     source: string | null;
-    kind: NoteKind;
+    category: NoteCategory;
     status: NoteStatus;
     personIds: number[];
   }): number {
@@ -371,7 +371,7 @@ class GedcomImporter {
       title: input.title,
       body: input.body,
       source: input.source,
-      kind: input.kind,
+      category: input.category,
       status: input.status,
       person_ids: input.personIds.filter((id) => id > 0),
     });
@@ -446,7 +446,7 @@ class GedcomImporter {
       title: src.title,
       body: bodyParts.join("\n") || `Cited source: ${src.title}`,
       source: src.author ? `${src.author} — ${src.title}` : src.title,
-      kind: "evidence",
+      category: "source",
       status: "processed",
       personIds: [personId],
     });
@@ -611,7 +611,7 @@ class GedcomImporter {
         title: evType,
         body: bodyParts.join("\n"),
         source: "Ancestry GEDCOM",
-        kind: "lead",
+        category: "research",
         status: "researching",
         personIds: [personId],
       });
@@ -650,7 +650,7 @@ class GedcomImporter {
       title: `Research notes — ${personName}`,
       body,
       source: "Ancestry GEDCOM",
-      kind: isProvisional ? "lead" : "evidence",
+      category: "research",
       status: isProvisional ? "researching" : "processed",
       personIds: [personId],
     });
@@ -663,7 +663,7 @@ class GedcomImporter {
       title: getText(firstChild(child, "TITL")) || "Web link",
       body: urlOrNote,
       source: "Ancestry GEDCOM web link",
-      kind: "evidence",
+      category: "source",
       status: "processed",
       personIds: [personId],
     });
@@ -803,7 +803,7 @@ class GedcomImporter {
           title: "Marriage record",
           body: marrNote,
           source: "Ancestry GEDCOM",
-          kind: "evidence",
+          category: "source",
           status: "processed",
           personIds: [husbId, wifeId],
         }),

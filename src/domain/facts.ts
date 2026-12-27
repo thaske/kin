@@ -4,7 +4,7 @@ import type {
   Fact,
   FactConfidence,
   FactWithNotes,
-  NoteKind,
+  NoteCategory,
 } from "../shared/types";
 import { requireNote } from "./notes";
 import { requirePerson } from "./people";
@@ -56,10 +56,15 @@ export function listFactsForPerson(personId: number): FactWithNotes[] {
 
   const linkedRows = db
     .query<
-      { fact_id: number; id: number; title: string | null; kind: NoteKind },
+      {
+        fact_id: number;
+        id: number;
+        title: string | null;
+        category: NoteCategory | null;
+      },
       [number]
     >(
-      `SELECT fn.fact_id, n.id, n.title, n.kind
+      `SELECT fn.fact_id, n.id, n.title, n.category
        FROM facts f
        JOIN fact_notes fn ON fn.fact_id = f.id
        JOIN notes n ON n.id = fn.note_id
@@ -70,15 +75,15 @@ export function listFactsForPerson(personId: number): FactWithNotes[] {
 
   const notesByFactId = new Map<
     number,
-    Array<{ id: number; title: string | null; kind: NoteKind }>
+    Array<{ id: number; title: string | null; category: NoteCategory | null }>
   >();
-  for (const { fact_id, id, title, kind } of linkedRows) {
+  for (const { fact_id, id, title, category } of linkedRows) {
     let list = notesByFactId.get(fact_id);
     if (!list) {
       list = [];
       notesByFactId.set(fact_id, list);
     }
-    list.push({ id, title, kind });
+    list.push({ id, title, category });
   }
 
   return rawFacts.map((fact) => ({

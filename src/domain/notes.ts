@@ -6,7 +6,6 @@ import {
   NOTE_CATEGORIES,
   type Note,
   type NoteCategory,
-  type NoteKind,
   type NoteStatus,
   type Page,
 } from "../shared/types";
@@ -14,7 +13,6 @@ import { requirePerson } from "./people";
 import { assertOneOf, cleanText, fillBlanks, requireText } from "./validation";
 
 const VALID_CATEGORIES = new Set(NOTE_CATEGORIES);
-const VALID_NOTE_KINDS = new Set<NoteKind>(["hearsay", "lead", "evidence"]);
 const VALID_NOTE_STATUSES = new Set<NoteStatus>([
   "inbox",
   "researching",
@@ -51,7 +49,6 @@ export interface CreateNoteInput {
   title?: string | null;
   body: string;
   source?: string | null;
-  kind?: NoteKind;
   category?: NoteCategory | null;
   status?: NoteStatus;
   person_ids?: number[];
@@ -112,7 +109,6 @@ export function getResearchInbox(): InboxNote[] {
 
 interface NoteFilters {
   status?: NoteStatus;
-  kind?: NoteKind;
   category?: NoteCategory;
   person_id?: number;
   has_attachment?: boolean;
@@ -157,10 +153,6 @@ function noteConditions(filters: NoteFilters) {
     params.push(
       assertOneOf(filters.status, VALID_NOTE_STATUSES, "note status"),
     );
-  }
-  if (filters.kind) {
-    clauses.push("n.kind = ?");
-    params.push(assertOneOf(filters.kind, VALID_NOTE_KINDS, "note kind"));
   }
   if (filters.category) {
     clauses.push("n.category = ?");
@@ -288,11 +280,6 @@ export function addNote(
   files: NewAttachment[] = [],
 ): Note {
   const body = requireText(input.body, "Note body");
-  const kind = assertOneOf(
-    input.kind ?? "hearsay",
-    VALID_NOTE_KINDS,
-    "note kind",
-  );
   const status = assertOneOf(
     input.status ?? "inbox",
     VALID_NOTE_STATUSES,
@@ -304,24 +291,16 @@ export function addNote(
     const note = db
       .query<
         Note,
-        [
-          string | null,
-          string,
-          string | null,
-          NoteKind,
-          NoteStatus,
-          NoteCategory | null,
-        ]
+        [string | null, string, string | null, NoteStatus, NoteCategory | null]
       >(
-        `INSERT INTO notes (title, body, source, kind, status, category)
-         VALUES (?, ?, ?, ?, ?, ?)
+        `INSERT INTO notes (title, body, source, status, category)
+         VALUES (?, ?, ?, ?, ?)
          RETURNING *`,
       )
       .get(
         cleanText(input.title),
         body,
         cleanText(input.source),
-        kind,
         status,
         noteCategory(input.category),
       );
@@ -346,7 +325,7 @@ export function addNote(
 }
 
 export type UpdateNoteInput = Partial<
-  Pick<Note, "title" | "body" | "source" | "kind" | "status" | "category">
+  Pick<Note, "title" | "body" | "source" | "status" | "category">
 >;
 
 export function updateNote(
@@ -358,13 +337,12 @@ export function updateNote(
     const next = { ...requireNote(noteId), ...input };
     getDb()
       .query(
-        `UPDATE notes SET title = ?, body = ?, source = ?, kind = ?, status = ?, category = ? WHERE id = ?`,
+        `UPDATE notes SET title = ?, body = ?, source = ?, status = ?, category = ? WHERE id = ?`,
       )
       .run(
         cleanText(next.title),
         requireText(next.body, "Note body"),
         cleanText(next.source),
-        assertOneOf(next.kind, VALID_NOTE_KINDS, "note kind"),
         assertOneOf(next.status, VALID_NOTE_STATUSES, "note status"),
         noteCategory(next.category),
         noteId,

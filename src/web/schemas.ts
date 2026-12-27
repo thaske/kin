@@ -9,7 +9,6 @@ const parentType = z.enum(["unspecified", "biological", "adoptive", "step"]);
 const partnershipType = z.enum(["married", "partner", "divorced"]);
 const confidence = z.enum(["proposed", "unverified", "likely", "verified"]);
 const noteCategory = z.enum(NOTE_CATEGORIES);
-const noteKind = z.enum(["hearsay", "lead", "evidence"]);
 const noteStatus = z.enum(["inbox", "researching", "processed", "disproved"]);
 
 /** Form fields repeat per value, so a single value arrives as a bare string. */
@@ -120,7 +119,6 @@ export const peopleQuerySchema = pageSchema.extend({
 
 export const noteFilterSchema = z.object({
   status: noteStatus.optional(),
-  kind: noteKind.optional(),
   category: noteCategory.optional(),
   person_id: idSchema.optional(),
   has_attachment: z
@@ -135,7 +133,6 @@ export const addNoteSchema = z.object({
   title: text,
   body: z.string(),
   source: text,
-  kind: noteKind.optional(),
   category: noteCategory.nullish(),
   status: noteStatus.optional(),
   person_ids: idList,
@@ -145,7 +142,6 @@ export const updateNoteSchema = z
     title: z.string().nullable(),
     body: z.string(),
     source: z.string().nullable(),
-    kind: noteKind,
     category: z
       .union([noteCategory, z.literal("").transform(() => null)])
       .nullable(),

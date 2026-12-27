@@ -3,12 +3,12 @@ import { cn, noteLabel, sourceBeyondTitle } from "../lib/utils";
 import { NOTE_STATUSES } from "./noteStatus";
 import { LinkedText } from "./ui/primitives";
 
-/** Nearly every note is processed evidence, so only the others say what they are. */
+/** Nearly every note is processed, so only the others show a status. */
 export function NoteDetails({
   note,
 }: {
   note: Pick<Note, "title" | "source"> &
-    Partial<Pick<Note, "kind" | "status" | "category">>;
+    Partial<Pick<Note, "status" | "category">>;
 }) {
   const source = sourceBeyondTitle(note);
   const label = noteLabel(note);

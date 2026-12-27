@@ -55,8 +55,7 @@ CREATE TABLE IF NOT EXISTS notes (
   title TEXT,
   body TEXT NOT NULL,
   source TEXT,
-  category TEXT CHECK (category IN ('source', 'memory', 'research', 'story')),
-  kind TEXT DEFAULT 'hearsay' CHECK (kind IN ('hearsay', 'lead', 'evidence')),
+  category TEXT CHECK (category IN ('source', 'memory', 'research')),
   status TEXT DEFAULT 'inbox' CHECK (status IN ('inbox', 'researching', 'processed', 'disproved')),
   created_at TEXT DEFAULT (datetime('now'))
 );
@@ -161,7 +160,6 @@ SELECT
   n.title,
   n.body,
   n.source,
-  n.kind,
   n.category,
   n.status,
   n.created_at,

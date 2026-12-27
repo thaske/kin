@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { NOTE_CATEGORIES, type Note, type NoteKind } from "../../shared/types";
+import { NOTE_CATEGORIES, type Note } from "../../shared/types";
 import { api } from "../api";
 import { INLINE_ERROR } from "../lib/queryClient";
 import { FormActions } from "./FormActions";
@@ -40,7 +40,6 @@ function NoteForm({ onClose, note, defaultPersonId }: NoteFormProps) {
   const [title, setTitle] = useState(note?.title ?? "");
   const [body, setBody] = useState(note?.body ?? "");
   const [source, setSource] = useState(note?.source ?? "");
-  const [kind, setKind] = useState<NoteKind>(note?.kind ?? "hearsay");
   const [category, setCategory] = useState<string>(note?.category ?? "");
   const [files, setFiles] = useState<File[]>([]);
   const [personIds, setPersonIds] = useState<number[]>(
@@ -54,7 +53,6 @@ function NoteForm({ onClose, note, defaultPersonId }: NoteFormProps) {
       form.set("title", title.trim());
       form.set("body", body);
       form.set("source", source.trim());
-      form.set("kind", kind);
       if (category || note) form.set("category", category);
       for (const file of files) form.append("file", file);
       if (note) return api.updateNote(note.id, form);
@@ -87,21 +85,11 @@ function NoteForm({ onClose, note, defaultPersonId }: NoteFormProps) {
         />
       </Field>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <Field label="Source">
           <Input value={source} onChange={(e) => setSource(e.target.value)} />
         </Field>
-        <Field label="Kind">
-          <Select
-            value={kind}
-            onChange={(e) => setKind(e.target.value as NoteKind)}
-          >
-            <option value="hearsay">Hearsay</option>
-            <option value="lead">Lead</option>
-            <option value="evidence">Evidence</option>
-          </Select>
-        </Field>
-        <Field label="Category">
+        <Field label="Type">
           <Select
             value={category}
             onChange={(e) => setCategory(e.target.value)}

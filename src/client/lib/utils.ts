@@ -6,17 +6,8 @@ export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
 }
 
-export function noteLabel({
-  category,
-  kind,
-}: Partial<Pick<Note, "category" | "kind">>): string {
-  if (kind === "lead" && category === "research") return "Research lead";
-  if (kind === "hearsay" && category === "memory") return "Family memory";
-  if (category === "source" && kind === "lead") return "Potential source";
-  if (category) return category[0].toUpperCase() + category.slice(1);
-  if (kind === "lead") return "Lead";
-  if (kind === "hearsay") return "Hearsay";
-  return "";
+export function noteLabel({ category }: Partial<Pick<Note, "category">>) {
+  return category ? category[0].toUpperCase() + category.slice(1) : "";
 }
 
 export function fullName(person: {
