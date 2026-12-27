@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* index.html sets data-theme before first paint; lib/theme.ts keeps it current. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 @theme {
   --font-sans:
     "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -21,6 +24,11 @@
   --color-leaf-line: #b7dec8;
   --color-leaf-wash: #e6f4ec;
   --color-leaf-mist: #f3f9f5;
+  /* Solid green behind white text; stays deep in both themes */
+  --color-leaf-fill: #2d6a4f;
+  --color-leaf-fill-dark: #1b4332;
+  /* Accent text on solid green and on toasts; pale in both themes */
+  --color-leaf-pale: #b7dec8;
 
   /* Research status: new, open, settled, ruled out */
   --color-status-inbox: #24506f;
@@ -32,6 +40,17 @@
   --color-status-disproved: #853621;
   --color-status-disproved-wash: #f1d0c6;
 
+  /* Errors, destructive actions and warnings */
+  --color-danger: #b91c1c;
+  --color-danger-line: #fecaca;
+  --color-danger-wash: #fef2f2;
+  --color-danger-wash-strong: #fee2e2;
+  --color-warning: #92400e;
+
+  /* Toasts are dark in both themes */
+  --color-toast: #1c1917;
+  --color-toast-error: #991b1b;
+
   /* Marriage lines on the tree */
   --color-union: #b57b6e;
 
@@ -42,10 +61,65 @@
   --color-line-bold: #c7c0b2;
 
   /* Surfaces */
+  --color-surface: #ffffff;
   --color-page: #f7f5f0;
   --color-panel: #faf9f6;
   --color-canvas: #f5f2eb;
+  --color-dot: #d6d0c4;
   --color-hover: #f2efe9;
+}
+
+:root {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-ink: #ece8e1;
+  --color-ink-soft: #cfc9bf;
+  --color-ink-muted: #b0a99e;
+  --color-ink-subtle: #989186;
+  --color-ink-faint: #777066;
+
+  --color-leaf: #74c69d;
+  --color-leaf-dark: #a5dcc0;
+  --color-leaf-line: #2f5a45;
+  --color-leaf-wash: #20362b;
+  --color-leaf-mist: #1c2621;
+  --color-leaf-fill-dark: #25573f;
+
+  --color-status-inbox: #9cc7e6;
+  --color-status-inbox-wash: #1f3647;
+  --color-status-researching: #ecc274;
+  --color-status-researching-wash: #43320f;
+  --color-status-processed: #a5dcc0;
+  --color-status-processed-wash: #20402f;
+  --color-status-disproved: #eea893;
+  --color-status-disproved-wash: #4a261b;
+
+  --color-danger: #f0a091;
+  --color-danger-line: #5f2f28;
+  --color-danger-wash: #3a1d19;
+  --color-danger-wash-strong: #4a2520;
+  --color-warning: #ecc274;
+
+  --color-toast: #3a3630;
+  --color-toast-error: #8c2f22;
+
+  --color-union: #c98d80;
+
+  --color-line-soft: #2b2824;
+  --color-line: #35312c;
+  --color-line-strong: #433e37;
+  --color-line-bold: #5a544b;
+
+  --color-surface: #1f1d1a;
+  --color-page: #191714;
+  --color-panel: #1b1916;
+  --color-canvas: #151311;
+  --color-dot: #35312c;
+  --color-hover: #2b2824;
 }
 
 @layer base {
@@ -65,7 +139,7 @@
 
 .tree-dot-grid {
   background-color: var(--color-canvas);
-  background-image: radial-gradient(#d6d0c4 1px, transparent 1px);
+  background-image: radial-gradient(var(--color-dot) 1px, transparent 1px);
   background-size: 24px 24px;
 }
 

@@ -68,7 +68,7 @@ export function HintCard({
       className={
         flat
           ? "py-6 first:pt-0"
-          : "rounded-2xl border border-line bg-white p-5 shadow-2xs"
+          : "rounded-2xl border border-line bg-surface p-5 shadow-2xs"
       }
     >
       <div

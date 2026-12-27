@@ -3,6 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Runs before first paint so dark pages never flash white. Keep in step
+      // with src/client/lib/theme.ts.
+      (() => {
+        let saved = null;
+        try {
+          saved = localStorage.getItem("kin-theme");
+        } catch {}
+        const system = matchMedia("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light";
+        document.documentElement.dataset.theme =
+          saved === "light" || saved === "dark" ? saved : system;
+      })();
+    </script>
     <title>Kin — Family Tree & Genealogy</title>
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -13,7 +28,7 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#F7F5F0] text-[#1C1917] antialiased">
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/client/main.tsx"></script>
   </body>

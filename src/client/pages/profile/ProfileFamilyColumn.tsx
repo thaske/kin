@@ -60,7 +60,7 @@ function FamilyMemberRow({
           <button
             type="button"
             onClick={onRemove}
-            className="rounded p-1 text-ink-faint reveal-on-hover hover:bg-red-50 hover:text-red-600 cursor-pointer"
+            className="rounded p-1 text-ink-faint reveal-on-hover hover:bg-danger-wash hover:text-danger cursor-pointer"
             title="Remove relationship"
             aria-label={`Remove relationship with ${fullName(person)}`}
           >

@@ -14,7 +14,7 @@ export function Toaster() {
           key={id}
           className={cn(
             "pointer-events-auto flex max-w-md items-center gap-3 rounded-xl px-4 py-2.5 text-sm text-white shadow-xl",
-            tone === "error" ? "bg-red-800" : "bg-ink",
+            tone === "error" ? "bg-toast-error" : "bg-toast",
           )}
         >
           <span className="min-w-0 [overflow-wrap:anywhere]">{message}</span>
@@ -25,7 +25,7 @@ export function Toaster() {
                 dismissToast(id);
                 action.run();
               }}
-              className="shrink-0 cursor-pointer font-semibold text-leaf-line hover:text-white"
+              className="shrink-0 cursor-pointer font-semibold text-leaf-pale hover:text-white"
             >
               {action.label}
             </button>

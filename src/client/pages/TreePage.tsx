@@ -86,7 +86,7 @@ function EmptyTree() {
   const { addPerson, importGedcom } = useAppActions();
   return (
     <div className="flex h-full items-center justify-center p-8 text-center">
-      <div className="max-w-xs rounded-2xl border border-line-strong bg-white/95 p-7 shadow-lg">
+      <div className="max-w-xs rounded-2xl border border-line-strong bg-surface/95 p-7 shadow-lg">
         <h1 className="text-lg font-semibold tracking-tight text-ink">
           No people yet
         </h1>

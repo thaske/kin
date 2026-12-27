@@ -86,7 +86,7 @@ function TimelineFact({
     <li className="group relative pl-5">
       <TimelineDot
         className={
-          selected ? "border-leaf bg-leaf" : "border-ink-faint bg-white"
+          selected ? "border-leaf bg-leaf" : "border-ink-faint bg-surface"
         }
       />
       <div
@@ -118,7 +118,7 @@ function TimelineFact({
           <button
             type="button"
             onClick={onEdit}
-            className={cn(actionClass, "hover:bg-white hover:text-leaf")}
+            className={cn(actionClass, "hover:bg-surface hover:text-leaf")}
             title="Edit fact"
           >
             <Pencil className="h-3 w-3" />
@@ -126,7 +126,10 @@ function TimelineFact({
           <button
             type="button"
             onClick={onDelete}
-            className={cn(actionClass, "hover:bg-red-50 hover:text-red-600")}
+            className={cn(
+              actionClass,
+              "hover:bg-danger-wash hover:text-danger",
+            )}
             title="Delete fact"
           >
             <Trash2 className="h-3 w-3" />

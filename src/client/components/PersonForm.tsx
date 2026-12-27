@@ -207,7 +207,7 @@ function PhotoPicker({
         ) : (
           <Avatar person={person} size="lg" />
         )}
-        <span className="absolute -bottom-0.5 -right-0.5 rounded-full border border-line bg-white p-1 text-ink-muted group-hover:text-leaf-dark">
+        <span className="absolute -bottom-0.5 -right-0.5 rounded-full border border-line bg-surface p-1 text-ink-muted group-hover:text-leaf-dark">
           <Camera className="h-3 w-3" />
         </span>
       </button>

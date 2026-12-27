@@ -149,7 +149,7 @@ export function RelationshipSources(props: RelationshipProps) {
             <NoteAttachments note={note} />
             <button
               type="button"
-              className="cursor-pointer text-red-700 hover:underline"
+              className="cursor-pointer text-danger hover:underline"
               onClick={() =>
                 removal.mutate({
                   message: "Unlinked relationship note",

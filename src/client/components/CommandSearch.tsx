@@ -41,7 +41,7 @@ export function CommandSearch({
             title={onTree ? "Open profile" : "Show on the tree"}
             aria-label={onTree ? "Open profile" : "Show on the tree"}
             onClick={() => go(onTree ? `/people/${p.slug}` : `/?focus=${p.id}`)}
-            className="shrink-0 cursor-pointer rounded-lg p-1.5 text-ink-muted hover:bg-white hover:text-leaf-dark"
+            className="shrink-0 cursor-pointer rounded-lg p-1.5 text-ink-muted hover:bg-surface hover:text-leaf-dark"
           >
             {onTree ? (
               <User className="h-3.5 w-3.5" />

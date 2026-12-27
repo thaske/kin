@@ -1,7 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
-import { GitFork, Inbox, Leaf, Plus, Search, Users } from "lucide-react";
+import {
+  GitFork,
+  Inbox,
+  Leaf,
+  Moon,
+  Plus,
+  Search,
+  Sun,
+  Users,
+} from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { api } from "../api";
+import { toggleTheme, useTheme } from "../lib/theme";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/primitives";
 
@@ -40,6 +50,26 @@ function usePendingReviewCount(): number {
   return data?.count ?? 0;
 }
 
+function ThemeToggle({ className }: { className?: string }) {
+  const dark = useTheme() === "dark";
+  const label = dark ? "Switch to light mode" : "Switch to dark mode";
+  const Icon = dark ? Sun : Moon;
+  return (
+    <button
+      type="button"
+      onClick={toggleTheme}
+      aria-label={label}
+      title={label}
+      className={cn(
+        "flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center text-ink-subtle transition-colors hover:bg-hover hover:text-ink",
+        className,
+      )}
+    >
+      <Icon className="h-3.5 w-3.5" />
+    </button>
+  );
+}
+
 export function FloatingNavPill({
   onOpenSearch,
 }: {
@@ -49,7 +79,7 @@ export function FloatingNavPill({
   const pendingCount = usePendingReviewCount();
 
   return (
-    <div className="fixed left-4 top-4 z-30 flex items-center gap-1.5 rounded-2xl border border-line-strong bg-white/92 backdrop-blur-md p-1.5 shadow-lg">
+    <div className="fixed left-4 top-4 z-30 flex items-center gap-1.5 rounded-2xl border border-line-strong bg-surface/92 backdrop-blur-md p-1.5 shadow-lg">
       <Link
         to="/"
         className="flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-leaf-dark hover:bg-hover transition-colors"
@@ -57,9 +87,9 @@ export function FloatingNavPill({
         <img
           src="/logo.png"
           alt=""
-          className="h-5 w-5 shrink-0 object-contain"
+          className="h-5 w-5 shrink-0 object-contain dark:brightness-150"
         />
-        <span className="font-serif text-lg font-semibold leading-none tracking-tight">
+        <span className="max-[380px]:hidden font-serif text-lg font-semibold leading-none tracking-tight">
           kin
         </span>
       </Link>
@@ -77,7 +107,7 @@ export function FloatingNavPill({
               className={cn(
                 "flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors",
                 active
-                  ? "bg-leaf text-white shadow-2xs"
+                  ? "bg-leaf-fill text-white shadow-2xs"
                   : "text-ink-muted hover:bg-hover hover:text-ink",
               )}
             >
@@ -114,6 +144,8 @@ export function FloatingNavPill({
           ⌘K
         </kbd>
       </button>
+
+      <ThemeToggle className="h-7 w-7 rounded-xl" />
     </div>
   );
 }
@@ -139,7 +171,7 @@ export function TopNavBar({
             <img
               src="/logo.png"
               alt=""
-              className="h-6 w-6 shrink-0 object-contain"
+              className="h-6 w-6 shrink-0 object-contain dark:brightness-150"
             />
             <span className="font-serif text-xl font-semibold leading-none tracking-tight">
               kin
@@ -164,7 +196,7 @@ export function TopNavBar({
                   <Icon className="hidden h-4 w-4 sm:block" />
                   <span>{label}</span>
                   {isReview && pendingCount > 0 ? (
-                    <span className="rounded-full bg-leaf px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                    <span className="rounded-full bg-leaf-fill px-1.5 py-0.5 text-[10px] font-semibold text-white">
                       {pendingCount}
                     </span>
                   ) : null}
@@ -183,10 +215,12 @@ export function TopNavBar({
           >
             <Search className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Search people...</span>
-            <kbd className="hidden sm:inline rounded border border-line bg-white px-1.5 py-0.5 text-[10px] font-medium">
+            <kbd className="hidden sm:inline rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium">
               ⌘K
             </kbd>
           </button>
+
+          <ThemeToggle className="rounded-lg" />
 
           <Button variant="primary" size="sm" onClick={onAddPerson}>
             <Plus className="h-3.5 w-3.5" />

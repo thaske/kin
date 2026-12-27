@@ -36,7 +36,7 @@ export function TreeStatusTray({
     >
       <div className="relative">
         {legendOpen ? (
-          <div className="absolute bottom-full left-0 mb-2 w-60 rounded-xl border border-line-strong bg-white/95 backdrop-blur-md p-3 text-xs text-ink-soft shadow-xl space-y-2">
+          <div className="absolute bottom-full left-0 mb-2 w-60 rounded-xl border border-line-strong bg-surface/95 backdrop-blur-md p-3 text-xs text-ink-soft shadow-xl space-y-2">
             <div className="font-semibold text-ink">Tree Legend</div>
             <div className="flex items-center gap-2">
               <span className="h-0.5 w-6 bg-ink-subtle inline-block" />
@@ -57,7 +57,7 @@ export function TreeStatusTray({
           </div>
         ) : null}
 
-        <div className="flex items-center gap-1 rounded-2xl border border-line-strong bg-white/92 backdrop-blur-md px-2.5 py-1.5 shadow-lg text-xs text-ink-muted">
+        <div className="flex items-center gap-1 rounded-2xl border border-line-strong bg-surface/92 backdrop-blur-md px-2.5 py-1.5 shadow-lg text-xs text-ink-muted">
           <span className="font-medium text-ink tabular-nums">
             {visibleCount < peopleCount
               ? `${visibleCount} of ${peopleCount} shown`
@@ -115,7 +115,7 @@ export function TreeControls({
         inspectorOpen ? "right-[418px]" : "right-4",
       )}
     >
-      <div className="flex items-center gap-1 rounded-2xl border border-line-strong bg-white/92 backdrop-blur-md p-1 shadow-lg">
+      <div className="flex items-center gap-1 rounded-2xl border border-line-strong bg-surface/92 backdrop-blur-md p-1 shadow-lg">
         <Button
           variant="ghost"
           size="sm"
@@ -137,7 +137,7 @@ export function TreeControls({
         </Button>
       </div>
 
-      <div className="flex items-center gap-0.5 rounded-2xl border border-line-strong bg-white/92 backdrop-blur-md p-1 shadow-lg">
+      <div className="flex items-center gap-0.5 rounded-2xl border border-line-strong bg-surface/92 backdrop-blur-md p-1 shadow-lg">
         <Button
           variant="ghost"
           size="icon"

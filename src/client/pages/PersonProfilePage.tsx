@@ -87,7 +87,7 @@ function ProfileHero({
               <button
                 type="button"
                 onClick={() => photoInputRef.current?.click()}
-                className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full border border-line bg-white text-ink-muted hover:text-leaf cursor-pointer"
+                className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface text-ink-muted hover:text-leaf cursor-pointer"
                 title="Upload portrait photo"
               >
                 <Camera className="h-4 w-4" />
@@ -130,7 +130,7 @@ function ProfileHero({
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Link
               to={`/?focus=${person.id}`}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-white px-3.5 text-sm font-medium text-leaf-dark hover:bg-leaf-wash transition-colors shadow-2xs"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3.5 text-sm font-medium text-leaf-dark hover:bg-leaf-wash transition-colors shadow-2xs"
             >
               <GitFork className="h-4 w-4" />
               View in Tree

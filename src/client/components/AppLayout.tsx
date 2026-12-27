@@ -68,7 +68,7 @@ export function AppLayout() {
           <Outlet context={actions} />
         </>
       ) : (
-        <div className="min-h-screen bg-white pb-16">
+        <div className="min-h-screen bg-surface pb-16">
           <TopNavBar
             onOpenSearch={openSearch}
             onAddPerson={actions.addPerson}

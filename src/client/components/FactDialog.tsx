@@ -182,7 +182,7 @@ function FactForm({
                     "max-w-[220px] cursor-pointer truncate rounded-full border px-2.5 py-1 text-xs transition-colors",
                     active
                       ? "border-leaf bg-leaf-wash text-leaf-dark font-medium"
-                      : "border-line-strong bg-white text-ink-muted hover:bg-page",
+                      : "border-line-strong bg-surface text-ink-muted hover:bg-page dark:hover:bg-hover",
                   )}
                 >
                   {n.title || `Note #${n.id}`}

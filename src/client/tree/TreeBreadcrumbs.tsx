@@ -63,7 +63,7 @@ function CrumbItem({
       <span
         aria-current="location"
         title={name}
-        className="inline-flex items-center gap-1.5 rounded-xl bg-leaf-dark px-2 py-1 text-xs font-medium text-white shadow-2xs"
+        className="inline-flex items-center gap-1.5 rounded-xl bg-leaf-fill-dark px-2 py-1 text-xs font-medium text-white shadow-2xs"
       >
         <Avatar
           person={crumb.person}
@@ -144,7 +144,7 @@ function OverflowMenu({
       </button>
 
       {open ? (
-        <div className="absolute bottom-full left-0 mb-2 w-56 rounded-xl border border-line-strong bg-white/95 backdrop-blur-md p-1.5 shadow-xl">
+        <div className="absolute bottom-full left-0 mb-2 w-56 rounded-xl border border-line-strong bg-surface/95 backdrop-blur-md p-1.5 shadow-xl">
           <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">
             Focus History
           </div>
@@ -225,7 +225,7 @@ export function TreeBreadcrumbs({
     <nav
       aria-label="Tree focus history"
       className={cn(
-        "fixed bottom-[58px] left-4 z-30 flex items-center gap-1 rounded-2xl border border-line-strong bg-white/92 backdrop-blur-md p-1 shadow-lg transition-all duration-200",
+        "fixed bottom-[58px] left-4 z-30 flex items-center gap-1 rounded-2xl border border-line-strong bg-surface/92 backdrop-blur-md p-1 shadow-lg transition-all duration-200",
         inspectorOpen
           ? "max-w-[calc(100vw-434px)] max-xl:bottom-[118px]"
           : "max-w-[calc(100vw-32px)] max-md:bottom-[118px]",

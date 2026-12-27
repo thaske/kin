@@ -44,7 +44,7 @@ export function NoteAttachments({
               {editable ? (
                 <button
                   type="button"
-                  className="cursor-pointer text-ink-muted hover:text-red-700"
+                  className="cursor-pointer text-ink-muted hover:text-danger"
                   disabled={remove.isPending}
                   aria-label={`Remove ${file.original_name}`}
                   onClick={() => {

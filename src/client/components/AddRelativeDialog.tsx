@@ -136,7 +136,7 @@ function AddRelativeForm({
     >
       <ErrorAlert message={mutation.error?.message} />
 
-      <div className="grid grid-cols-2 rounded-xl bg-line-soft p-1">
+      <div className="grid grid-cols-2 rounded-xl bg-line-soft dark:bg-canvas p-1">
         {(["new", "existing"] as const).map((m) => (
           <button
             key={m}
@@ -146,7 +146,7 @@ function AddRelativeForm({
             className={cn(
               "rounded-lg py-1.5 text-xs font-medium transition-colors cursor-pointer",
               mode === m
-                ? "bg-white text-ink shadow-2xs"
+                ? "bg-surface dark:bg-line text-ink shadow-2xs"
                 : "text-ink-muted hover:text-ink",
             )}
           >

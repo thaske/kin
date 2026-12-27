@@ -33,7 +33,7 @@ export function DateInput({
         <span
           className={cn(
             "block text-[11px]",
-            invalid ? "text-amber-800" : "text-ink-subtle",
+            invalid ? "text-warning" : "text-ink-subtle",
           )}
         >
           {invalid ? 'Try "1890", "March 1890" or "about 1890"' : understood}

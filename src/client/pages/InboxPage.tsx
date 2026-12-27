@@ -115,7 +115,7 @@ function NoteDetailPane({
             <Button
               variant="ghost"
               size="icon"
-              className="hover:bg-red-50 hover:text-red-700"
+              className="hover:bg-danger-wash hover:text-danger"
               onClick={() => {
                 if (window.confirm("Delete this note?")) onDelete();
               }}

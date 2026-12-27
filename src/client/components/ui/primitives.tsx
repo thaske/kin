@@ -15,12 +15,13 @@ type ButtonSize = "sm" | "md" | "icon";
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    "bg-leaf text-white hover:bg-leaf-dark shadow-xs border border-transparent",
+    "bg-leaf-fill text-white hover:bg-leaf-fill-dark shadow-xs border border-transparent",
   secondary: "bg-line-soft text-ink hover:bg-line border border-transparent",
   outline:
-    "bg-white text-ink border border-line-strong hover:bg-page shadow-2xs",
+    "bg-surface text-ink border border-line-strong hover:bg-page dark:hover:bg-hover shadow-2xs",
   ghost: "bg-transparent text-ink-muted hover:bg-line-soft hover:text-ink",
-  danger: "bg-red-50 text-red-700 border border-red-200 hover:bg-red-100",
+  danger:
+    "bg-danger-wash text-danger border border-danger-line hover:bg-danger-wash-strong",
 };
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {
@@ -90,7 +91,7 @@ export function Input({
   return (
     <input
       className={cn(
-        "w-full rounded-lg border border-line-strong bg-white px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15",
+        "w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15",
         className,
       )}
       {...props}
@@ -105,7 +106,7 @@ export function Textarea({
   return (
     <textarea
       className={cn(
-        "w-full rounded-lg border border-line-strong bg-white px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15",
+        "w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15",
         className,
       )}
       {...props}
@@ -120,7 +121,7 @@ export function Select({
   return (
     <select
       className={cn(
-        "select-chevron w-full rounded-lg border border-line-strong bg-white pl-3 pr-9 py-2 text-sm text-ink focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15 cursor-pointer",
+        "select-chevron w-full rounded-lg border border-line-strong bg-surface pl-3 pr-9 py-2 text-sm text-ink focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15 cursor-pointer",
         className,
       )}
       {...props}
@@ -162,11 +163,11 @@ export function Field({
 }
 
 const AVATAR_COLORS = [
-  "bg-[#E3EDE7] text-leaf-dark",
-  "bg-[#F3E8D8] text-[#7C4A15]",
-  "bg-[#E4E9F2] text-[#2B4366]",
-  "bg-[#EFE4EC] text-[#6B2D5C]",
-  "bg-[#EAE8DF] text-[#4A4638]",
+  "bg-[#E3EDE7] text-leaf-dark dark:bg-[#24382E]",
+  "bg-[#F3E8D8] text-[#7C4A15] dark:bg-[#40301C] dark:text-[#E6BE8A]",
+  "bg-[#E4E9F2] text-[#2B4366] dark:bg-[#263147] dark:text-[#AFC4E6]",
+  "bg-[#EFE4EC] text-[#6B2D5C] dark:bg-[#3C2637] dark:text-[#DDAFD0]",
+  "bg-[#EAE8DF] text-[#4A4638] dark:bg-[#36332A] dark:text-[#CFC9B6]",
 ];
 
 function GenderSilhouette({ gender }: { gender: "male" | "female" }) {
@@ -246,8 +247,10 @@ export function Avatar({
     return (
       <div
         className={cn(
-          "rounded-full overflow-hidden flex items-end justify-center border border-black/5 shrink-0 select-none",
-          person.gender === "male" ? "bg-[#E6EFF3]" : "bg-[#F5E6E1]",
+          "rounded-full overflow-hidden flex items-end justify-center border border-black/5 dark:border-white/10 shrink-0 select-none",
+          person.gender === "male"
+            ? "bg-[#E6EFF3] dark:bg-[#25343C]"
+            : "bg-[#F5E6E1] dark:bg-[#402A24]",
           sizeClass,
           className,
         )}
@@ -260,7 +263,7 @@ export function Avatar({
   return (
     <div
       className={cn(
-        "rounded-full flex items-center justify-center font-semibold border border-black/5 shrink-0 select-none",
+        "rounded-full flex items-center justify-center font-semibold border border-black/5 dark:border-white/10 shrink-0 select-none",
         sizeClass,
         colorClass,
         className,
@@ -347,7 +350,7 @@ export function Dialog({
       className={cn("rounded-lg border-line", maxWidth)}
     >
       <div className="bg-panel">
-        <div className="flex items-center justify-between gap-2 border-b border-line bg-white px-3 py-2">
+        <div className="flex items-center justify-between gap-2 border-b border-line bg-surface px-3 py-2">
           <div className="flex items-baseline gap-2 min-w-0">
             <h3 className="text-sm font-semibold tracking-tight text-ink">
               {title}
@@ -400,7 +403,7 @@ export function Sheet({
   if (!open) return null;
 
   return (
-    <aside className="fixed right-4 top-4 bottom-4 z-40 w-[390px] max-w-[calc(100vw-2rem)] flex flex-col rounded-2xl border border-line-strong bg-white/95 backdrop-blur-md shadow-2xl overflow-hidden">
+    <aside className="fixed right-4 top-4 bottom-4 z-40 w-[390px] max-w-[calc(100vw-2rem)] flex flex-col rounded-2xl border border-line-strong bg-surface/95 backdrop-blur-md shadow-2xl overflow-hidden">
       {title !== undefined ? (
         <div className="flex items-center justify-between gap-3 border-b border-line-soft px-5 py-3.5 shrink-0">
           <div className="min-w-0 flex-1">{title}</div>
@@ -422,7 +425,7 @@ export function Sheet({
 export function ErrorAlert({ message }: { message?: string | null }) {
   if (!message) return null;
   return (
-    <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+    <div className="rounded-lg border border-danger-line bg-danger-wash px-3 py-2 text-xs text-danger">
       {message}
     </div>
   );
@@ -521,7 +524,7 @@ export function LoadError({
   return (
     <div
       role="alert"
-      className="mx-auto my-16 max-w-sm rounded-2xl border border-line bg-white p-6 text-center shadow-xs"
+      className="mx-auto my-16 max-w-sm rounded-2xl border border-line bg-surface p-6 text-center shadow-xs"
     >
       <h2 className="text-sm font-semibold text-ink">Could not load this</h2>
       <p className="mt-1 text-xs text-ink-subtle">{error.message}</p>

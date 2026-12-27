@@ -39,7 +39,7 @@ function SourceNote({
         <button
           type="button"
           onClick={onEdit}
-          className="shrink-0 rounded p-1 text-ink-faint reveal-on-hover hover:bg-white hover:text-leaf cursor-pointer"
+          className="shrink-0 rounded p-1 text-ink-faint reveal-on-hover hover:bg-surface hover:text-leaf cursor-pointer"
           title="Edit note"
         >
           <Pencil className="h-3 w-3" />

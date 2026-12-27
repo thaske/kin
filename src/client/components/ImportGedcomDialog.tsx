@@ -38,7 +38,7 @@ function ImportResultPanel({ result }: { result: GedcomImportResult }) {
           {warnings.slice(0, 5).map((w) => (
             <div
               key={w}
-              className="flex items-start gap-1.5 text-[11px] text-amber-800"
+              className="flex items-start gap-1.5 text-[11px] text-warning"
             >
               <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
               <span>{w}</span>
@@ -144,7 +144,7 @@ function ImportForm({ onClose }: { onClose: () => void }) {
               className={cn(
                 "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
                 mode === option
-                  ? "bg-white text-ink shadow-2xs ring-1 ring-inset ring-line"
+                  ? "bg-surface dark:bg-line text-ink shadow-2xs ring-1 ring-inset ring-line"
                   : "text-ink-muted hover:text-ink",
               )}
             >
@@ -153,7 +153,7 @@ function ImportForm({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         {mode === "replace" ? (
-          <p className="mt-1.5 rounded-lg bg-red-50 px-2.5 py-1.5 text-xs text-red-800 ring-1 ring-inset ring-red-200">
+          <p className="mt-1.5 rounded-lg bg-danger-wash px-2.5 py-1.5 text-xs text-danger ring-1 ring-inset ring-danger-line">
             Clears existing people, relationships, facts, and notes before
             importing.{" "}
             <a href={BACKUP_URL} download className="font-semibold underline">

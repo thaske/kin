@@ -22,7 +22,7 @@ import { getConnectorStrokeWidths } from "./viewport";
 
 const BUS_CORNER_RADIUS = 8;
 /** Lines leading to a parent nobody has recorded yet. */
-const MISSING_STROKE = "#A8A29E";
+const MISSING_STROKE = "var(--color-ink-faint)";
 
 export interface BusSvgGeometry {
   stemPath: string;
@@ -143,7 +143,7 @@ export function TreeEdgesSvg({
           bus.parentIds.some((id) => lineage.has(id)) ||
           bus.drops.some((d) => lineage.has(d.childId));
         const geom = buildBusPaths(bus);
-        const stroke = bus.missing ? MISSING_STROKE : "#78716C";
+        const stroke = bus.missing ? MISSING_STROKE : "var(--color-ink-subtle)";
         const dash = bus.missing ? "5 4" : undefined;
 
         return (
@@ -158,13 +158,13 @@ export function TreeEdgesSvg({
             {/* Subtle canvas-colored halo so crossing lines stay visually distinct */}
             <path
               d={geom.stemPath}
-              stroke="#FAF9F6"
+              stroke="var(--color-panel)"
               strokeWidth={widths.halo}
             />
             {geom.railPath ? (
               <path
                 d={geom.railPath}
-                stroke="#FAF9F6"
+                stroke="var(--color-panel)"
                 strokeWidth={widths.halo}
               />
             ) : null}
@@ -172,7 +172,7 @@ export function TreeEdgesSvg({
               <path
                 key={`halo-${bus.id}-${drop.childKey}`}
                 d={drop.d}
-                stroke="#FAF9F6"
+                stroke="var(--color-panel)"
                 strokeWidth={widths.halo}
               />
             ))}
@@ -197,7 +197,7 @@ export function TreeEdgesSvg({
                 <path
                   key={`${bus.id}-${drop.childKey}`}
                   d={drop.d}
-                  stroke={dropHighlighted ? stroke : "#C7C0B2"}
+                  stroke={dropHighlighted ? stroke : "var(--color-line-bold)"}
                   strokeWidth={widths.bus}
                   strokeDasharray={drop.type === "biological" ? dash : "5 4"}
                 />
@@ -248,7 +248,7 @@ export function TreeEdgesSvg({
               cx={bar.midX}
               cy={bar.y}
               r={widths.ringRadius}
-              fill="#FAF9F6"
+              fill="var(--color-panel)"
               stroke="var(--color-union)"
               strokeWidth={widths.bus}
             />
@@ -508,12 +508,12 @@ function NodeExpanderButtons({
 function cardSurfaceClass(isFocus: boolean, selected: boolean): string {
   if (isFocus) {
     return selected
-      ? "border-leaf-dark bg-leaf-dark text-white ring-4 ring-leaf/25 shadow-lg"
-      : "border-leaf-dark bg-leaf-dark text-white shadow-md hover:bg-leaf-dark";
+      ? "border-leaf-fill-dark bg-leaf-fill-dark text-white ring-4 ring-leaf/25 shadow-lg"
+      : "border-leaf-fill-dark bg-leaf-fill-dark text-white shadow-md hover:bg-leaf-fill-dark";
   }
   return selected
-    ? "border-leaf bg-white ring-4 ring-leaf/15 shadow-lg"
-    : "border-line-strong bg-white shadow-xs hover:border-leaf/70 hover:shadow-md";
+    ? "border-leaf bg-surface ring-4 ring-leaf/15 shadow-lg"
+    : "border-line-strong bg-surface shadow-xs hover:border-leaf/70 hover:shadow-md";
 }
 
 export function TreePersonCard({
@@ -598,7 +598,7 @@ export function TreePersonCard({
             <div
               className={cn(
                 "mt-0.5 truncate text-[10px] leading-tight tabular-nums",
-                isFocus ? "text-leaf-line" : "text-ink-subtle",
+                isFocus ? "text-leaf-pale" : "text-ink-subtle",
               )}
             >
               {lifespan}
