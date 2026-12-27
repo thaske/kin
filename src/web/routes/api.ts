@@ -13,6 +13,8 @@ import {
   getNoteById,
   linkNoteToPerson,
   listAllNotes,
+  noteDestination,
+  removeAttachment,
   unlinkNoteFromPerson,
   updateNote,
 } from "../../domain/notes";
@@ -22,6 +24,7 @@ import {
   getPersonById,
   isUploadInUse,
   listPeople,
+  personIdForSlug,
   setSelf,
   updatePerson,
 } from "../../domain/people";
@@ -29,8 +32,11 @@ import { getPersonProfile } from "../../domain/profile";
 import {
   addParentChild,
   addPartnership,
+  linkNoteToRelationship,
   removeParentChild,
   removePartnership,
+  removeSibling,
+  unlinkRelationshipNote,
 } from "../../domain/relationships";
 import { addRelative } from "../../domain/relatives";
 import {
@@ -38,10 +44,16 @@ import {
   getPendingReview,
   getPendingReviewCount,
   rejectProposedFact,
+  restoreRejectedFact,
 } from "../../domain/review";
 import { getTreeData } from "../../domain/tree";
 import { createBackup } from "../../storage/backup";
-import { deleteUpload, saveUpload } from "../../storage/uploads";
+import {
+  deleteUpload,
+  resolveUploadPath,
+  saveUpload,
+  withAttachments,
+} from "../../storage/uploads";
 import { notifyChange, openEventStream } from "../events";
 import { handleApiError, readBody, readFile } from "../http";
 import {
@@ -52,11 +64,13 @@ import {
   addPartnerSchema,
   addRelativeSchema,
   approveSchema,
+  attachmentIdSchema,
   createPersonSchema,
   idSchema,
   importSchema,
   linkNoteSchema,
   noteFilterSchema,
+  relationshipNoteSchema,
   selfSchema,
   tagPersonSchema,
   updateFactSchema,
@@ -97,6 +111,7 @@ function download(body: BodyInit, type: string, extension: string): Response {
   return new Response(body, {
     headers: {
       "Content-Type": type,
+      "Cache-Control": "private, no-store",
       "Content-Disposition": `attachment; filename="kin-${today}.${extension}"`,
     },
   });
@@ -115,7 +130,9 @@ function registerPeopleApi(api: Hono): void {
   });
 
   api.get("/people/:id", (c) => {
-    const profile = getPersonProfile(idParam(c));
+    const key = c.req.param("id");
+    const id = /^\d+$/.test(key) ? idParam(c) : personIdForSlug(key);
+    const profile = id ? getPersonProfile(id) : null;
     if (!profile) return c.json({ error: "Person not found" }, 404);
     return c.json(profile);
   });
@@ -152,6 +169,21 @@ function registerRelationshipsApi(api: Hono): void {
   api.post("/people/:id/relatives", async (c) => {
     const input = addRelativeSchema.parse(await c.req.json());
     return c.json(addRelative(idParam(c), input), 201);
+  });
+
+  api.delete("/people/:id/siblings/:siblingId", (c) => {
+    removeSibling(idParam(c), idParam(c, "siblingId"));
+    return c.json({ ok: true });
+  });
+
+  api.post("/relationship-notes", async (c) => {
+    linkNoteToRelationship(relationshipNoteSchema.parse(await c.req.json()));
+    return c.json({ ok: true }, 201);
+  });
+
+  api.delete("/relationship-notes/:id", (c) => {
+    unlinkRelationshipNote(idParam(c));
+    return c.json({ ok: true });
   });
 
   api.post("/people/:id/parents", async (c) => {
@@ -217,38 +249,73 @@ function registerFactsApi(api: Hono): void {
   });
 }
 
+function noteFiles(body: Record<string, unknown>): File[] {
+  return [body.file, body.files]
+    .flat()
+    .filter((item): item is File => item instanceof File);
+}
+
 function registerNotesApi(api: Hono): void {
   api.get("/notes", (c) =>
-    c.json(
-      listAllNotes(
-        noteFilterSchema.parse({
-          status: c.req.query("status") || undefined,
-          kind: c.req.query("kind") || undefined,
-          q: c.req.query("q") || undefined,
-        }),
-      ),
-    ),
+    c.json(listAllNotes(noteFilterSchema.parse(c.req.query()))),
+  );
+
+  api.get("/notes/:id/destination", (c) =>
+    c.json({ path: noteDestination(idParam(c)) }),
   );
 
   api.post("/notes", async (c) => {
     const body = await readBody(c);
     const input = addNoteSchema.parse(body);
-    const note = await withUpload(readFile(body, "file"), (file_path) =>
-      addNote({ ...input, file_path }),
+    const note = await withAttachments(noteFiles(body), (files) =>
+      addNote(input, files),
     );
     return c.json(note, 201);
   });
 
   api.patch("/notes/:id", async (c) => {
-    const input = updateNoteSchema.parse(await c.req.json());
-    return c.json(updateNote(idParam(c), input));
+    const body = await readBody(c);
+    const input = updateNoteSchema.parse(body);
+    const note = await withAttachments(noteFiles(body), (files) =>
+      updateNote(idParam(c), input, files),
+    );
+    return c.json(note);
+  });
+
+  api.get("/notes/:id/attachments/:attachmentId", async (c) => {
+    const attachmentId = attachmentIdSchema.parse(c.req.param("attachmentId"));
+    const attachment = getNoteById(idParam(c))?.attachments.find(
+      (a) => a.id === attachmentId,
+    );
+    if (!attachment) return c.notFound();
+    const file = Bun.file(resolveUploadPath(attachment.file_path));
+    if (!(await file.exists())) return c.notFound();
+    const filename = encodeURIComponent(attachment.original_name).replace(
+      /['()*]/g,
+      (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
+    );
+    return new Response(file, {
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "Content-Disposition": `attachment; filename*=UTF-8''${filename}`,
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "sandbox",
+        "Cache-Control": "no-store",
+      },
+    });
+  });
+
+  api.delete("/notes/:id/attachments/:attachmentId", async (c) => {
+    const attachmentId = attachmentIdSchema.parse(c.req.param("attachmentId"));
+    await removeUnusedUpload(removeAttachment(idParam(c), attachmentId));
+    return c.json({ ok: true });
   });
 
   api.delete("/notes/:id", async (c) => {
     const noteId = idParam(c);
-    const attachment = getNoteById(noteId)?.file_path;
+    const attachments = getNoteById(noteId)?.attachments ?? [];
     deleteNote(noteId);
-    await removeUnusedUpload(attachment);
+    for (const file of attachments) await removeUnusedUpload(file.file_path);
     return c.json({ ok: true });
   });
 
@@ -285,6 +352,12 @@ function registerReviewApi(api: Hono): void {
     }
     return c.json({ ok: true });
   });
+
+  api.post("/review/:id/restore", (c) => {
+    const fact = restoreRejectedFact(idParam(c));
+    if (!fact) return c.json({ error: "Rejected proposal not found" }, 404);
+    return c.json(fact);
+  });
 }
 
 function registerDataApi(api: Hono): void {
@@ -305,8 +378,12 @@ function registerDataApi(api: Hono): void {
     download(exportGedcom(), "text/vnd.familysearch.gedcom", "ged"),
   );
 
-  api.get("/backup", async () =>
-    download(await createBackup(), "application/gzip", "tar.gz"),
+  api.get("/backup", async (c) =>
+    download(
+      await createBackup(c.req.raw.signal),
+      "application/gzip",
+      "tar.gz",
+    ),
   );
 }
 

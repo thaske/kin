@@ -13,7 +13,7 @@ export function CommandSearch({
   open: boolean;
   onClose: () => void;
   onTree: boolean;
-  onOpenPerson: (id: number) => void;
+  onOpenPerson: (person: { id: number; slug: string }) => void;
 }) {
   const navigate = useNavigate();
 
@@ -30,17 +30,17 @@ export function CommandSearch({
       maxWidth="max-w-lg"
     >
       <PersonSearch
-        placeholder="Search by name or biography..."
+        placeholder="Search by name, alias or biography..."
         onPick={(p) => {
           onClose();
-          onOpenPerson(p.id);
+          onOpenPerson(p);
         }}
         renderActions={(p) => (
           <button
             type="button"
             title={onTree ? "Open profile" : "Show on the tree"}
             aria-label={onTree ? "Open profile" : "Show on the tree"}
-            onClick={() => go(onTree ? `/people/${p.id}` : `/?focus=${p.id}`)}
+            onClick={() => go(onTree ? `/people/${p.slug}` : `/?focus=${p.id}`)}
             className="shrink-0 cursor-pointer rounded-lg p-1.5 text-ink-muted hover:bg-white hover:text-leaf-dark"
           >
             {onTree ? (

@@ -1,4 +1,6 @@
 import { getDb } from "../db/database";
+import { allocateSlug } from "../db/personSlugs";
+import { ALIAS_TYPES, matchesPerson } from "../shared/peopleSearch";
 import type { CreatedBy, Gender, Person, PersonSummary } from "../shared/types";
 import {
   assertOneOf,
@@ -34,25 +36,33 @@ export interface UpdatePersonInput {
 
 export function listPeople(search?: string): PersonSummary[] {
   const db = getDb();
-  const query = cleanText(search);
-  if (!query) {
-    return db
-      .query<PersonSummary, []>(
-        `SELECT * FROM v_person_profile ORDER BY COALESCE(last_name, ''), first_name, id`,
-      )
-      .all();
-  }
-  const like = `%${query}%`;
-  return db
-    .query<PersonSummary, [string, string, string, string]>(
-      `SELECT * FROM v_person_profile
-       WHERE first_name LIKE ?
-          OR COALESCE(last_name, '') LIKE ?
-          OR (first_name || ' ' || COALESCE(last_name, '')) LIKE ?
-          OR COALESCE(bio, '') LIKE ?
-       ORDER BY COALESCE(last_name, ''), first_name, id`,
+  const aliases = db
+    .query<{ person_id: number; value: string }, string[]>(
+      `SELECT DISTINCT person_id, value FROM facts
+       WHERE lower(type) IN (?, ?) AND confidence != 'proposed'
+       ORDER BY person_id, value`,
     )
-    .all(like, like, like, like);
+    .all(...ALIAS_TYPES);
+  const byPerson = Map.groupBy(aliases, (alias) => alias.person_id);
+  const people = db
+    .query<Omit<PersonSummary, "aliases">, []>(
+      `SELECT * FROM v_person_profile ORDER BY COALESCE(last_name, ''), first_name, id`,
+    )
+    .all()
+    .map((person) => ({
+      ...person,
+      aliases: byPerson.get(person.id)?.map((alias) => alias.value) ?? [],
+    }));
+  const query = cleanText(search);
+  return query
+    ? people.filter((person) => matchesPerson(person, query))
+    : people;
+}
+
+export function personIdForSlug(slug: string): number | undefined {
+  return getDb()
+    .query<{ id: number }, [string]>("SELECT id FROM people WHERE slug = ?")
+    .get(slug.normalize("NFC"))?.id;
 }
 
 export function getPersonById(id: number): Person | null {
@@ -90,39 +100,52 @@ export function createPerson(input: CreatePersonInput): Person {
   const deathDate = parsePartialDate(input.death_date, "death_date");
   const gender = parseGender(input.gender);
 
-  const created = getDb()
-    .query<
-      Person,
-      [
-        string,
-        string | null,
-        string | null,
-        string | null,
-        string | null,
-        string | null,
-        Gender | null,
-        string | null,
-        CreatedBy,
-      ]
-    >(
-      `INSERT INTO people (first_name, last_name, birth_date, death_date, bio, photo_path, gender, external_id, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  const db = getDb();
+  const lastName = cleanText(input.last_name);
+  return db
+    .transaction(() => {
+      const slug = allocateSlug(db, {
+        first_name: firstName,
+        last_name: lastName,
+        birth_date: birthDate,
+      });
+      const created = db
+        .query<
+          Person,
+          [
+            string,
+            string | null,
+            string | null,
+            string | null,
+            string | null,
+            string | null,
+            Gender | null,
+            string | null,
+            CreatedBy,
+            string,
+          ]
+        >(
+          `INSERT INTO people (first_name, last_name, birth_date, death_date, bio, photo_path, gender, external_id, created_by, slug)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        RETURNING *`,
-    )
-    .get(
-      firstName,
-      cleanText(input.last_name),
-      birthDate,
-      deathDate,
-      cleanText(input.bio),
-      cleanText(input.photo_path),
-      gender,
-      cleanText(input.external_id),
-      createdBy,
-    );
+        )
+        .get(
+          firstName,
+          lastName,
+          birthDate,
+          deathDate,
+          cleanText(input.bio),
+          cleanText(input.photo_path),
+          gender,
+          cleanText(input.external_id),
+          createdBy,
+          slug,
+        );
 
-  if (!created) throw new Error("Failed to create person.");
-  return created;
+      if (!created) throw new Error("Failed to create person.");
+      return created;
+    })
+    .immediate();
 }
 
 export function updatePerson(id: number, input: UpdatePersonInput): Person {
@@ -220,10 +243,11 @@ export function setSelf(personId: number | null): void {
 /** Whether any person photo or note attachment still points at this upload. */
 export function isUploadInUse(filename: string): boolean {
   const row = getDb()
-    .query<{ used: number }, [string, string]>(
-      `SELECT EXISTS(SELECT 1 FROM people WHERE photo_path = ?)
-           OR EXISTS(SELECT 1 FROM notes WHERE file_path = ?) AS used`,
+    .query<{ used: number }, [string]>(
+      `SELECT EXISTS(SELECT 1 FROM people WHERE photo_path = ?1)
+           OR EXISTS(SELECT 1 FROM notes WHERE file_path = ?1)
+           OR EXISTS(SELECT 1 FROM attachments WHERE file_path = ?1) AS used`,
     )
-    .get(filename, filename);
+    .get(filename);
   return row?.used === 1;
 }

@@ -212,7 +212,7 @@ function InspectorIdentity({
             </p>
           ) : null}
           <Link
-            to={`/people/${person.id}`}
+            to={`/people/${person.slug}`}
             className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-leaf hover:underline"
           >
             Open full profile

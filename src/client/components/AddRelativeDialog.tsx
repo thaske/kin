@@ -49,19 +49,12 @@ export function AddRelativeDialog({
       title={dialogTitle(relation, gender)}
       subtitle={`For ${fullName(profile.person)}`}
     >
-      {relation === "sibling" && profile.parents.length === 0 ? (
-        <p className="py-4 text-center text-sm text-ink-muted">
-          Siblings are people who share a parent. Add a parent for{" "}
-          {profile.person.first_name} first.
-        </p>
-      ) : (
-        <AddRelativeForm
-          profile={profile}
-          relation={relation}
-          initialGender={gender}
-          onClose={onClose}
-        />
-      )}
+      <AddRelativeForm
+        profile={profile}
+        relation={relation}
+        initialGender={gender}
+        onClose={onClose}
+      />
     </Dialog>
   );
 }
@@ -87,19 +80,16 @@ function AddRelativeForm({
   const [birthDate, setBirthDate] = useState("");
   const [deathDate, setDeathDate] = useState("");
   const [gender, setGender] = useState<Gender | "">(initialGender ?? "");
-  const [parentType, setParentType] = useState<ParentChildType>("biological");
+  const [parentType, setParentType] = useState<ParentChildType>("unspecified");
   const [partnerType, setPartnerType] = useState<PartnershipType>("married");
   const [startDate, setStartDate] = useState("");
-  // With one partner, they are most likely the other parent.
-  const [otherParentId, setOtherParentId] = useState(
-    partners.length === 1 ? String(partners[0].id) : "",
-  );
+  const [otherParentId, setOtherParentId] = useState("");
 
   const alreadyRelated = {
     parent: parents,
     partner: partners,
     child: children,
-    sibling: siblings,
+    sibling: siblings.filter((s) => s.link_created_by),
   }[relation].map((p) => p.id);
 
   const mutation = useMutation({
@@ -120,7 +110,9 @@ function AddRelativeForm({
             }),
         ...(relation === "partner"
           ? { partnership_type: partnerType, start_date: startDate }
-          : { parent_type: parentType }),
+          : relation === "sibling"
+            ? {}
+            : { parent_type: parentType }),
         ...(relation === "child" && otherParentId
           ? { other_parent_id: Number(otherParentId) }
           : {}),
@@ -238,6 +230,7 @@ function AddRelativeForm({
             value={parentType}
             onChange={(e) => setParentType(e.target.value as ParentChildType)}
           >
+            <option value="unspecified">Unspecified</option>
             <option value="biological">Biological</option>
             <option value="adoptive">Adoptive</option>
             <option value="step">Step</option>
@@ -246,7 +239,8 @@ function AddRelativeForm({
       ) : (
         relation === "sibling" && (
           <p className="text-xs text-ink-subtle">
-            Will share these parents: {parents.map(fullName).join(" and ")}.
+            This direct link appears on both profiles. It does not add any
+            parents or change the tree layout.
           </p>
         )
       )}

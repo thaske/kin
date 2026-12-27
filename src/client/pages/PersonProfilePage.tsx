@@ -3,6 +3,8 @@ import { Camera, GitFork, Leaf, Pencil, Plus, Trash2 } from "lucide-react";
 import { type ChangeEvent, useRef, useState } from "react";
 import {
   Link,
+  Navigate,
+  useLocation,
   useNavigate,
   useParams,
   useSearchParams,
@@ -12,6 +14,7 @@ import type {
   FactWithNotes,
   Note,
   Person,
+  PersonProfile,
   RelationKind,
 } from "../../shared/types";
 import { api, isNotFound } from "../api";
@@ -292,8 +295,40 @@ function ProfilePlaceholder({
 }
 
 export function PersonProfilePage() {
-  const { id } = useParams();
-  const personId = Number(id);
+  const { slug = "" } = useParams();
+  const { search, hash } = useLocation();
+  const key = /^\d+$/.test(slug) ? Number(slug) : slug;
+
+  const {
+    data: profile,
+    isLoading,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: ["person", key],
+    queryFn: () => api.getPerson(key),
+  });
+
+  if (!profile) {
+    return (
+      <ProfilePlaceholder
+        isLoading={isLoading}
+        error={isNotFound(error) ? null : error}
+        onRetry={refetch}
+      />
+    );
+  }
+
+  if (slug !== profile.person.slug) {
+    return (
+      <Navigate replace to={`/people/${profile.person.slug}${search}${hash}`} />
+    );
+  }
+
+  return <ProfileContent key={profile.person.id} profile={profile} />;
+}
+
+function ProfileContent({ profile }: { profile: PersonProfile }) {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const activeTab = (searchParams.get("tab") as ProfileTab) || "facts";
@@ -304,39 +339,16 @@ export function PersonProfilePage() {
   );
   const [noteDialog, setNoteDialog] = useState<Note | "new" | null>(null);
   const [relation, setRelation] = useState<RelationKind | null>(null);
-  const validId = Number.isInteger(personId) && personId > 0;
-
-  const {
-    data: profile,
-    isLoading,
-    error,
-    refetch,
-  } = useQuery({
-    queryKey: ["person", personId],
-    queryFn: () => api.getPerson(personId),
-    enabled: validId,
-  });
-
   const uploadPhotoMutation = useMutation({
     mutationFn: async (file: File) => {
       const form = new FormData();
       form.set("photo", file);
-      return api.updatePerson(personId, form);
+      return api.updatePerson(profile.person.id, form);
     },
   });
 
   function setTab(tab: ProfileTab) {
     setSearchParams(tab === "facts" ? {} : { tab }, { replace: true });
-  }
-
-  if (!profile) {
-    return (
-      <ProfilePlaceholder
-        isLoading={isLoading}
-        error={isNotFound(error) ? null : error}
-        onRetry={refetch}
-      />
-    );
   }
 
   const pendingHints = profile.facts.filter(isPendingHint);

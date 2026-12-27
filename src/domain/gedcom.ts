@@ -259,7 +259,7 @@ class GedcomImporter {
   readonly noteCache = new Map<string, number>();
   readonly factCache = new Map<string, number>();
   readonly indiToId = new Map<string, number>();
-  /** Non-biological links from FAMC/PEDI, keyed by "child xref|family xref". */
+  /** Explicit links from FAMC/PEDI, keyed by "child xref|family xref". */
   readonly pedigrees = new Map<string, ParentChildType>();
   readonly warnings: string[] = [];
   readonly summary: GedcomImportSummary;
@@ -702,14 +702,22 @@ class GedcomImporter {
     }
   }
 
-  /** Notes adoptive and step links, applied when the family is imported. */
+  /** Notes explicit pedigree types, applied when the family is imported. */
   private rememberPedigrees(indi: GedNode): void {
     for (const famc of allChildren(indi, "FAMC")) {
       const pedigree = getText(firstChild(famc, "PEDI")).toLowerCase();
-      if (pedigree === "adopted" || pedigree === "step") {
+      if (
+        pedigree === "birth" ||
+        pedigree === "adopted" ||
+        pedigree === "step"
+      ) {
         this.pedigrees.set(
           `${indi.xref}|${famc.value.trim()}`,
-          pedigree === "adopted" ? "adoptive" : "step",
+          pedigree === "birth"
+            ? "biological"
+            : pedigree === "adopted"
+              ? "adoptive"
+              : "step",
         );
       }
     }
@@ -822,7 +830,7 @@ class GedcomImporter {
       const chilId = this.indiToId.get(childXref);
       if (chilId === undefined) continue;
       const type =
-        this.pedigrees.get(`${childXref}|${fam.xref}`) ?? "biological";
+        this.pedigrees.get(`${childXref}|${fam.xref}`) ?? "unspecified";
       for (const parentId of parentIds) {
         if (parentId === chilId || isAncestorOf(chilId, parentId)) {
           this.warnings.push(

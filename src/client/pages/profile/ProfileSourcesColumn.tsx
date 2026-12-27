@@ -1,10 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
-import { ExternalLink, Link2, Paperclip, Pencil } from "lucide-react";
+import { Link2, Pencil } from "lucide-react";
 import type { FactWithNotes, Note } from "../../../shared/types";
 import { api } from "../../api";
+import { NoteAttachments } from "../../components/NoteAttachments";
+import { NoteBody } from "../../components/NoteBody";
 import { NoteDetails } from "../../components/NoteDetails";
-import { AddButton, LinkedText } from "../../components/ui/primitives";
-import { cn, isImageFile } from "../../lib/utils";
+import { AddButton } from "../../components/ui/primitives";
+import { cn } from "../../lib/utils";
 import { ProfileSection } from "./ProfileSection";
 
 function SourceNote({
@@ -45,39 +47,10 @@ function SourceNote({
       </div>
       <NoteDetails note={note} />
 
-      <p className="mt-1.5 text-xs leading-relaxed text-ink-soft whitespace-pre-wrap line-clamp-4 [overflow-wrap:anywhere]">
-        <LinkedText text={note.body} />
-      </p>
-
-      {note.file_path ? (
-        <div className="mt-2.5">
-          {isImageFile(note.file_path) ? (
-            <a
-              href={`/uploads/${note.file_path}`}
-              target="_blank"
-              rel="noreferrer"
-              className="block overflow-hidden rounded-lg border border-line"
-            >
-              <img
-                src={`/uploads/${note.file_path}`}
-                alt={note.title ?? "Attachment"}
-                className="max-h-36 w-full object-cover hover:opacity-95"
-              />
-            </a>
-          ) : (
-            <a
-              href={`/uploads/${note.file_path}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-leaf hover:underline"
-            >
-              <Paperclip className="h-3 w-3" />
-              View attachment
-              <ExternalLink className="h-3 w-3" />
-            </a>
-          )}
-        </div>
-      ) : null}
+      <div className="mt-1.5 text-xs leading-relaxed text-ink-soft line-clamp-4">
+        <NoteBody text={note.body} />
+      </div>
+      <NoteAttachments note={note} />
 
       {selectedFact && !isLinked ? (
         <div className="mt-1.5">

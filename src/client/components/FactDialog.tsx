@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { formatDate } from "../../shared/dates";
+import { ALIAS_TYPES } from "../../shared/peopleSearch";
 import type { FactConfidence, FactWithNotes } from "../../shared/types";
 import { api } from "../api";
 import { INLINE_ERROR } from "../lib/queryClient";
@@ -21,7 +22,7 @@ const FACT_TYPE_PRESETS = [
   "immigration",
   "death",
   "burial",
-  "nickname",
+  ...ALIAS_TYPES,
 ];
 
 interface FactFormProps {

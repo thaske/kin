@@ -1,6 +1,14 @@
 export type CreatedBy = "user" | "agent";
-export type ParentChildType = "biological" | "adoptive" | "step";
+export type ParentChildType =
+  "unspecified" | "biological" | "adoptive" | "step";
 export type PartnershipType = "married" | "partner";
+export const NOTE_CATEGORIES = [
+  "source",
+  "memory",
+  "research",
+  "story",
+] as const;
+export type NoteCategory = (typeof NOTE_CATEGORIES)[number];
 export type NoteKind = "hearsay" | "lead" | "evidence";
 export type NoteStatus = "inbox" | "researching" | "processed" | "disproved";
 export type FactConfidence = "proposed" | "unverified" | "likely" | "verified";
@@ -8,6 +16,7 @@ export type Gender = "male" | "female" | "other";
 
 export interface Person {
   id: number;
+  slug: string;
   first_name: string;
   last_name: string | null;
   birth_date: string | null;
@@ -20,14 +29,38 @@ export interface Person {
 }
 
 export interface PersonSummary extends Person {
+  aliases: string[];
   fact_count: number;
   note_count: number;
 }
 
+export const RELATIONSHIP_QUALIFIERS = [
+  "context",
+  "supports",
+  "questions",
+] as const;
+export type RelationshipQualifier = (typeof RELATIONSHIP_QUALIFIERS)[number];
+
+export interface RelationshipEvidence extends Note {
+  link_id: number;
+  qualifier: RelationshipQualifier;
+  explanation: string | null;
+}
+
+export interface RelationshipNoteInput {
+  person_id: number;
+  relative_id: number;
+  relation: RelationKind;
+  note_id: number;
+  qualifier?: RelationshipQualifier;
+  explanation?: string | null;
+}
+
 export interface RelatedPerson extends Person {
   relation_type: string;
-  /** Who added the link, as opposed to the person. Siblings have no link. */
-  link_created_by?: CreatedBy;
+  /** Who added the link, as opposed to the person. Inferred siblings have no link. */
+  link_created_by?: CreatedBy | null;
+  evidence?: RelationshipEvidence[];
   partnership_id?: number;
   start_date?: string | null;
   end_date?: string | null;
@@ -48,12 +81,21 @@ export interface FactWithNotes extends Fact {
   notes: Array<{ id: number; title: string | null; kind: NoteKind }>;
 }
 
+export interface Attachment {
+  id: number;
+  note_id: number;
+  file_path: string;
+  original_name: string;
+}
+
 export interface Note {
   id: number;
   title: string | null;
   body: string;
   source: string | null;
   kind: NoteKind;
+  category: NoteCategory | null;
+  attachments: Attachment[];
   status: NoteStatus;
   file_path: string | null;
   created_at: string;
@@ -135,6 +177,7 @@ export interface PendingReviewItem {
   fact_id: number;
   person_id: number;
   person_name: string;
+  person_slug: string;
   birth_date: string | null;
   death_date: string | null;
   type: string;

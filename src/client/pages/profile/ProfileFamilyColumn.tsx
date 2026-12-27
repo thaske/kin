@@ -14,13 +14,21 @@ import { AddButton, Avatar, Remarks } from "../../components/ui/primitives";
 import { useUndoableRemoval } from "../../lib/useUndoableRemoval";
 import { formatLifespan, fullName } from "../../lib/utils";
 import { ProfileSection } from "./ProfileSection";
+import {
+  RelationshipSources,
+  relationshipNoteForUndo,
+} from "./RelationshipSources";
 
 function FamilyMemberRow({
+  personId,
+  kind,
   person,
   relation,
   subtitle,
   onRemove,
 }: {
+  personId: number;
+  kind: RelationKind;
   person: RelatedPerson;
   /** Said only when it adds something, such as "adopted". */
   relation?: string;
@@ -33,32 +41,41 @@ function FamilyMemberRow({
     person.link_created_by === "agent" ? "linked by agent" : null,
   ];
   return (
-    <div className="group -mx-2 flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-hover">
-      <Link
-        to={`/people/${person.id}`}
-        className="flex items-center gap-2.5 min-w-0 flex-1"
-      >
-        <Avatar person={person} size="sm" />
-        <div className="min-w-0 flex-1">
-          <div className="text-sm font-medium text-ink truncate group-hover:text-leaf">
-            {fullName(person)}
-          </div>
-          <Remarks items={remarks} />
-        </div>
-      </Link>
-
-      {onRemove ? (
-        <button
-          type="button"
-          onClick={onRemove}
-          className="rounded p-1 text-ink-faint reveal-on-hover hover:bg-red-50 hover:text-red-600 cursor-pointer"
-          title="Remove relationship"
-          aria-label={`Remove relationship with ${fullName(person)}`}
+    <>
+      <div className="group -mx-2 flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-hover">
+        <Link
+          to={`/people/${person.slug}`}
+          className="flex items-center gap-2.5 min-w-0 flex-1"
         >
-          <X className="h-3.5 w-3.5" />
-        </button>
+          <Avatar person={person} size="sm" />
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-medium text-ink truncate group-hover:text-leaf">
+              {fullName(person)}
+            </div>
+            <Remarks items={remarks} />
+          </div>
+        </Link>
+
+        {onRemove ? (
+          <button
+            type="button"
+            onClick={onRemove}
+            className="rounded p-1 text-ink-faint reveal-on-hover hover:bg-red-50 hover:text-red-600 cursor-pointer"
+            title="Remove relationship"
+            aria-label={`Remove relationship with ${fullName(person)}`}
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        ) : null}
+      </div>
+      {onRemove ? (
+        <RelationshipSources
+          personId={personId}
+          relative={person}
+          relation={kind}
+        />
       ) : null}
-    </div>
+    </>
   );
 }
 
@@ -100,28 +117,53 @@ export function ProfileFamilyColumn({
   const personId = profile.person.id;
   const removal = useUndoableRemoval();
   const message = (p: RelatedPerson) => `Unlinked ${fullName(p)}`;
+  const restoreWithEvidence =
+    (
+      relative: RelatedPerson,
+      relation: RelationKind,
+      restore: () => Promise<unknown>,
+    ) =>
+    async () => {
+      await restore();
+      for (const note of relative.evidence ?? []) {
+        await api.linkNoteToRelationship(
+          relationshipNoteForUndo({ personId, relative, relation }, note),
+        );
+      }
+    };
+
+  const removeSibling = (s: RelatedPerson) =>
+    removal.mutate({
+      message: message(s),
+      remove: () => api.removeSibling(personId, s.id),
+      restore: restoreWithEvidence(s, "sibling", () =>
+        api.addRelative(personId, { relation: "sibling", person_id: s.id }),
+      ),
+    });
 
   const removeParent = (p: RelatedPerson) =>
     removal.mutate({
       message: message(p),
       remove: () => api.removeParent(personId, p.id),
-      restore: () =>
+      restore: restoreWithEvidence(p, "parent", () =>
         api.addParent(personId, p.id, p.relation_type as ParentChildType),
+      ),
     });
 
   const removeChild = (c: RelatedPerson) =>
     removal.mutate({
       message: message(c),
       remove: () => api.removeChild(personId, c.id),
-      restore: () =>
+      restore: restoreWithEvidence(c, "child", () =>
         api.addChild(personId, c.id, c.relation_type as ParentChildType),
+      ),
     });
 
   const removePartner = (p: RelatedPerson, partnershipId: number) =>
     removal.mutate({
       message: message(p),
       remove: () => api.removePartner(personId, partnershipId),
-      restore: () =>
+      restore: restoreWithEvidence(p, "partner", () =>
         api.addPartner(
           personId,
           p.id,
@@ -129,6 +171,7 @@ export function ProfileFamilyColumn({
           p.start_date,
           p.end_date,
         ),
+      ),
     });
 
   return (
@@ -143,9 +186,9 @@ export function ProfileFamilyColumn({
             <FamilyMemberRow
               key={p.id}
               person={p}
-              relation={
-                p.relation_type !== "biological" ? p.relation_type : undefined
-              }
+              personId={personId}
+              kind="parent"
+              relation={p.relation_type}
               onRemove={() => removeParent(p)}
             />
           ))}
@@ -157,7 +200,14 @@ export function ProfileFamilyColumn({
           onAdd={() => onAddRelative("sibling")}
         >
           {profile.siblings.map((s) => (
-            <FamilyMemberRow key={s.id} person={s} />
+            <FamilyMemberRow
+              key={s.id}
+              person={s}
+              personId={personId}
+              kind="sibling"
+              relation={s.link_created_by ? "direct link" : "shared parent"}
+              onRemove={s.link_created_by ? () => removeSibling(s) : undefined}
+            />
           ))}
         </FamilyGroup>
 
@@ -172,6 +222,8 @@ export function ProfileFamilyColumn({
               <FamilyMemberRow
                 key={p.id}
                 person={p}
+                personId={personId}
+                kind="partner"
                 relation={marriedOn ? undefined : p.relation_type}
                 subtitle={
                   p.start_date
@@ -197,9 +249,9 @@ export function ProfileFamilyColumn({
             <FamilyMemberRow
               key={c.id}
               person={c}
-              relation={
-                c.relation_type !== "biological" ? c.relation_type : undefined
-              }
+              personId={personId}
+              kind="child"
+              relation={c.relation_type}
               onRemove={() => removeChild(c)}
             />
           ))}

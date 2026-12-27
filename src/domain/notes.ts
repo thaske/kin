@@ -1,8 +1,17 @@
 import { getDb } from "../db/database";
-import type { InboxNote, Note, NoteKind, NoteStatus } from "../shared/types";
+import {
+  type Attachment,
+  type InboxNote,
+  NOTE_CATEGORIES,
+  type Note,
+  type NoteCategory,
+  type NoteKind,
+  type NoteStatus,
+} from "../shared/types";
 import { requirePerson } from "./people";
 import { assertOneOf, cleanText, fillBlanks, requireText } from "./validation";
 
+const VALID_CATEGORIES = new Set(NOTE_CATEGORIES);
 const VALID_NOTE_KINDS = new Set<NoteKind>(["hearsay", "lead", "evidence"]);
 const VALID_NOTE_STATUSES = new Set<NoteStatus>([
   "inbox",
@@ -28,6 +37,7 @@ export interface CreateNoteInput {
   body: string;
   source?: string | null;
   kind?: NoteKind;
+  category?: NoteCategory | null;
   status?: NoteStatus;
   file_path?: string | null;
   person_ids?: number[];
@@ -44,6 +54,63 @@ function toFtsPrefixQuery(raw: string): string | null {
     : null;
 }
 
+type NewAttachment = Pick<Attachment, "file_path" | "original_name">;
+
+export function withAttachments<T extends Note>(note: T): T {
+  note.attachments = getDb()
+    .query<Attachment, [number]>(
+      "SELECT * FROM attachments WHERE note_id = ? ORDER BY id",
+    )
+    .all(note.id);
+  // A legacy upload can be shared by multiple notes, unlike new uploads.
+  if (
+    note.file_path &&
+    !note.attachments.some((a) => a.file_path === note.file_path)
+  ) {
+    note.attachments.unshift({
+      id: 0,
+      note_id: note.id,
+      file_path: note.file_path,
+      original_name: note.file_path,
+    });
+  }
+  return note;
+}
+
+function insertAttachments(noteId: number, files: NewAttachment[]): void {
+  if (!files.length) return;
+  const db = getDb();
+  const insert = db.query(
+    "INSERT INTO attachments (note_id, file_path, original_name) VALUES (?, ?, ?)",
+  );
+  for (const file of files)
+    insert.run(noteId, file.file_path, file.original_name);
+  db.query(
+    "UPDATE notes SET file_path = ? WHERE id = ? AND file_path IS NULL",
+  ).run(files[0].file_path, noteId);
+}
+
+export function removeAttachment(noteId: number, attachmentId: number): string {
+  const db = getDb();
+  return db.transaction(() => {
+    const note = requireNote(noteId);
+    const file = note.attachments.find((a) => a.id === attachmentId);
+    if (!file) throw new Error("Attachment not found on this note.");
+    db.query("DELETE FROM attachments WHERE note_id = ? AND id = ?").run(
+      noteId,
+      attachmentId,
+    );
+    if (note.file_path === file.file_path) {
+      const next = note.attachments.find((a) => a.id !== attachmentId);
+      db.query("UPDATE notes SET file_path = ? WHERE id = ?").run(
+        next?.file_path ?? null,
+        noteId,
+      );
+    }
+    return file.file_path;
+  })();
+}
+
 export function getResearchInbox(): InboxNote[] {
   return getDb()
     .query<InboxNote, []>(
@@ -52,34 +119,64 @@ export function getResearchInbox(): InboxNote[] {
        WHERE n.status IN ('inbox', 'researching')
        ORDER BY n.created_at DESC, n.id DESC`,
     )
-    .all();
+    .all()
+    .map(withAttachments);
 }
 
-export function listAllNotes(filters?: {
-  status?: NoteStatus;
-  kind?: NoteKind;
-  q?: string;
-}): InboxNote[] {
-  const query = filters?.q?.trim();
-  let notes = query
-    ? searchNotes(query)
-    : getDb()
-        .query<InboxNote, []>(
-          `SELECT n.*, ${TAGGED_PEOPLE_SQL}
-           FROM notes n
-           ORDER BY n.created_at DESC, n.id DESC`,
-        )
-        .all();
-
-  if (filters?.status) {
-    assertOneOf(filters.status, VALID_NOTE_STATUSES, "note status");
-    notes = notes.filter((n) => n.status === filters.status);
+export function listAllNotes(
+  filters: {
+    status?: NoteStatus;
+    kind?: NoteKind;
+    category?: NoteCategory;
+    person_id?: number;
+    has_attachment?: boolean;
+    q?: string;
+  } = {},
+): InboxNote[] {
+  const fts = toFtsPrefixQuery(filters.q ?? "");
+  const clauses: string[] = [];
+  const params: (string | number)[] = [];
+  if (fts) {
+    clauses.push("notes_fts MATCH ?");
+    params.push(fts);
   }
-  if (filters?.kind) {
-    assertOneOf(filters.kind, VALID_NOTE_KINDS, "note kind");
-    notes = notes.filter((n) => n.kind === filters.kind);
+  if (filters.status) {
+    clauses.push("n.status = ?");
+    params.push(
+      assertOneOf(filters.status, VALID_NOTE_STATUSES, "note status"),
+    );
   }
-  return notes;
+  if (filters.kind) {
+    clauses.push("n.kind = ?");
+    params.push(assertOneOf(filters.kind, VALID_NOTE_KINDS, "note kind"));
+  }
+  if (filters.category) {
+    clauses.push("n.category = ?");
+    params.push(
+      assertOneOf(filters.category, VALID_CATEGORIES, "note category"),
+    );
+  }
+  if (filters.person_id !== undefined) {
+    clauses.push(
+      "EXISTS (SELECT 1 FROM note_people np WHERE np.note_id = n.id AND np.person_id = ?)",
+    );
+    params.push(filters.person_id);
+  }
+  if (filters.has_attachment !== undefined) {
+    clauses.push(
+      "(n.file_path IS NOT NULL OR EXISTS (SELECT 1 FROM attachments a WHERE a.note_id = n.id)) = ?",
+    );
+    params.push(Number(filters.has_attachment));
+  }
+  return getDb()
+    .query<InboxNote, (string | number)[]>(
+      `SELECT n.*, ${TAGGED_PEOPLE_SQL} FROM notes n
+     ${fts ? "JOIN notes_fts ON n.id = notes_fts.rowid" : ""}
+     ${clauses.length ? `WHERE ${clauses.join(" AND ")}` : ""}
+     ORDER BY ${fts ? "bm25(notes_fts)," : ""} n.created_at DESC, n.id DESC`,
+    )
+    .all(...params)
+    .map(withAttachments);
 }
 
 export function listNotesForPerson(personId: number): Note[] {
@@ -91,48 +188,41 @@ export function listNotesForPerson(personId: number): Note[] {
        WHERE np.person_id = ?
        ORDER BY n.created_at DESC, n.id DESC`,
     )
-    .all(personId);
+    .all(personId)
+    .map(withAttachments);
 }
 
-export function getNoteById(id: number): Note | null {
-  return (
-    getDb().query<Note, [number]>(`SELECT * FROM notes WHERE id = ?`).get(id) ??
-    null
-  );
+export function getNoteById(id: number): InboxNote | null {
+  const note = getDb()
+    .query<InboxNote, [number]>(
+      `SELECT n.*, ${TAGGED_PEOPLE_SQL} FROM notes n WHERE n.id = ?`,
+    )
+    .get(id);
+  return note ? withAttachments(note) : null;
 }
 
-export function requireNote(id: number): Note {
+export function requireNote(id: number): InboxNote {
   const note = getNoteById(id);
   if (!note) throw new Error(`Note #${id} not found.`);
   return note;
 }
 
-function getInboxNoteById(id: number): InboxNote | null {
-  return (
-    getDb()
-      .query<InboxNote, [number]>(
-        `SELECT n.*, ${TAGGED_PEOPLE_SQL} FROM notes n WHERE n.id = ?`,
-      )
-      .get(id) ?? null
-  );
-}
-
 export function searchNotes(query: string): InboxNote[] {
-  const ftsQuery = toFtsPrefixQuery(query);
-  if (!ftsQuery) return getResearchInbox();
-
-  return getDb()
-    .query<InboxNote, [string]>(
-      `SELECT n.*, ${TAGGED_PEOPLE_SQL}
-       FROM notes_fts
-       JOIN notes n ON n.id = notes_fts.rowid
-       WHERE notes_fts MATCH ?
-       ORDER BY bm25(notes_fts), n.created_at DESC`,
-    )
-    .all(ftsQuery);
+  return toFtsPrefixQuery(query)
+    ? listAllNotes({ q: query })
+    : getResearchInbox();
 }
 
-export function addNote(input: CreateNoteInput): Note {
+function noteCategory(category?: NoteCategory | null): NoteCategory | null {
+  return category == null
+    ? null
+    : assertOneOf(category, VALID_CATEGORIES, "note category");
+}
+
+export function addNote(
+  input: CreateNoteInput,
+  files: NewAttachment[] = [],
+): Note {
   const body = requireText(input.body, "Note body");
   const kind = assertOneOf(
     input.kind ?? "hearsay",
@@ -156,11 +246,12 @@ export function addNote(input: CreateNoteInput): Note {
           string | null,
           NoteKind,
           NoteStatus,
+          NoteCategory | null,
           string | null,
         ]
       >(
-        `INSERT INTO notes (title, body, source, kind, status, file_path)
-         VALUES (?, ?, ?, ?, ?, ?)
+        `INSERT INTO notes (title, body, source, kind, status, category, file_path)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          RETURNING *`,
       )
       .get(
@@ -169,7 +260,8 @@ export function addNote(input: CreateNoteInput): Note {
         cleanText(input.source),
         kind,
         status,
-        cleanText(input.file_path),
+        noteCategory(input.category),
+        cleanText(input.file_path) ?? files[0]?.file_path ?? null,
       );
 
     if (!note) throw new Error("Failed to create note.");
@@ -186,31 +278,38 @@ export function addNote(input: CreateNoteInput): Note {
       }
     }
 
-    return note;
+    insertAttachments(note.id, files);
+    return withAttachments(note);
   })();
 }
 
 export type UpdateNoteInput = Partial<
-  Pick<Note, "title" | "body" | "source" | "kind" | "status">
+  Pick<Note, "title" | "body" | "source" | "kind" | "status" | "category">
 >;
 
-export function updateNote(noteId: number, input: UpdateNoteInput): InboxNote {
-  const next = { ...requireNote(noteId), ...input };
-  getDb()
-    .query(
-      `UPDATE notes SET title = ?, body = ?, source = ?, kind = ?, status = ? WHERE id = ?`,
-    )
-    .run(
-      cleanText(next.title),
-      requireText(next.body, "Note body"),
-      cleanText(next.source),
-      assertOneOf(next.kind, VALID_NOTE_KINDS, "note kind"),
-      assertOneOf(next.status, VALID_NOTE_STATUSES, "note status"),
-      noteId,
-    );
-  const updated = getInboxNoteById(noteId);
-  if (!updated) throw new Error(`Note #${noteId} not found.`);
-  return updated;
+export function updateNote(
+  noteId: number,
+  input: UpdateNoteInput,
+  files: NewAttachment[] = [],
+): InboxNote {
+  return getDb().transaction(() => {
+    const next = { ...requireNote(noteId), ...input };
+    getDb()
+      .query(
+        `UPDATE notes SET title = ?, body = ?, source = ?, kind = ?, status = ?, category = ? WHERE id = ?`,
+      )
+      .run(
+        cleanText(next.title),
+        requireText(next.body, "Note body"),
+        cleanText(next.source),
+        assertOneOf(next.kind, VALID_NOTE_KINDS, "note kind"),
+        assertOneOf(next.status, VALID_NOTE_STATUSES, "note status"),
+        noteCategory(next.category),
+        noteId,
+      );
+    insertAttachments(noteId, files);
+    return requireNote(noteId);
+  })();
 }
 
 /** Lets an agent work on a note without replacing what it already says. */
@@ -220,6 +319,7 @@ export function extendNote(
     title?: string | null;
     source?: string | null;
     status?: NoteStatus;
+    category?: NoteCategory;
     append?: string | null;
   },
 ): InboxNote {
@@ -227,6 +327,7 @@ export function extendNote(
   const changes: UpdateNoteInput = fillBlanks<Note>(note, {
     title: cleanText(input.title),
     source: cleanText(input.source),
+    category: input.category,
   });
   if (input.status) changes.status = input.status;
   const addition = cleanText(input.append);
@@ -248,6 +349,18 @@ export function unlinkNoteFromPerson(noteId: number, personId: number): void {
   getDb()
     .query(`DELETE FROM note_people WHERE note_id = ? AND person_id = ?`)
     .run(noteId, personId);
+}
+
+export function noteDestination(id: number): string | null {
+  const row = getDb()
+    .query<{ person_id: number | null; note_id: number | null }, [number]>(
+      "SELECT person_id, note_id FROM note_redirects WHERE old_id = ?",
+    )
+    .get(id);
+  if (!row) return null;
+  return row.person_id
+    ? `/people/${requirePerson(row.person_id).slug}`
+    : `/inbox?note=${row.note_id}`;
 }
 
 export function deleteNote(noteId: number): void {

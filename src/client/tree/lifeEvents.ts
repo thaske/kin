@@ -1,3 +1,4 @@
+import { ALIAS_TYPES } from "../../shared/peopleSearch";
 import type {
   FactWithNotes,
   PersonProfile,
@@ -26,7 +27,6 @@ export interface LifeEvent {
 
 export type ProfileGap = "birth" | "death" | "parents" | "parent";
 
-const ALIAS_TYPES = new Set(["aka", "nickname"]);
 /** Someone born longer ago than this has almost certainly died. */
 const MAX_LIFESPAN_YEARS = 110;
 
@@ -34,7 +34,8 @@ function confirmedFacts(profile: PersonProfile): FactWithNotes[] {
   return profile.facts.filter((fact) => !isPendingHint(fact));
 }
 
-const isAlias = (fact: FactWithNotes) => ALIAS_TYPES.has(fact.type);
+const isAlias = (fact: FactWithNotes) =>
+  ALIAS_TYPES.includes(fact.type.toLowerCase());
 const yearOf = (date?: string | null) => date?.slice(0, 4) ?? null;
 
 /**
@@ -211,8 +212,8 @@ export function buildLifeStory(profile: PersonProfile): {
 
 /** Other names someone went by. */
 export function getAliases(profile: PersonProfile): string[] {
-  return confirmedFacts(profile)
-    .filter(isAlias)
+  return profile.facts
+    .filter((fact) => fact.confidence !== "proposed" && isAlias(fact))
     .map((fact) => fact.value);
 }
 

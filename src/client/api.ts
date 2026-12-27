@@ -4,6 +4,7 @@ import type {
   GedcomImportResult,
   InboxNote,
   Note,
+  NoteCategory,
   NoteKind,
   NoteStatus,
   ParentChildType,
@@ -14,6 +15,7 @@ import type {
   PersonProfile,
   PersonSummary,
   RelationKind,
+  RelationshipNoteInput,
   TreeData,
 } from "../shared/types";
 
@@ -36,6 +38,7 @@ export interface NoteInput {
   body: string;
   source: string | null;
   kind: NoteKind;
+  category: NoteCategory | null;
   status: NoteStatus;
 }
 
@@ -102,7 +105,8 @@ export const api = {
 
   listPeople: () => request<PersonSummary[]>("/api/people"),
 
-  getPerson: (id: number) => request<PersonProfile>(`/api/people/${id}`),
+  getPerson: (key: string | number) =>
+    request<PersonProfile>(`/api/people/${encodeURIComponent(key)}`),
 
   createPerson: (data: FormData) =>
     request<Person>("/api/people", { method: "POST", body: data }),
@@ -117,6 +121,15 @@ export const api = {
     jsonRequest<Person>(`/api/people/${personId}/relatives`, "POST", data),
 
   deletePerson: (id: number) => jsonRequest<Ok>(`/api/people/${id}`, "DELETE"),
+
+  removeSibling: (personId: number, siblingId: number) =>
+    jsonRequest<Ok>(`/api/people/${personId}/siblings/${siblingId}`, "DELETE"),
+
+  linkNoteToRelationship: (input: RelationshipNoteInput) =>
+    jsonRequest<Ok>("/api/relationship-notes", "POST", input),
+
+  unlinkRelationshipNote: (linkId: number) =>
+    jsonRequest<Ok>(`/api/relationship-notes/${linkId}`, "DELETE"),
 
   addParent: (childId: number, parentId: number, type: ParentChildType) =>
     jsonRequest<Ok>(`/api/people/${childId}/parents`, "POST", {
@@ -173,12 +186,25 @@ export const api = {
     }),
 
   listNotes: () => request<InboxNote[]>("/api/notes"),
+  noteDestination: (id: number) =>
+    request<{ path: string | null }>(`/api/notes/${id}/destination`),
 
   createNote: (data: FormData) =>
     request<Note>("/api/notes", { method: "POST", body: data }),
 
-  updateNote: (noteId: number, data: Partial<NoteInput>) =>
-    jsonRequest<InboxNote>(`/api/notes/${noteId}`, "PATCH", data),
+  updateNote: (noteId: number, data: Partial<NoteInput> | FormData) =>
+    data instanceof FormData
+      ? request<InboxNote>(`/api/notes/${noteId}`, {
+          method: "PATCH",
+          body: data,
+        })
+      : jsonRequest<InboxNote>(`/api/notes/${noteId}`, "PATCH", data),
+
+  deleteAttachment: (noteId: number, attachmentId: number) =>
+    jsonRequest<Ok>(
+      `/api/notes/${noteId}/attachments/${attachmentId}`,
+      "DELETE",
+    ),
 
   tagNotePerson: (noteId: number, personId: number) =>
     jsonRequest<Ok>(`/api/notes/${noteId}/people`, "POST", {
@@ -201,6 +227,9 @@ export const api = {
 
   rejectReview: (factId: number) =>
     jsonRequest<Ok>(`/api/review/${factId}/reject`, "POST"),
+
+  restoreReview: (factId: number) =>
+    jsonRequest<Fact>(`/api/review/${factId}/restore`, "POST"),
 
   importGedcom: (form: FormData) =>
     request<GedcomImportResult>("/api/import/gedcom", {

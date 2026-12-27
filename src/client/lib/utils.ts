@@ -6,6 +6,19 @@ export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
 }
 
+export function noteLabel({
+  category,
+  kind,
+}: Partial<Pick<Note, "category" | "kind">>): string {
+  if (kind === "lead" && category === "research") return "Research lead";
+  if (kind === "hearsay" && category === "memory") return "Family memory";
+  if (category === "source" && kind === "lead") return "Potential source";
+  if (category) return category[0].toUpperCase() + category.slice(1);
+  if (kind === "lead") return "Lead";
+  if (kind === "hearsay") return "Hearsay";
+  return "";
+}
+
 export function fullName(person: {
   first_name: string;
   last_name?: string | null;
@@ -64,21 +77,7 @@ export function ageAtEvent(
   return approximate ? `about ${Math.max(age, 0)}` : String(Math.max(age, 0));
 }
 
-/** Case-insensitive match on every word typed, in any order. */
-export function matchesPerson(
-  person: {
-    first_name: string;
-    last_name?: string | null;
-    bio?: string | null;
-  },
-  query: string,
-): boolean {
-  const text = `${fullName(person)} ${person.bio ?? ""}`.toLowerCase();
-  return query
-    .toLowerCase()
-    .split(/\s+/)
-    .every((word) => text.includes(word));
-}
+export { matchesPerson } from "../../shared/peopleSearch";
 
 export function isImageFile(filename?: string | null): boolean {
   if (!filename) return false;

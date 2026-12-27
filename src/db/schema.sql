@@ -3,6 +3,7 @@ PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS people (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug TEXT NOT NULL,
   first_name TEXT NOT NULL,
   last_name TEXT,
   birth_date TEXT,
@@ -17,11 +18,20 @@ CREATE TABLE IF NOT EXISTS people (
 CREATE TABLE IF NOT EXISTS parent_child (
   parent_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
   child_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
-  type TEXT DEFAULT 'biological' CHECK (type IN ('biological', 'adoptive', 'step')),
+  type TEXT DEFAULT 'unspecified' CHECK (type IN ('unspecified', 'biological', 'adoptive', 'step')),
   created_by TEXT DEFAULT 'user' CHECK (created_by IN ('user', 'agent')),
   PRIMARY KEY (parent_id, child_id),
   CHECK (parent_id != child_id)
 );
+
+CREATE TABLE IF NOT EXISTS siblings (
+  person_a_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  person_b_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  created_by TEXT NOT NULL DEFAULT 'user' CHECK (created_by IN ('user', 'agent')),
+  PRIMARY KEY (person_a_id, person_b_id),
+  CHECK (person_a_id < person_b_id)
+);
+CREATE INDEX IF NOT EXISTS idx_siblings_person_b ON siblings(person_b_id);
 
 CREATE TABLE IF NOT EXISTS partnerships (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -45,11 +55,35 @@ CREATE TABLE IF NOT EXISTS notes (
   title TEXT,
   body TEXT NOT NULL,
   source TEXT,
+  category TEXT CHECK (category IN ('source', 'memory', 'research', 'story')),
   kind TEXT DEFAULT 'hearsay' CHECK (kind IN ('hearsay', 'lead', 'evidence')),
   status TEXT DEFAULT 'inbox' CHECK (status IN ('inbox', 'researching', 'processed', 'disproved')),
   file_path TEXT,
   created_at TEXT DEFAULT (datetime('now'))
 );
+
+-- Preserve bookmarks when a note has been consolidated into a profile or source.
+CREATE TABLE IF NOT EXISTS note_redirects (
+  old_id INTEGER PRIMARY KEY,
+  person_id INTEGER REFERENCES people(id) ON DELETE CASCADE,
+  note_id INTEGER REFERENCES notes(id) ON DELETE CASCADE,
+  CHECK ((person_id IS NULL) <> (note_id IS NULL)),
+  CHECK (old_id != note_id)
+);
+
+CREATE TABLE IF NOT EXISTS attachments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+  file_path TEXT NOT NULL UNIQUE,
+  original_name TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_attachments_note_id ON attachments(note_id);
+
+-- Old databases only know the stored filename. Shared paths still work via notes.file_path.
+INSERT OR IGNORE INTO attachments(note_id, file_path, original_name)
+SELECT id, file_path, file_path FROM notes n
+WHERE file_path IS NOT NULL AND file_path != ''
+  AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.file_path = n.file_path);
 
 CREATE TABLE IF NOT EXISTS facts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -68,10 +102,40 @@ CREATE TABLE IF NOT EXISTS note_people (
   PRIMARY KEY (note_id, person_id)
 );
 
+-- Each source belongs to exactly one stored relationship, not to inferred siblings.
+CREATE TABLE IF NOT EXISTS relationship_notes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+  explanation TEXT,
+  qualifier TEXT NOT NULL DEFAULT 'context' CHECK (qualifier IN ('context', 'supports', 'questions')),
+  parent_id INTEGER,
+  child_id INTEGER,
+  partnership_id INTEGER REFERENCES partnerships(id) ON DELETE CASCADE,
+  sibling_a_id INTEGER,
+  sibling_b_id INTEGER,
+  FOREIGN KEY (parent_id, child_id) REFERENCES parent_child(parent_id, child_id) ON DELETE CASCADE,
+  FOREIGN KEY (sibling_a_id, sibling_b_id) REFERENCES siblings(person_a_id, person_b_id) ON DELETE CASCADE,
+  CHECK ((parent_id IS NULL) = (child_id IS NULL)),
+  CHECK ((sibling_a_id IS NULL) = (sibling_b_id IS NULL)),
+  CHECK ((parent_id IS NOT NULL) + (partnership_id IS NOT NULL) + (sibling_a_id IS NOT NULL) = 1),
+  UNIQUE (parent_id, child_id, note_id),
+  UNIQUE (partnership_id, note_id),
+  UNIQUE (sibling_a_id, sibling_b_id, note_id)
+);
+CREATE INDEX IF NOT EXISTS idx_relationship_notes_note_id ON relationship_notes(note_id);
+
 CREATE TABLE IF NOT EXISTS fact_notes (
   fact_id INTEGER NOT NULL REFERENCES facts(id) ON DELETE CASCADE,
   note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
   PRIMARY KEY (fact_id, note_id)
+);
+
+-- Undo uses the original proposal, never the mutable text of a research note.
+CREATE TABLE IF NOT EXISTS rejected_proposals (
+  fact_id INTEGER PRIMARY KEY,
+  person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  archive_note_id INTEGER NOT NULL UNIQUE REFERENCES notes(id) ON DELETE CASCADE,
+  snapshot TEXT NOT NULL
 );
 
 -- Secondary indexes for foreign-key lookups and hot queries
@@ -83,6 +147,7 @@ CREATE INDEX IF NOT EXISTS idx_parent_child_child_id ON parent_child(child_id);
 CREATE INDEX IF NOT EXISTS idx_partnerships_person_a ON partnerships(person_a_id);
 CREATE INDEX IF NOT EXISTS idx_partnerships_person_b ON partnerships(person_b_id);
 CREATE INDEX IF NOT EXISTS idx_notes_status_created ON notes(status, created_at DESC, id DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_people_slug ON people(slug);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_people_external_id ON people(external_id)
   WHERE external_id IS NOT NULL;
 
@@ -120,6 +185,7 @@ SELECT
   n.body,
   n.source,
   n.kind,
+  n.category,
   n.status,
   n.file_path,
   n.created_at,
@@ -134,6 +200,7 @@ ORDER BY n.created_at DESC, n.id DESC;
 CREATE VIEW IF NOT EXISTS v_person_profile AS
 SELECT
   p.id,
+  p.slug,
   p.first_name,
   p.last_name,
   p.birth_date,

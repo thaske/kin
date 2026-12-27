@@ -1,21 +1,29 @@
 import { getDb } from "../db/database";
-import type {
-  CreatedBy,
-  ParentChildEdge,
-  ParentChildType,
-  Partnership,
-  PartnershipType,
-  RelatedPerson,
+import {
+  type CreatedBy,
+  type ParentChildEdge,
+  type ParentChildType,
+  type Partnership,
+  type PartnershipType,
+  RELATIONSHIP_QUALIFIERS,
+  type RelatedPerson,
+  type RelationKind,
+  type RelationshipEvidence,
+  type RelationshipNoteInput,
 } from "../shared/types";
+import { requireNote, withAttachments } from "./notes";
 import { requirePerson } from "./people";
 import {
   assertOneOf,
+  cleanText,
   fillBlanks,
   parsePartialDate,
   VALID_CREATED_BY,
 } from "./validation";
 
+const VALID_QUALIFIERS = new Set(RELATIONSHIP_QUALIFIERS);
 const VALID_PC_TYPES = new Set<ParentChildType>([
+  "unspecified",
   "biological",
   "adoptive",
   "step",
@@ -64,15 +72,48 @@ export function getPartnersOf(personId: number): RelatedPerson[] {
 
 export function getSiblingsOf(personId: number): RelatedPerson[] {
   return getDb()
-    .query<RelatedPerson, [number, number]>(
-      `SELECT DISTINCT p.*, 'sibling' AS relation_type
-       FROM parent_child pc1
-       JOIN parent_child pc2 ON pc1.parent_id = pc2.parent_id
-       JOIN people p ON p.id = pc2.child_id
-       WHERE pc1.child_id = ? AND pc2.child_id != ?
+    .query<RelatedPerson, [number, number, number, number]>(
+      `WITH relatives(id, created_by) AS (
+         SELECT person_b_id, created_by FROM siblings WHERE person_a_id = ?
+         UNION ALL
+         SELECT person_a_id, created_by FROM siblings WHERE person_b_id = ?
+         UNION ALL
+         SELECT pc2.child_id, NULL
+         FROM parent_child pc1 JOIN parent_child pc2 ON pc1.parent_id = pc2.parent_id
+         WHERE pc1.child_id = ? AND pc2.child_id != ?
+       )
+       SELECT p.*, 'sibling' AS relation_type, MAX(r.created_by) AS link_created_by
+       FROM relatives r JOIN people p ON p.id = r.id
+       GROUP BY p.id
        ORDER BY COALESCE(p.birth_date, '9999'), p.first_name, p.id`,
     )
-    .all(personId, personId);
+    .all(personId, personId, personId, personId);
+}
+
+export function addSibling(
+  personId: number,
+  siblingId: number,
+  createdBy: CreatedBy = "user",
+): void {
+  if (personId === siblingId)
+    throw new Error("A person cannot be their own sibling.");
+  assertOneOf(createdBy, VALID_CREATED_BY, "created_by");
+  requirePerson(personId);
+  requirePerson(siblingId);
+  getDb()
+    .query(`INSERT INTO siblings (person_a_id, person_b_id, created_by)
+    VALUES (?, ?, ?) ON CONFLICT(person_a_id, person_b_id) DO NOTHING`)
+    .run(
+      Math.min(personId, siblingId),
+      Math.max(personId, siblingId),
+      createdBy,
+    );
+}
+
+export function removeSibling(personId: number, siblingId: number): void {
+  getDb()
+    .query("DELETE FROM siblings WHERE person_a_id = ? AND person_b_id = ?")
+    .run(Math.min(personId, siblingId), Math.max(personId, siblingId));
 }
 
 export function listParentChildEdges(): ParentChildEdge[] {
@@ -102,7 +143,7 @@ export function isAncestorOf(ancestorId: number, personId: number): boolean {
 export function addParentChild(
   parentId: number,
   childId: number,
-  type: ParentChildType = "biological",
+  type: ParentChildType = "unspecified",
   createdBy: CreatedBy = "user",
 ): void {
   if (parentId === childId)
@@ -131,8 +172,10 @@ export function addParentChild(
 
   getDb()
     .query(
-      `INSERT OR REPLACE INTO parent_child (parent_id, child_id, type, created_by)
-       VALUES (?, ?, ?, ?)`,
+      `INSERT INTO parent_child (parent_id, child_id, type, created_by)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(parent_id, child_id) DO UPDATE SET type = excluded.type, created_by = excluded.created_by
+       WHERE excluded.type != 'unspecified'`,
     )
     .run(parentId, childId, type, createdBy);
 }
@@ -214,28 +257,124 @@ export function removePartnership(id: number): void {
   getDb().query(`DELETE FROM partnerships WHERE id = ?`).run(id);
 }
 
+const relativesByKind = {
+  parent: getParentsOf,
+  child: getChildrenOf,
+  partner: getPartnersOf,
+  sibling: getSiblingsOf,
+};
+
+function requireRelationship(
+  personId: number,
+  relativeId: number,
+  relation: RelationKind,
+): RelatedPerson {
+  const link = relativesByKind[relation](personId).find(
+    (p) => p.id === relativeId,
+  );
+  if (!link || (relation === "sibling" && !link.link_created_by)) {
+    throw new Error(
+      `No direct ${relation} link from person #${personId} to #${relativeId}.`,
+    );
+  }
+  return link;
+}
+
+/** Foreign key columns, in parent/child, partnership, sibling order. */
+function relationshipKey(
+  personId: number,
+  relation: RelationKind,
+  relative: RelatedPerson,
+): (number | null)[] {
+  switch (relation) {
+    case "parent":
+      return [relative.id, personId, null, null, null];
+    case "child":
+      return [personId, relative.id, null, null, null];
+    case "partner":
+      return [null, null, relative.partnership_id ?? null, null, null];
+    case "sibling":
+      return [
+        null,
+        null,
+        null,
+        Math.min(personId, relative.id),
+        Math.max(personId, relative.id),
+      ];
+  }
+}
+
+export function linkNoteToRelationship(input: RelationshipNoteInput): void {
+  const {
+    person_id,
+    relative_id,
+    relation,
+    note_id,
+    qualifier = "context",
+  } = input;
+  assertOneOf(qualifier, VALID_QUALIFIERS, "qualifier");
+  const db = getDb();
+  db.transaction(() => {
+    requireNote(note_id);
+    const link = requireRelationship(person_id, relative_id, relation);
+    const result = db
+      .query(`INSERT INTO relationship_notes
+      (parent_id, child_id, partnership_id, sibling_a_id, sibling_b_id, note_id, qualifier, explanation)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT DO UPDATE SET explanation = COALESCE(relationship_notes.explanation, excluded.explanation)
+      WHERE (? IS NULL OR relationship_notes.qualifier = excluded.qualifier)
+        AND (relationship_notes.explanation IS NULL OR excluded.explanation IS NULL OR relationship_notes.explanation = excluded.explanation)`)
+      .run(
+        ...relationshipKey(person_id, relation, link),
+        note_id,
+        qualifier,
+        cleanText(input.explanation),
+        input.qualifier ?? null,
+      );
+    if (!result.changes)
+      throw new Error(
+        "This note is already linked with a different explanation or qualifier.",
+      );
+  })();
+}
+
+export function unlinkRelationshipNote(linkId: number): void {
+  getDb().query("DELETE FROM relationship_notes WHERE id = ?").run(linkId);
+}
+
+export function getRelativesWithEvidence(
+  personId: number,
+  relation: RelationKind,
+): RelatedPerson[] {
+  const relatives = relativesByKind[relation](personId);
+  const notes = getDb().query<RelationshipEvidence, (number | null)[]>(
+    `SELECT rn.id AS link_id, rn.qualifier, rn.explanation, n.*
+     FROM relationship_notes rn JOIN notes n ON n.id = rn.note_id
+     WHERE (rn.parent_id = ? AND rn.child_id = ?) OR rn.partnership_id = ?
+        OR (rn.sibling_a_id = ? AND rn.sibling_b_id = ?)
+     ORDER BY n.id DESC`,
+  );
+  for (const relative of relatives) {
+    relative.evidence = notes
+      .all(...relationshipKey(personId, relation, relative))
+      .map(withAttachments);
+  }
+  return relatives;
+}
+
 /** Lets an agent undo a link, as long as an agent added it. */
 export function removeAgentLink(
   personId: number,
   relativeId: number,
-  relation: "parent" | "child" | "partner",
+  relation: RelationKind,
 ): void {
-  const relatives = {
-    parent: getParentsOf,
-    child: getChildrenOf,
-    partner: getPartnersOf,
-  }[relation](personId);
-  const link = relatives.find((relative) => relative.id === relativeId);
-  if (!link) {
-    throw new Error(
-      `Person #${relativeId} is not a ${relation} of person #${personId}.`,
-    );
-  }
+  const link = requireRelationship(personId, relativeId, relation);
   if (link.link_created_by !== "agent") {
     throw new Error("The user added this link, so only they can remove it.");
   }
 
   if (relation === "parent") removeParentChild(relativeId, personId);
   else if (relation === "child") removeParentChild(personId, relativeId);
+  else if (relation === "sibling") removeSibling(personId, relativeId);
   else if (link.partnership_id) removePartnership(link.partnership_id);
 }

@@ -1,4 +1,4 @@
-import { ChevronRight, ExternalLink, Paperclip, Pencil } from "lucide-react";
+import { ChevronRight, Paperclip, Pencil } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatDate } from "../../shared/dates";
 import type {
@@ -8,6 +8,8 @@ import type {
   PersonProfile,
 } from "../../shared/types";
 import { HintCard } from "../components/HintCard";
+import { NoteAttachments } from "../components/NoteAttachments";
+import { NoteBody } from "../components/NoteBody";
 import { NoteDetails } from "../components/NoteDetails";
 import { AddButton, LinkedText } from "../components/ui/primitives";
 import { cn } from "../lib/utils";
@@ -70,7 +72,7 @@ function eventRemarks({ age, fact }: LifeEvent): string {
     sources > 0 ? `${sources} source${sources === 1 ? "" : "s"}` : null,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
 function LifeEventRow({
@@ -198,26 +200,14 @@ function NoteRow({ note }: { note: Note }) {
             {note.body}
           </span>
         </span>
-        {note.file_path ? (
+        {note.attachments.length ? (
           <Paperclip className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-faint" />
         ) : null}
       </summary>
       <div className="space-y-1.5 pl-5.5 text-xs leading-relaxed text-ink-soft [overflow-wrap:anywhere]">
         <NoteDetails note={note} />
-        <p className="whitespace-pre-wrap">
-          <LinkedText text={note.body} />
-        </p>
-        {note.file_path ? (
-          <a
-            href={`/uploads/${note.file_path}`}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 font-medium text-leaf hover:underline"
-          >
-            View attachment
-            <ExternalLink className="h-3 w-3" />
-          </a>
-        ) : null}
+        <NoteBody text={note.body} />
+        <NoteAttachments note={note} />
       </div>
     </details>
   );

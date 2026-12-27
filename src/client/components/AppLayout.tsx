@@ -57,8 +57,8 @@ export function AppLayout() {
     revealId,
     clearReveal,
   };
-  const openPerson = (id: number) =>
-    onTree ? setRevealId(id) : navigate(`/people/${id}`);
+  const openPerson = ({ id, slug }: { id: number; slug: string }) =>
+    onTree ? setRevealId(id) : navigate(`/people/${slug}`);
 
   return (
     <>
@@ -86,7 +86,7 @@ export function AppLayout() {
       <PersonFormDialog
         open={openDialog === "person"}
         onClose={closeDialog}
-        onSaved={(p) => openPerson(p.id)}
+        onSaved={openPerson}
       />
       <ImportGedcomDialog
         open={openDialog === "import"}

@@ -7,7 +7,7 @@ import type {
   RelationKind,
 } from "../shared/types";
 import { type CreatePersonInput, createPerson, requirePerson } from "./people";
-import { addParentChild, addPartnership, getParentsOf } from "./relationships";
+import { addParentChild, addPartnership, addSibling } from "./relationships";
 
 export interface AddRelativeInput {
   relation: RelationKind;
@@ -63,23 +63,9 @@ export function addRelative(
           createdBy,
         );
         break;
-      case "sibling": {
-        const parents = getParentsOf(personId);
-        if (parents.length === 0) {
-          throw new Error(
-            "Add a parent first, so the siblings can share them.",
-          );
-        }
-        for (const parent of parents) {
-          addParentChild(
-            parent.id,
-            relative.id,
-            parent.relation_type as ParentChildType,
-            createdBy,
-          );
-        }
+      case "sibling":
+        addSibling(personId, relative.id, createdBy);
         break;
-      }
     }
     return relative;
   })();

@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import type { Note, NoteKind } from "../../shared/types";
+import { NOTE_CATEGORIES, type Note, type NoteKind } from "../../shared/types";
 import { api } from "../api";
 import { INLINE_ERROR } from "../lib/queryClient";
 import { FormActions } from "./FormActions";
@@ -41,7 +41,8 @@ function NoteForm({ onClose, note, defaultPersonId }: NoteFormProps) {
   const [body, setBody] = useState(note?.body ?? "");
   const [source, setSource] = useState(note?.source ?? "");
   const [kind, setKind] = useState<NoteKind>(note?.kind ?? "hearsay");
-  const [file, setFile] = useState<File | null>(null);
+  const [category, setCategory] = useState<string>(note?.category ?? "");
+  const [files, setFiles] = useState<File[]>([]);
   const [personIds, setPersonIds] = useState<number[]>(
     defaultPersonId ? [defaultPersonId] : [],
   );
@@ -49,20 +50,14 @@ function NoteForm({ onClose, note, defaultPersonId }: NoteFormProps) {
   const mutation = useMutation<unknown>({
     meta: INLINE_ERROR,
     mutationFn: () => {
-      if (note) {
-        return api.updateNote(note.id, {
-          title: title.trim(),
-          body,
-          source: source.trim() || null,
-          kind,
-        });
-      }
       const form = new FormData();
-      if (title.trim()) form.set("title", title.trim());
+      form.set("title", title.trim());
       form.set("body", body);
-      if (source.trim()) form.set("source", source.trim());
+      form.set("source", source.trim());
       form.set("kind", kind);
-      if (file) form.set("file", file);
+      if (category || note) form.set("category", category);
+      for (const file of files) form.append("file", file);
+      if (note) return api.updateNote(note.id, form);
       for (const id of personIds) form.append("person_ids", String(id));
       return api.createNote(form);
     },
@@ -83,7 +78,7 @@ function NoteForm({ onClose, note, defaultPersonId }: NoteFormProps) {
         <Input value={title} onChange={(e) => setTitle(e.target.value)} />
       </Field>
 
-      <Field label="Note *">
+      <Field label="Note *" hint="Markdown supported">
         <Textarea
           required
           rows={note ? 8 : 4}
@@ -92,7 +87,7 @@ function NoteForm({ onClose, note, defaultPersonId }: NoteFormProps) {
         />
       </Field>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         <Field label="Source">
           <Input value={source} onChange={(e) => setSource(e.target.value)} />
         </Field>
@@ -106,21 +101,37 @@ function NoteForm({ onClose, note, defaultPersonId }: NoteFormProps) {
             <option value="evidence">Evidence</option>
           </Select>
         </Field>
+        <Field label="Category">
+          <Select
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+          >
+            <option value="">None</option>
+            {NOTE_CATEGORIES.map((value) => (
+              <option key={value} value={value}>
+                {value[0].toUpperCase() + value.slice(1)}
+              </option>
+            ))}
+          </Select>
+        </Field>
       </div>
 
+      <Field
+        label={note ? "Add attachments" : "Attachments"}
+        hint="Images, PDF, TXT or MD. Up to 10 MB per file."
+      >
+        <input
+          type="file"
+          multiple
+          accept=".png,.jpg,.jpeg,.gif,.webp,.avif,.pdf,.txt,.md"
+          onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+          className="block w-full text-xs text-ink-muted file:mr-3 file:rounded-lg file:border file:border-line-strong file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-ink hover:file:bg-page"
+        />
+      </Field>
       {note ? null : (
-        <>
-          <Field label="Attachment" hint="Photo, PDF, or clipping">
-            <input
-              type="file"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              className="block w-full text-xs text-ink-muted file:mr-3 file:rounded-lg file:border file:border-line-strong file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-ink hover:file:bg-page"
-            />
-          </Field>
-          <Field label="People" group>
-            <PersonPicker multiple value={personIds} onChange={setPersonIds} />
-          </Field>
-        </>
+        <Field label="People" group>
+          <PersonPicker multiple value={personIds} onChange={setPersonIds} />
+        </Field>
       )}
 
       <FormActions

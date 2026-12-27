@@ -20,7 +20,7 @@ const NAV_ITEMS = [
   },
   {
     to: "/inbox",
-    label: "Inbox",
+    label: "Notes",
     icon: Inbox,
     match: (p: string) => p.startsWith("/inbox"),
   },
@@ -129,9 +129,9 @@ export function TopNavBar({
   const pendingCount = usePendingReviewCount();
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
-        <div className="flex items-center gap-5">
+    <header className="sticky top-0 z-30 border-b border-line bg-panel">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-y-1 px-3 py-2 sm:px-6 md:h-14 md:flex-nowrap md:py-0">
+        <div className="contents md:flex md:items-center md:gap-5">
           <Link
             to="/"
             className="flex items-center gap-1.5 text-leaf-dark hover:opacity-90"
@@ -146,7 +146,7 @@ export function TopNavBar({
             </span>
           </Link>
 
-          <nav className="flex items-center gap-1">
+          <nav className="order-last flex w-full justify-between gap-1 md:order-none md:w-auto">
             {NAV_ITEMS.map(({ to, label, icon: Icon, match }) => {
               const active = match(pathname);
               const isReview = to === "/review";
@@ -155,13 +155,13 @@ export function TopNavBar({
                   key={to}
                   to={to}
                   className={cn(
-                    "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
+                    "flex items-center gap-1.5 rounded-lg px-2 py-2 text-sm font-medium transition-colors md:px-3 md:py-1.5",
                     active
                       ? "bg-leaf-wash text-leaf-dark"
                       : "text-ink-muted hover:bg-hover hover:text-ink",
                   )}
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className="hidden h-4 w-4 sm:block" />
                   <span>{label}</span>
                   {isReview && pendingCount > 0 ? (
                     <span className="rounded-full bg-leaf px-1.5 py-0.5 text-[10px] font-semibold text-white">
@@ -178,6 +178,7 @@ export function TopNavBar({
           <button
             type="button"
             onClick={onOpenSearch}
+            aria-label="Search people"
             className="flex items-center gap-2 rounded-lg border border-line-strong bg-panel px-3 py-1.5 text-xs text-ink-subtle hover:border-line-bold hover:text-ink transition-colors cursor-pointer"
           >
             <Search className="h-3.5 w-3.5" />
@@ -189,7 +190,7 @@ export function TopNavBar({
 
           <Button variant="primary" size="sm" onClick={onAddPerson}>
             <Plus className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Add Person</span>
+            <span>Add person</span>
           </Button>
         </div>
       </div>

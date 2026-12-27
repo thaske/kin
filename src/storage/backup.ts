@@ -1,30 +1,87 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { Database } from "bun:sqlite";
+import { linkSync, lstatSync, mkdirSync, readdirSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { ensureDataDirs, getDb, UPLOADS_DIR } from "../db/database";
 
-/**
- * Builds a .tar.gz of the database and uploads. To restore, stop Kin and
- * unpack it into the data directory.
- */
-export async function createBackup(): Promise<Blob> {
-  ensureDataDirs();
-  const dir = await mkdtemp(join(tmpdir(), "kin-backup-"));
-  try {
-    const snapshot = join(dir, "family.db");
-    getDb().query(`VACUUM INTO ?`).run(snapshot);
-
-    const files: Record<string, Uint8Array> = {
-      "family.db": await Bun.file(snapshot).bytes(),
-    };
-    for (const entry of await readdir(UPLOADS_DIR, { withFileTypes: true })) {
+function stageSnapshot(dir: string): void {
+  const db = getDb();
+  const uploads = join(dir, "uploads");
+  mkdirSync(uploads);
+  // Block other Kin writers (including MCP) only while pinning the snapshot.
+  // VACUUM cannot run inside a transaction, so use a second WAL reader.
+  using reader = new Database(db.filename, { readonly: true });
+  db.transaction(() => {
+    reader.query("VACUUM INTO ?").run(join(dir, "family.db"));
+    if (!lstatSync(UPLOADS_DIR).isDirectory())
+      throw new Error("Invalid uploads directory.");
+    // Kin never edits uploads in place. Hard links survive later deletions
+    // without copying gigabytes or holding the write lock during compression.
+    const staged = new Set<string>();
+    for (const entry of readdirSync(UPLOADS_DIR, { withFileTypes: true })) {
       if (!entry.isFile()) continue;
-      files[`uploads/${entry.name}`] = await Bun.file(
-        join(UPLOADS_DIR, entry.name),
-      ).bytes();
+      linkSync(join(UPLOADS_DIR, entry.name), join(uploads, entry.name));
+      staged.add(entry.name);
     }
-    return await new Bun.Archive(files, { compress: "gzip" }).blob();
-  } finally {
-    await rm(dir, { recursive: true, force: true });
+    const references = db.query<{ path: string | null }, []>(`
+      SELECT photo_path AS path FROM people
+      UNION ALL SELECT file_path FROM notes
+      UNION ALL SELECT file_path FROM attachments
+    `);
+    for (const { path } of references.iterate()) {
+      if (path && !staged.has(path))
+        throw new Error(`Cannot back up missing upload: ${path}`);
+    }
+  }).immediate();
+}
+
+export async function createBackup(
+  signal?: AbortSignal,
+): Promise<ReadableStream<Uint8Array>> {
+  signal?.throwIfAborted();
+  ensureDataDirs();
+  // Keep staging on the uploads volume so hard links work.
+  const dir = await mkdtemp(join(dirname(UPLOADS_DIR), ".kin-backup-"));
+  const cleanup = () => rm(dir, { recursive: true, force: true });
+  try {
+    signal?.throwIfAborted();
+    stageSnapshot(dir);
+    const tar = Bun.spawn(["tar", "-czf", "-", "family.db", "uploads"], {
+      cwd: dir,
+      env: { ...process.env, COPYFILE_DISABLE: "1" },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "inherit",
+      signal,
+    });
+    const output = tar.stdout.getReader();
+    const finished = tar.exited.finally(cleanup);
+    return new ReadableStream({
+      async pull(controller) {
+        try {
+          const chunk = await output.read();
+          if (!chunk.done) {
+            controller.enqueue(chunk.value);
+            return;
+          }
+          const status = await finished;
+          if (status !== 0)
+            throw new Error(`Backup tar exited with status ${status}.`);
+          controller.close();
+        } catch (error) {
+          tar.kill();
+          await finished;
+          throw error;
+        }
+      },
+      async cancel() {
+        tar.kill();
+        await output.cancel();
+        await finished;
+      },
+    });
+  } catch (error) {
+    await cleanup();
+    throw error;
   }
 }

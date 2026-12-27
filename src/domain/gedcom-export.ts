@@ -136,13 +136,15 @@ function buildFamilies(): Family[] {
     while (remaining.length > 0) {
       const edge = remaining.shift();
       if (!edge) break;
-      const sameType = remaining.filter((e) => e.type === edge.type);
-      const mate =
-        sameType.find((e) =>
+      // A two-parent FAM would imply a partnership on reimport. Keep separate
+      // parent links separate unless Kin actually records the couple.
+      const mate = remaining.find(
+        (e) =>
+          e.type === edge.type &&
           byParents.has(
             [edge.parent_id, e.parent_id].sort((a, b) => a - b).join("-"),
           ),
-        ) ?? sameType[0];
+      );
       if (mate) remaining.splice(remaining.indexOf(mate), 1);
       const parents = mate
         ? [edge.parent_id, mate.parent_id]
@@ -197,8 +199,12 @@ function writeFamilyLinks(
     const link = family.children.find((c) => c.id === personId);
     if (link) {
       out.add(1, "FAMC", family.xref);
-      if (link.type !== "biological") {
-        out.add(2, "PEDI", link.type === "adoptive" ? "adopted" : "step");
+      if (link.type !== "unspecified") {
+        out.add(
+          2,
+          "PEDI",
+          { biological: "birth", adoptive: "adopted", step: "step" }[link.type],
+        );
       }
     }
     if (family.parents.includes(personId)) out.add(1, "FAMS", family.xref);

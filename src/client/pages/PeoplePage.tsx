@@ -61,7 +61,7 @@ function PersonRow({
       <td className={cn(cell, "rounded-l-lg")}>
         {/* The link stretches over the row, so all of it opens the profile. */}
         <Link
-          to={`/people/${person.id}`}
+          to={`/people/${person.slug}`}
           className="flex items-center gap-3 after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-leaf"
         >
           <Avatar person={person} size="sm" />
@@ -69,6 +69,11 @@ function PersonRow({
             <div className="text-sm font-medium text-ink group-hover:text-leaf">
               {fullName(person)}
             </div>
+            {person.aliases.length ? (
+              <p className="line-clamp-1 text-xs text-ink-subtle">
+                Also known as {person.aliases.join(", ")}
+              </p>
+            ) : null}
             {lifespan ? (
               <div className="text-xs tabular-nums text-ink-subtle sm:hidden">
                 {lifespan}
@@ -241,7 +246,7 @@ export function PeoplePage() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               aria-label="Filter people"
-              placeholder="Filter by name or bio..."
+              placeholder="Filter by name, alias or bio..."
               className="pl-9"
             />
           </div>

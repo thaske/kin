@@ -1,6 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
-  ExternalLink,
   FilePlus2,
   Paperclip,
   Pencil,
@@ -10,10 +9,18 @@ import {
   Trash2,
 } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { formatDate } from "../../shared/dates";
-import type { InboxNote, NoteKind, NoteStatus } from "../../shared/types";
+import {
+  type InboxNote,
+  NOTE_CATEGORIES,
+  type NoteKind,
+  type NoteStatus,
+} from "../../shared/types";
 import { api } from "../api";
 import { FactDialog } from "../components/FactDialog";
+import { NoteAttachments } from "../components/NoteAttachments";
+import { NoteBody } from "../components/NoteBody";
 import { NoteDialog } from "../components/NoteDialog";
 import { NOTE_STATUSES } from "../components/noteStatus";
 import { PersonPicker } from "../components/PersonSearch";
@@ -25,7 +32,7 @@ import {
   Select,
 } from "../components/ui/primitives";
 import { toastAction } from "../lib/toast";
-import { cn, isImageFile, sourceBeyondTitle } from "../lib/utils";
+import { cn, noteLabel, sourceBeyondTitle } from "../lib/utils";
 
 const STATUS_TABS = [
   { value: "", label: "All" },
@@ -118,32 +125,25 @@ function NoteDetailPane({
             </Button>
           </div>
         </div>
-        <div className="mt-2 text-sm text-ink-subtle">
-          <p className="[overflow-wrap:anywhere]">
-            <span className="capitalize">{note.kind}</span>
-            {source ? (
-              <>
-                {" from "}
-                <span className="font-medium text-ink-soft">
-                  <LinkedText text={source} />
-                </span>
-              </>
-            ) : null}
-          </p>
-          <time
-            dateTime={added.toISOString()}
-            title={added.toLocaleString()}
-            className="block w-fit"
-          >
+        <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-ink-subtle">
+          <span className="font-medium text-ink-soft">
+            {noteLabel(note) || "Evidence"}
+          </span>
+          <time dateTime={added.toISOString()} title={added.toLocaleString()}>
             Added {formatDate(localDay(added))}
           </time>
         </div>
+        {source ? (
+          <p className="mt-1 text-sm text-ink-soft [overflow-wrap:anywhere]">
+            <LinkedText text={source} />
+          </p>
+        ) : null}
       </div>
 
       <div className="mt-4 space-y-6 lg:-mx-4 lg:mt-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-4 lg:pb-10 lg:pt-4">
         <div className="space-y-2">
           <DetailRow title="Research status">
-            <div className="inline-flex rounded-full bg-hover p-1">
+            <div className="flex flex-wrap gap-1">
               {NOTE_STATUSES.map(
                 ({ value, icon: Icon, iconClass, selectedClass }) => (
                   <button
@@ -151,7 +151,7 @@ function NoteDetailPane({
                     type="button"
                     aria-pressed={note.status === value}
                     className={cn(
-                      "inline-flex cursor-pointer items-center gap-1 rounded-full px-1.5 py-1 text-xs font-medium capitalize transition-colors focus-visible:outline-2 focus-visible:outline-leaf sm:gap-1.5 sm:px-3 sm:text-sm",
+                      "inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-1.5 text-xs font-medium capitalize transition-colors focus-visible:outline-2 focus-visible:outline-leaf sm:gap-1.5 sm:px-3 sm:text-sm",
                       note.status === value
                         ? selectedClass
                         : "text-ink-muted hover:text-ink",
@@ -174,40 +174,10 @@ function NoteDetailPane({
           </DetailRow>
         </div>
 
-        <p className="text-[15px] leading-relaxed text-ink whitespace-pre-wrap [overflow-wrap:anywhere]">
-          <LinkedText text={note.body} />
-        </p>
-
-        {note.file_path ? (
-          <section>
-            <h3 className="mb-2 text-sm font-semibold text-ink">Attachment</h3>
-            {isImageFile(note.file_path) ? (
-              <a
-                href={`/uploads/${note.file_path}`}
-                target="_blank"
-                rel="noreferrer"
-                className="block overflow-hidden rounded-lg border border-line"
-              >
-                <img
-                  src={`/uploads/${note.file_path}`}
-                  alt={note.title ?? "Attachment"}
-                  className="max-h-72 w-full object-contain bg-panel"
-                />
-              </a>
-            ) : (
-              <a
-                href={`/uploads/${note.file_path}`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-leaf hover:underline"
-              >
-                <Paperclip className="h-3.5 w-3.5" />
-                Open {note.file_path}
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
-            )}
-          </section>
-        ) : null}
+        <div className="text-[15px] leading-relaxed text-ink">
+          <NoteBody text={note.body} />
+        </div>
+        <NoteAttachments note={note} editable />
       </div>
     </article>
   );
@@ -260,18 +230,21 @@ function NoteList({
               {note.title || `Note #${note.id}`}
             </h3>
             <p className="mt-0.5 text-xs leading-relaxed text-ink-muted line-clamp-2 [overflow-wrap:anywhere]">
-              {note.body}
+              {note.body.replace(
+                /\[([^\]]+)\]\((?:\/people\/[\p{L}\p{M}\p{N}-]+|\/inbox\?note=\d+)\)/gu,
+                "$1",
+              )}
             </p>
             <div className="mt-1 flex items-center gap-3 text-xs text-ink-subtle">
               <span className="min-w-0 truncate">
                 {note.tagged_people || "Untagged"}
               </span>
-              {note.file_path ? (
+              {note.attachments.length ? (
                 <Paperclip className="h-3 w-3 shrink-0" />
               ) : null}
               {/* Most notes are processed evidence, so only say otherwise. */}
               <span className="ml-auto flex shrink-0 gap-3">
-                {note.kind !== "evidence" ? <span>{note.kind}</span> : null}
+                {noteLabel(note) ? <span>{noteLabel(note)}</span> : null}
                 {note.status !== "processed" ? (
                   <span className="font-medium text-leaf">{note.status}</span>
                 ) : null}
@@ -284,11 +257,49 @@ function NoteList({
   );
 }
 
+function MissingNote({ id }: { id: number }) {
+  const destination = useQuery({
+    queryKey: ["note-destination", id],
+    queryFn: () => api.noteDestination(id),
+  });
+  if (destination.isPending) return null;
+  if (destination.data?.path)
+    return <Navigate replace to={destination.data.path} />;
+  return (
+    <p className="text-sm text-ink-soft">
+      {destination.isError
+        ? "Could not open this note."
+        : "This note no longer exists."}
+    </p>
+  );
+}
+
+function useNoteSelection(
+  allNotes: InboxNote[] | undefined,
+  notes: InboxNote[],
+) {
+  const [params, setParams] = useSearchParams();
+  const requested = Number(params.get("note"));
+  const selectedId =
+    Number.isSafeInteger(requested) && requested > 0 ? requested : null;
+  const setSelectedId = (id: number | null) =>
+    setParams(id ? { note: String(id) } : {}, { replace: true });
+  const missing =
+    selectedId && allNotes && !allNotes.some((n) => n.id === selectedId)
+      ? selectedId
+      : null;
+  const selectedNote = missing
+    ? null
+    : (notes.find((n) => n.id === selectedId) ?? notes[0] ?? null);
+  return { missing, selectedNote, setSelectedId };
+}
+
 export function InboxPage() {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [attachedOnly, setAttachedOnly] = useState(false);
   const [kindFilter, setKindFilter] = useState<string>("");
-  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [addNoteOpen, setAddNoteOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<InboxNote | null>(null);
   const [promotingNote, setPromotingNote] = useState<InboxNote | null>(null);
@@ -303,16 +314,31 @@ export function InboxPage() {
   const notes = useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     return (allNotes ?? []).filter((note) => {
-      if (statusFilter && note.status !== statusFilter) return false;
-      if (kindFilter && note.kind !== kindFilter) return false;
-      const text =
-        `${note.title ?? ""} ${note.body} ${note.source ?? ""} ${note.tagged_people ?? ""}`.toLowerCase();
+      if (
+        (statusFilter && note.status !== statusFilter) ||
+        (kindFilter && note.kind !== kindFilter) ||
+        (categoryFilter && note.category !== categoryFilter)
+      )
+        return false;
+      if (attachedOnly && !note.attachments.length) return false;
+      const text = [
+        note.category,
+        note.title,
+        note.body,
+        note.source,
+        note.tagged_people,
+        ...note.attachments.map((file) => file.original_name),
+      ]
+        .join(" ")
+        .toLowerCase();
       return words.every((word) => text.includes(word));
     });
-  }, [allNotes, statusFilter, kindFilter, query]);
+  }, [allNotes, statusFilter, kindFilter, categoryFilter, attachedOnly, query]);
 
-  const selectedNote =
-    notes.find((n) => n.id === selectedId) ?? notes[0] ?? null;
+  const { missing, selectedNote, setSelectedId } = useNoteSelection(
+    allNotes,
+    notes,
+  );
 
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: number; status: NoteStatus }) =>
@@ -392,6 +418,31 @@ export function InboxPage() {
                   className="pl-9"
                 />
               </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-pressed={attachedOnly}
+                title="Only notes with attachments"
+                onClick={() => setAttachedOnly(!attachedOnly)}
+                className={attachedOnly ? "bg-leaf-wash text-leaf" : ""}
+              >
+                <Paperclip className="h-4 w-4" />
+              </Button>
+            </div>
+            <div className="mb-3 flex items-center gap-2">
+              <Select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                aria-label="Filter by category"
+                className="w-auto border-transparent bg-transparent text-ink-muted hover:text-ink"
+              >
+                <option value="">All categories</option>
+                {NOTE_CATEGORIES.map((value) => (
+                  <option key={value} value={value}>
+                    {value[0].toUpperCase() + value.slice(1)}
+                  </option>
+                ))}
+              </Select>
               <Select
                 value={kindFilter}
                 onChange={(e) => setKindFilter(e.target.value as NoteKind | "")}
@@ -424,6 +475,7 @@ export function InboxPage() {
           </div>
 
           <div className="min-w-0 lg:col-span-7 lg:min-h-0">
+            {missing ? <MissingNote id={missing} /> : null}
             {selectedNote ? (
               <NoteDetailPane
                 key={selectedNote.id}

@@ -1,5 +1,5 @@
 import type { Note } from "../../shared/types";
-import { cn, sourceBeyondTitle } from "../lib/utils";
+import { cn, noteLabel, sourceBeyondTitle } from "../lib/utils";
 import { NOTE_STATUSES } from "./noteStatus";
 import { LinkedText } from "./ui/primitives";
 
@@ -7,31 +7,23 @@ import { LinkedText } from "./ui/primitives";
 export function NoteDetails({
   note,
 }: {
-  note: Pick<Note, "title" | "source"> & Partial<Pick<Note, "kind" | "status">>;
+  note: Pick<Note, "title" | "source"> &
+    Partial<Pick<Note, "kind" | "status" | "category">>;
 }) {
   const source = sourceBeyondTitle(note);
-  const kind = note.kind === "evidence" ? null : note.kind;
+  const label = noteLabel(note);
   const status =
     note.status === "processed"
       ? undefined
       : NOTE_STATUSES.find(({ value }) => value === note.status);
-  if (!source && !kind && !status) return null;
+  if (!source && !label && !status) return null;
   const StatusIcon = status?.icon;
   return (
     <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs leading-5 text-ink-subtle">
-      {source || kind ? (
-        <p className="min-w-0 [overflow-wrap:anywhere]">
-          <span className="inline-block first-letter:uppercase">
-            {kind ? (source ? `${kind} from` : kind) : "from"}
-          </span>
-          {source ? (
-            <>
-              {" "}
-              <span className="font-medium text-ink-soft">
-                <LinkedText text={source} />
-              </span>
-            </>
-          ) : null}
+      {label ? <span>{label}</span> : null}
+      {source ? (
+        <p className="min-w-0 text-ink-soft [overflow-wrap:anywhere]">
+          <LinkedText text={source} />
         </p>
       ) : null}
       {status && StatusIcon ? (

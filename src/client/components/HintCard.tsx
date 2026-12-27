@@ -6,8 +6,9 @@ import type { Fact, Note, Person } from "../../shared/types";
 import { api } from "../api";
 import { useUndoableRemoval } from "../lib/useUndoableRemoval";
 import { cn, formatFactType } from "../lib/utils";
+import { NoteBody } from "./NoteBody";
 import { NoteDetails } from "./NoteDetails";
-import { Button, LinkedText } from "./ui/primitives";
+import { Button } from "./ui/primitives";
 
 type HintNote = Pick<Note, "id" | "title"> &
   Partial<Pick<Note, "body" | "source" | "kind" | "status">>;
@@ -44,7 +45,7 @@ export function HintCard({
   /** The dates the person has now. */
   vitals: Vitals;
   /** Shown as the heading where hints of several people are mixed. */
-  person?: { id: number; name: string };
+  person?: { slug: string; name: string };
   /** Drops the card around the hint, for pages that are plain text on white. */
   flat?: boolean;
 }) {
@@ -55,18 +56,9 @@ export function HintCard({
   const removal = useUndoableRemoval();
   const reject = () =>
     removal.mutate({
-      message: "Hint rejected",
+      message: "Hint rejected and saved in research notes",
       remove: () => api.rejectReview(factId),
-      restore: () =>
-        api.addFact(fact.person_id, {
-          type: fact.type,
-          value: fact.value,
-          date: fact.date,
-          place: fact.place,
-          confidence: "proposed",
-          created_by: "agent",
-          note_ids: notes.map((note) => note.id),
-        }),
+      restore: () => api.restoreReview(factId),
     });
   const dateChange = describeDateChange(fact, vitals);
   const busy = approve.isPending || removal.isPending;
@@ -89,7 +81,7 @@ export function HintCard({
           <h2 className="flex flex-wrap items-baseline gap-x-2.5 text-sm">
             {person ? (
               <Link
-                to={`/people/${person.id}`}
+                to={`/people/${person.slug}`}
                 className="text-base font-semibold tracking-tight text-ink hover:text-leaf"
               >
                 {person.name}
@@ -156,9 +148,9 @@ export function HintCard({
           </h3>
           <NoteDetails note={{ ...note, source: note.source ?? null }} />
           {note.body ? (
-            <p className="mt-1 whitespace-pre-wrap leading-relaxed [overflow-wrap:anywhere]">
-              <LinkedText text={note.body} />
-            </p>
+            <div className="mt-1 leading-relaxed">
+              <NoteBody text={note.body} />
+            </div>
           ) : null}
         </div>
       ))}

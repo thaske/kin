@@ -1,12 +1,14 @@
 import { z } from "zod";
+import { NOTE_CATEGORIES, RELATIONSHIP_QUALIFIERS } from "../shared/types";
 
 /** Shapes of API input. The domain layer still checks what the values mean. */
 const text = z.string().nullish();
 export const idSchema = z.coerce.number().int().positive();
 
-const parentType = z.enum(["biological", "adoptive", "step"]);
+const parentType = z.enum(["unspecified", "biological", "adoptive", "step"]);
 const partnershipType = z.enum(["married", "partner"]);
 const confidence = z.enum(["proposed", "unverified", "likely", "verified"]);
+const noteCategory = z.enum(NOTE_CATEGORIES);
 const noteKind = z.enum(["hearsay", "lead", "evidence"]);
 const noteStatus = z.enum(["inbox", "researching", "processed", "disproved"]);
 
@@ -37,6 +39,15 @@ export const addRelativeSchema = z.object({
   start_date: text,
   end_date: text,
   other_parent_id: idSchema.nullish(),
+});
+
+export const relationshipNoteSchema = z.object({
+  person_id: idSchema,
+  relative_id: idSchema,
+  relation: z.enum(["parent", "child", "partner", "sibling"]),
+  note_id: idSchema,
+  qualifier: z.enum(RELATIONSHIP_QUALIFIERS).optional(),
+  explanation: text,
 });
 
 export const addParentSchema = z.object({
@@ -74,9 +85,16 @@ export const updateFactSchema = z
   .partial();
 export const linkNoteSchema = z.object({ note_id: idSchema });
 
+export const attachmentIdSchema = z.coerce.number().int().nonnegative();
 export const noteFilterSchema = z.object({
   status: noteStatus.optional(),
   kind: noteKind.optional(),
+  category: noteCategory.optional(),
+  person_id: idSchema.optional(),
+  has_attachment: z
+    .enum(["true", "false"])
+    .transform((value) => value === "true")
+    .optional(),
   q: z.string().optional(),
 });
 export const addNoteSchema = z.object({
@@ -84,6 +102,7 @@ export const addNoteSchema = z.object({
   body: z.string(),
   source: text,
   kind: noteKind.optional(),
+  category: noteCategory.nullish(),
   status: noteStatus.optional(),
   person_ids: idList,
 });
@@ -93,6 +112,9 @@ export const updateNoteSchema = z
     body: z.string(),
     source: z.string().nullable(),
     kind: noteKind,
+    category: z
+      .union([noteCategory, z.literal("").transform(() => null)])
+      .nullable(),
     status: noteStatus,
   })
   .partial();

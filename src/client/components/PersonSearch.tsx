@@ -18,7 +18,7 @@ const MAX_RESULTS = 8;
 export function PersonSearch({
   onPick,
   excludeIds = [],
-  placeholder = "Search by name...",
+  placeholder = "Search by name or alias...",
   autoFocus = false,
   renderActions,
 }: {
@@ -123,6 +123,11 @@ export function PersonSearch({
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium text-ink">
                     {fullName(person)}
+                    {person.aliases.length ? (
+                      <span className="font-normal text-ink-subtle">
+                        {` (${person.aliases.join(", ")})`}
+                      </span>
+                    ) : null}
                   </span>
                   <span className="block truncate text-xs text-ink-subtle">
                     {formatLifespan(person.birth_date, person.death_date)}
