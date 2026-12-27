@@ -218,10 +218,10 @@ export function pageNotes(
   return { items, total: count?.total ?? 0 };
 }
 
-const EXCERPT_CHARS = 300;
+const EXCERPT_CHARS = 200;
 
 /** Enough to choose a note by: its opening, or the part around the search text. */
-function excerpt(body: string, query = ""): string {
+export function excerpt(body: string, query = ""): string {
   const text = body.replace(/\s+/g, " ").trim();
   const lower = text.toLowerCase();
   const hits = query
@@ -235,7 +235,7 @@ function excerpt(body: string, query = ""): string {
 }
 
 /** Notes without their full text or files, so a long list stays readable. */
-export function summarizeNotes(notes: InboxNote[], query?: string) {
+export function summarizeNotes<T extends Note>(notes: T[], query?: string) {
   return notes.map(({ body, attachments, ...note }) => ({
     ...note,
     excerpt: excerpt(body, query),

@@ -3525,6 +3525,66 @@ describe("MCP server", () => {
     await fail("search_notes", { query: "zeppelin", limit: 101 });
   });
 
+  test("agent reads stay short however long the notes are", async () => {
+    const { call, request } = await connect();
+    const parent = domain.createPerson({ first_name: "Long", bio: "Baker" });
+    const child = domain.createPerson({ first_name: "Short" });
+    domain.addParentChild(parent.id, child.id);
+    const body = Array.from({ length: 6000 }, (_, i) => i).join(" ");
+    const { id: note_id } = await call("add_note", {
+      body,
+      person_ids: [parent.id],
+    });
+    await call("link_note_to_relationship", {
+      note_id,
+      person_id: child.id,
+      relative_id: parent.id,
+      relation: "parent",
+      explanation: "Named as parent",
+    });
+    await call("propose_fact", {
+      person_id: parent.id,
+      type: "occupation",
+      value: "Baker",
+      note_id,
+    });
+    const reads: [string, object][] = [
+      ["get_person_profile", { person_id: parent.id }],
+      ["get_person_profile", { person_id: child.id }],
+      ["update_note", { note_id, status: "researching" }],
+      ["get_research_inbox", { limit: 1 }],
+      ["get_pending_review", {}],
+    ];
+    for (const [name, args] of reads) {
+      const { content, isError } = await request(name, { ...args });
+      expect(isError).toBe(false);
+      expect(content[0].text.length).toBeLessThan(3000);
+      expect(content[0].text).not.toContain("null");
+    }
+    const profile = await call("get_person_profile", { person_id: child.id });
+    expect(profile.parents[0].evidence).toMatchObject([
+      { id: note_id, explanation: "Named as parent" },
+    ]);
+
+    let text = "";
+    let offset: number | undefined = 0;
+    while (offset !== undefined) {
+      const page = await call("get_note", { note_id, offset });
+      expect(page.body.length).toBeLessThanOrEqual(12_000);
+      expect(page.total_chars).toBe(body.length);
+      text += page.body;
+      offset = page.next_offset;
+    }
+    expect(text).toBe(body);
+
+    const tree = await call("get_tree");
+    expect(
+      tree.parent_child.find(
+        (link: { child_id: number }) => link.child_id === child.id,
+      ),
+    ).toEqual({ parent_id: parent.id, child_id: child.id });
+  });
+
   test("offers agents no way to approve, delete people or import trees", async () => {
     const { createMcpServer } = await import("./mcp");
     const tools = Object.keys(
