@@ -193,6 +193,7 @@ function NoteList({
   notes,
   more,
   selectedId,
+  showStatus,
   emptyMessage,
   onSelect,
   onAddNote,
@@ -200,6 +201,7 @@ function NoteList({
   notes: InboxNote[];
   more: MoreItems;
   selectedId: number | null;
+  showStatus: boolean;
   emptyMessage: string;
   onSelect: (id: number) => void;
   onAddNote: () => void;
@@ -250,8 +252,16 @@ function NoteList({
               {/* Most notes are processed evidence, so only say otherwise. */}
               <span className="ml-auto flex shrink-0 items-center gap-3">
                 <NoteCategoryLabel category={note.category} />
-                {note.status !== "processed" ? (
-                  <span className="font-medium text-leaf">{note.status}</span>
+                {showStatus && note.status !== "processed" ? (
+                  <span
+                    className={cn(
+                      "font-medium capitalize",
+                      NOTE_STATUSES.find(({ value }) => value === note.status)
+                        ?.iconClass,
+                    )}
+                  >
+                    {note.status}
+                  </span>
                 ) : null}
               </span>
             </div>
@@ -375,7 +385,7 @@ export function InboxPage() {
         <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
           <div className="flex items-center justify-between gap-4">
             <h1 className="text-2xl font-bold tracking-tight text-ink">
-              Inbox
+              Notes
             </h1>
             <Button variant="primary" onClick={() => setAddNoteOpen(true)}>
               <FilePlus2 className="h-4 w-4" />
@@ -459,6 +469,7 @@ export function InboxPage() {
                 notes={notes}
                 more={more}
                 selectedId={selectedNote?.id ?? null}
+                showStatus={statusFilter === ""}
                 emptyMessage={narrowed ? "No matching notes." : "No notes yet."}
                 onSelect={setSelectedId}
                 onAddNote={() => setAddNoteOpen(true)}
