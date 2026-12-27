@@ -8,6 +8,7 @@ import type {
   PersonProfile,
 } from "../../shared/types";
 import { HintCard } from "../components/HintCard";
+import { NoteDetails } from "../components/NoteDetails";
 import { AddButton, LinkedText } from "../components/ui/primitives";
 import { cn } from "../lib/utils";
 import type { LifeEvent, ProfileGap } from "./lifeEvents";
@@ -85,9 +86,9 @@ function LifeEventRow({
   const { person } = event;
   const remarks = eventRemarks(event);
   return (
-    <li className="group grid grid-cols-[76px_minmax(0,1fr)_24px] gap-x-3 py-1.5">
+    <li className="group grid grid-cols-[88px_minmax(0,1fr)_24px] gap-x-3 py-1.5">
       <span className="pt-px text-xs leading-5 text-ink-subtle tabular-nums">
-        {formatDate(event.date)}
+        {formatDate(event.date, "short")}
       </span>
       <div className="min-w-0 [overflow-wrap:anywhere]">
         <p className="text-sm leading-5 text-ink">
@@ -201,15 +202,11 @@ function NoteRow({ note }: { note: Note }) {
           <Paperclip className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-faint" />
         ) : null}
       </summary>
-      <div className="mt-1 space-y-1.5 pl-5.5 text-xs leading-relaxed text-ink-soft [overflow-wrap:anywhere]">
+      <div className="space-y-1.5 pl-5.5 text-xs leading-relaxed text-ink-soft [overflow-wrap:anywhere]">
+        <NoteDetails note={note} />
         <p className="whitespace-pre-wrap">
           <LinkedText text={note.body} />
         </p>
-        {note.source ? (
-          <p className="text-ink-subtle">
-            Source: <LinkedText text={note.source} />
-          </p>
-        ) : null}
         {note.file_path ? (
           <a
             href={`/uploads/${note.file_path}`}

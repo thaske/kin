@@ -1,6 +1,6 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
-import type { Fact } from "../../shared/types";
+import type { Fact, Note } from "../../shared/types";
 
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
@@ -92,4 +92,16 @@ export function formatFactType(type: string): string {
 /** Facts an agent suggested that nobody has accepted or rejected yet. */
 export function isPendingHint(fact: Fact): boolean {
   return fact.created_by === "agent" && fact.confidence === "proposed";
+}
+
+/** The source without the note's title, which imported records repeat in it. */
+export function sourceBeyondTitle({
+  source,
+  title,
+}: Pick<Note, "source" | "title">): string | null {
+  if (!source || source === title) return null;
+  const repeated = ` — ${title}`;
+  return title && source.endsWith(repeated)
+    ? source.slice(0, -repeated.length)
+    : source;
 }

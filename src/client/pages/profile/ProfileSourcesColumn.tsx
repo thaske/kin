@@ -2,7 +2,8 @@ import { useMutation } from "@tanstack/react-query";
 import { ExternalLink, Link2, Paperclip, Pencil } from "lucide-react";
 import type { FactWithNotes, Note } from "../../../shared/types";
 import { api } from "../../api";
-import { AddButton, LinkedText, Remarks } from "../../components/ui/primitives";
+import { NoteDetails } from "../../components/NoteDetails";
+import { AddButton, LinkedText } from "../../components/ui/primitives";
 import { cn, isImageFile } from "../../lib/utils";
 import { ProfileSection } from "./ProfileSection";
 
@@ -42,15 +43,9 @@ function SourceNote({
           <Pencil className="h-3 w-3" />
         </button>
       </div>
-      <Remarks items={[note.kind, note.status]} />
+      <NoteDetails note={note} />
 
-      {note.source ? (
-        <p className="mt-0.5 text-xs text-ink-subtle [overflow-wrap:anywhere]">
-          Source: <LinkedText text={note.source} />
-        </p>
-      ) : null}
-
-      <p className="mt-1 text-xs leading-relaxed text-ink-soft whitespace-pre-wrap line-clamp-4 [overflow-wrap:anywhere]">
+      <p className="mt-1.5 text-xs leading-relaxed text-ink-soft whitespace-pre-wrap line-clamp-4 [overflow-wrap:anywhere]">
         <LinkedText text={note.body} />
       </p>
 

@@ -10,28 +10,22 @@ import {
   Trash2,
 } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
+import { formatDate } from "../../shared/dates";
 import type { InboxNote, NoteKind, NoteStatus } from "../../shared/types";
 import { api } from "../api";
 import { FactDialog } from "../components/FactDialog";
 import { NoteDialog } from "../components/NoteDialog";
+import { NOTE_STATUSES } from "../components/noteStatus";
 import { PersonPicker } from "../components/PersonSearch";
 import {
   Button,
   Input,
   LinkedText,
   LoadError,
-  Remarks,
   Select,
 } from "../components/ui/primitives";
 import { toastAction } from "../lib/toast";
-import { cn, isImageFile } from "../lib/utils";
-
-const STATUSES: NoteStatus[] = [
-  "inbox",
-  "researching",
-  "processed",
-  "disproved",
-];
+import { cn, isImageFile, sourceBeyondTitle } from "../lib/utils";
 
 const STATUS_TABS = [
   { value: "", label: "All" },
@@ -49,7 +43,14 @@ function parseTaggedIds(note: InboxNote): number[] {
     .filter((n) => Number.isInteger(n) && n > 0);
 }
 
-function DetailSection({
+/** The date on the reader's own calendar, as YYYY-MM-DD. */
+function localDay(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** A labelled control: beside its label when there is room, otherwise below it. */
+function DetailRow({
   title,
   children,
 }: {
@@ -57,9 +58,11 @@ function DetailSection({
   children: ReactNode;
 }) {
   return (
-    <section>
-      <h3 className="mb-2 text-sm font-semibold text-ink">{title}</h3>
-      {children}
+    <section className="xl:grid xl:grid-cols-[8.5rem_minmax(0,1fr)]">
+      <h3 className="text-sm font-semibold leading-9 text-ink">{title}</h3>
+      <div className="flex min-h-9 flex-col items-start justify-center">
+        {children}
+      </div>
     </section>
   );
 }
@@ -79,10 +82,13 @@ function NoteDetailPane({
   onPromote: () => void;
   onDelete: () => void;
 }) {
+  const source = sourceBeyondTitle(note);
+  // SQLite stores UTC without saying so.
+  const added = new Date(`${note.created_at.replace(" ", "T")}Z`);
   return (
-    <article className="space-y-7">
-      <div>
-        <div className="flex flex-wrap-reverse items-start justify-between gap-x-6 gap-y-3">
+    <article className="lg:flex lg:h-full lg:flex-col">
+      <div className="lg:border-b lg:border-line lg:pb-4">
+        <div className="flex flex-wrap-reverse items-end justify-between gap-x-6 gap-y-3">
           <h2 className="min-w-0 flex-1 basis-64 text-xl font-bold tracking-tight text-ink [overflow-wrap:anywhere]">
             {note.title || `Note #${note.id}`}
           </h2>
@@ -112,75 +118,97 @@ function NoteDetailPane({
             </Button>
           </div>
         </div>
-        <Remarks className="mt-1" items={[note.kind, note.created_at]} />
-        {note.source ? (
-          <p className="text-xs leading-relaxed text-ink-subtle [overflow-wrap:anywhere]">
-            Source: <LinkedText text={note.source} />
+        <div className="mt-2 text-sm text-ink-subtle">
+          <p className="[overflow-wrap:anywhere]">
+            <span className="capitalize">{note.kind}</span>
+            {source ? (
+              <>
+                {" from "}
+                <span className="font-medium text-ink-soft">
+                  <LinkedText text={source} />
+                </span>
+              </>
+            ) : null}
           </p>
-        ) : null}
-        <p className="mt-4 text-[15px] leading-relaxed text-ink whitespace-pre-wrap [overflow-wrap:anywhere]">
-          <LinkedText text={note.body} />
-        </p>
+          <time
+            dateTime={added.toISOString()}
+            title={added.toLocaleString()}
+            className="block w-fit"
+          >
+            Added {formatDate(localDay(added))}
+          </time>
+        </div>
       </div>
 
-      {note.file_path ? (
-        <DetailSection title="Attachment">
-          {isImageFile(note.file_path) ? (
-            <a
-              href={`/uploads/${note.file_path}`}
-              target="_blank"
-              rel="noreferrer"
-              className="block overflow-hidden rounded-lg border border-line"
-            >
-              <img
-                src={`/uploads/${note.file_path}`}
-                alt={note.title ?? "Attachment"}
-                className="max-h-72 w-full object-contain bg-panel"
-              />
-            </a>
-          ) : (
-            <a
-              href={`/uploads/${note.file_path}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-leaf hover:underline"
-            >
-              <Paperclip className="h-3.5 w-3.5" />
-              Open {note.file_path}
-              <ExternalLink className="h-3.5 w-3.5" />
-            </a>
-          )}
-        </DetailSection>
-      ) : null}
-
-      <DetailSection title="Research status">
-        <div className="-ml-3 flex flex-wrap gap-0.5">
-          {STATUSES.map((st) => (
-            <Button
-              key={st}
-              variant="ghost"
-              size="sm"
-              aria-pressed={note.status === st}
-              className={cn(
-                "capitalize",
-                note.status === st &&
-                  "bg-leaf-wash text-leaf-dark hover:bg-leaf-wash hover:text-leaf-dark",
+      <div className="mt-4 space-y-6 lg:-mx-4 lg:mt-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-4 lg:pb-10 lg:pt-4">
+        <div className="space-y-2">
+          <DetailRow title="Research status">
+            <div className="inline-flex rounded-full bg-hover p-1">
+              {NOTE_STATUSES.map(
+                ({ value, icon: Icon, iconClass, selectedClass }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={note.status === value}
+                    className={cn(
+                      "inline-flex cursor-pointer items-center gap-1 rounded-full px-1.5 py-1 text-xs font-medium capitalize transition-colors focus-visible:outline-2 focus-visible:outline-leaf sm:gap-1.5 sm:px-3 sm:text-sm",
+                      note.status === value
+                        ? selectedClass
+                        : "text-ink-muted hover:text-ink",
+                    )}
+                    onClick={() => onStatusChange(value)}
+                  >
+                    <Icon className={cn("h-3.5 w-3.5 shrink-0", iconClass)} />
+                    {value}
+                  </button>
+                ),
               )}
-              onClick={() => onStatusChange(st)}
-            >
-              {st}
-            </Button>
-          ))}
+            </div>
+          </DetailRow>
+          <DetailRow title="Tagged people">
+            <PersonPicker
+              value={parseTaggedIds(note)}
+              onChange={onTagsChange}
+              multiple
+            />
+          </DetailRow>
         </div>
-      </DetailSection>
 
-      <DetailSection title="Tagged people">
-        <PersonPicker
-          value={parseTaggedIds(note)}
-          onChange={onTagsChange}
-          multiple
-        />
-      </DetailSection>
+        <p className="text-[15px] leading-relaxed text-ink whitespace-pre-wrap [overflow-wrap:anywhere]">
+          <LinkedText text={note.body} />
+        </p>
+
+        {note.file_path ? (
+          <section>
+            <h3 className="mb-2 text-sm font-semibold text-ink">Attachment</h3>
+            {isImageFile(note.file_path) ? (
+              <a
+                href={`/uploads/${note.file_path}`}
+                target="_blank"
+                rel="noreferrer"
+                className="block overflow-hidden rounded-lg border border-line"
+              >
+                <img
+                  src={`/uploads/${note.file_path}`}
+                  alt={note.title ?? "Attachment"}
+                  className="max-h-72 w-full object-contain bg-panel"
+                />
+              </a>
+            ) : (
+              <a
+                href={`/uploads/${note.file_path}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-leaf hover:underline"
+              >
+                <Paperclip className="h-3.5 w-3.5" />
+                Open {note.file_path}
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            )}
+          </section>
+        ) : null}
+      </div>
     </article>
   );
 }
@@ -215,7 +243,7 @@ function NoteList({
     );
   }
   return (
-    <div className="-mx-2.5 max-h-[72vh] space-y-1 overflow-y-auto">
+    <div className="-mx-2.5 max-h-[72vh] space-y-1 overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1 lg:pb-10">
       {notes.map((note) => {
         const active = note.id === selectedId;
         return (
@@ -314,8 +342,10 @@ export function InboxPage() {
   };
 
   return (
-    <>
-      <div className="border-b border-line bg-page">
+    // On desktop the page fills the window below the 57px nav bar, cancelling the
+    // layout's bottom padding, so the list and the note each scroll on their own.
+    <div className="lg:-mb-16 lg:flex lg:h-[calc(100dvh-57px)] lg:min-h-[32rem] lg:flex-col">
+      <div className="shrink-0 border-b border-line bg-page">
         <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
           <div className="flex items-center justify-between gap-4">
             <h1 className="text-2xl font-bold tracking-tight text-ink">
@@ -348,9 +378,9 @@ export function InboxPage() {
         </div>
       </div>
 
-      <main className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
-        <div className="grid grid-cols-1 items-start gap-x-12 gap-y-10 lg:grid-cols-12">
-          <div className="min-w-0 lg:col-span-5">
+      <main className="mx-auto w-full max-w-7xl px-4 pt-6 sm:px-6 lg:min-h-0 lg:flex-1">
+        <div className="grid grid-cols-1 gap-x-12 gap-y-10 lg:h-full lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)]">
+          <div className="min-w-0 lg:col-span-5 lg:flex lg:min-h-0 lg:flex-col">
             <div className="mb-3 flex items-center gap-3">
               <div className="relative min-w-0 flex-1">
                 <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-faint" />
@@ -393,9 +423,10 @@ export function InboxPage() {
             )}
           </div>
 
-          <div className="lg:col-span-7 min-w-0">
+          <div className="min-w-0 lg:col-span-7 lg:min-h-0">
             {selectedNote ? (
               <NoteDetailPane
+                key={selectedNote.id}
                 note={selectedNote}
                 onStatusChange={(status) =>
                   statusMutation.mutate({ id: selectedNote.id, status })
@@ -427,6 +458,6 @@ export function InboxPage() {
         }
         onAdded={() => promotingNote && offerProcessed(promotingNote)}
       />
-    </>
+    </div>
   );
 }

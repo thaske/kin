@@ -1,10 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
-import { X } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useId, useState } from "react";
+import { Plus, X } from "lucide-react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import type { PersonSummary } from "../../shared/types";
 import { api } from "../api";
 import { cn, formatLifespan, fullName, matchesPerson } from "../lib/utils";
-import { Avatar, Input } from "./ui/primitives";
+import { Avatar, Button, Input } from "./ui/primitives";
 
 const MAX_RESULTS = 8;
 
@@ -13,11 +19,13 @@ export function PersonSearch({
   onPick,
   excludeIds = [],
   placeholder = "Search by name...",
+  autoFocus = false,
   renderActions,
 }: {
   onPick: (person: PersonSummary) => void;
   excludeIds?: number[];
   placeholder?: string;
+  autoFocus?: boolean;
   renderActions?: (person: PersonSummary) => ReactNode;
 }) {
   const listId = useId();
@@ -68,6 +76,7 @@ export function PersonSearch({
           matches[active] ? `${listId}-${matches[active].id}` : undefined
         }
         autoComplete="off"
+        autoFocus={autoFocus}
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);
@@ -141,16 +150,32 @@ export function PersonPicker({
   multiple?: boolean;
   excludeIds?: number[];
 }) {
+  const [adding, setAdding] = useState(false);
+  const addButton = useRef<HTMLButtonElement>(null);
   const { data: people = [] } = useQuery({
     queryKey: ["people"],
     queryFn: api.listPeople,
   });
   const selected = people.filter((p) => value.includes(p.id));
 
+  function stopAdding() {
+    setAdding(false);
+    addButton.current?.focus();
+  }
+
+  function handleKeyDown(e: KeyboardEvent) {
+    if (!adding || e.key !== "Escape") return;
+    // Close only the search, not a dialog around it.
+    e.preventDefault();
+    e.stopPropagation();
+    stopAdding();
+  }
+
   return (
-    <div className="space-y-1.5">
-      {selected.length > 0 ? (
-        <div className="flex flex-wrap gap-1.5">
+    // biome-ignore lint/a11y/noStaticElementInteractions: catches Escape from the search box inside
+    <div className="space-y-2" onKeyDown={handleKeyDown}>
+      {selected.length > 0 || multiple ? (
+        <div className="flex flex-wrap items-center gap-1.5">
           {selected.map((person) => (
             <PersonChip
               key={person.id}
@@ -158,13 +183,36 @@ export function PersonPicker({
               onRemove={() => onChange(value.filter((id) => id !== person.id))}
             />
           ))}
+          {multiple ? (
+            <Button
+              ref={addButton}
+              variant="ghost"
+              size="sm"
+              className="rounded-full first:-ml-3"
+              aria-expanded={adding}
+              onClick={() => setAdding(!adding)}
+            >
+              {adding ? (
+                <X className="h-3.5 w-3.5" />
+              ) : (
+                <Plus className="h-3.5 w-3.5" />
+              )}
+              {adding ? "Cancel" : "Add person"}
+            </Button>
+          ) : null}
         </div>
       ) : null}
-      {multiple || value.length === 0 ? (
-        <PersonSearch
-          excludeIds={[...excludeIds, ...value]}
-          onPick={(p) => onChange(multiple ? [...value, p.id] : [p.id])}
-        />
+      {(multiple ? adding : value.length === 0) ? (
+        <div className={cn(multiple && "max-w-sm")}>
+          <PersonSearch
+            autoFocus={multiple}
+            excludeIds={[...excludeIds, ...value]}
+            onPick={(p) => {
+              onChange(multiple ? [...value, p.id] : [p.id]);
+              if (multiple) stopAdding();
+            }}
+          />
+        </div>
       ) : null}
     </div>
   );
@@ -178,13 +226,14 @@ function PersonChip({
   onRemove: () => void;
 }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-leaf bg-leaf-wash py-1 pl-2.5 pr-1.5 text-xs font-medium text-leaf-dark">
+    <span className="inline-flex items-center gap-2 rounded-full bg-hover py-1 pl-1 pr-2 text-sm font-medium text-ink">
+      <Avatar person={person} size="sm" className="h-6 w-6" />
       {fullName(person)}
       <button
         type="button"
         aria-label={`Remove ${fullName(person)}`}
         onClick={onRemove}
-        className="cursor-pointer rounded-full p-0.5 hover:bg-leaf-line"
+        className="cursor-pointer rounded-full p-0.5 text-ink-subtle transition-colors hover:bg-line hover:text-ink"
       >
         <X className="h-3 w-3" />
       </button>

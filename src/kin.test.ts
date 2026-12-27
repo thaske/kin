@@ -2032,19 +2032,22 @@ describe("dates", () => {
   test("accepts natural dates, keeps approximation, rejects impossible ones", () => {
     const accepted: Array<[string, string, string]> = [
       ["1950", "1950", "1950"],
-      ["june 1950", "1950-06", "Jun 1950"],
-      ["12 Jun 1950", "1950-06-12", "12 Jun 1950"],
-      ["June 12, 1950", "1950-06-12", "12 Jun 1950"],
+      ["june 1950", "1950-06", "June 1950"],
+      ["12 Jun 1950", "1950-06-12", "June 12, 1950"],
+      ["June 12, 1950", "1950-06-12", "June 12, 1950"],
+      ["12 Jun 1950~", "1950-06-12~", "about June 12, 1950"],
       ["about 1890", "1890~", "about 1890"],
       ["c1890", "1890~", "about 1890"],
       ["1890~", "1890~", "about 1890"],
-      ["2000-02-29", "2000-02-29", "29 Feb 2000"],
+      ["2000-02-29", "2000-02-29", "February 29, 2000"],
     ];
     for (const [input, stored, shown] of accepted) {
       expect(parseDateInput(input)).toBe(stored);
       expect(formatDate(stored)).toBe(shown);
       expect(parseDateInput(shown)).toBe(stored);
+      expect(parseDateInput(formatDate(stored, "short"))).toBe(stored);
     }
+    expect(formatDate("1908-03-16", "short")).toBe("Mar 16, 1908");
     for (const bad of [
       "1950-13",
       "1950-02-31",

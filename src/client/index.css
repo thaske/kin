@@ -22,6 +22,16 @@
   --color-leaf-wash: #e6f4ec;
   --color-leaf-mist: #f3f9f5;
 
+  /* Research status: new, open, settled, ruled out */
+  --color-status-inbox: #24506f;
+  --color-status-inbox-wash: #d3e3ee;
+  --color-status-researching: #7a4a06;
+  --color-status-researching-wash: #f6dda6;
+  --color-status-processed: #1b4332;
+  --color-status-processed-wash: #c8e6d4;
+  --color-status-disproved: #853621;
+  --color-status-disproved-wash: #f1d0c6;
+
   /* Marriage lines on the tree */
   --color-union: #b57b6e;
 

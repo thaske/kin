@@ -70,7 +70,7 @@ export function parsePartialDate(
   const date = parseDateInput(cleaned);
   if (!date) {
     throw new Error(
-      `Can't read ${field.replace("_", " ")} "${cleaned}". Try 1950, June 1950, 12 Jun 1950, 1950-06-12 or about 1950.`,
+      `Can't read ${field.replace("_", " ")} "${cleaned}". Try "1950", "June 1950", "June 12, 1950", "1950-06-12" or "about 1950".`,
     );
   }
   return date;

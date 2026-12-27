@@ -159,31 +159,38 @@ export function parseDateInput(raw: string): string | null {
 }
 
 const MONTH_NAMES = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
+  "January",
+  "February",
+  "March",
+  "April",
   "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
 ];
 
-export function formatDate(stored?: string | null): string {
+/**
+ * "June 12, 1950", "June 1950" or "1950", as precise as what is stored.
+ * Use "short" months ("Jun 12, 1950") where dates line up in a column.
+ */
+export function formatDate(
+  stored?: string | null,
+  months: "long" | "short" = "long",
+): string {
   if (!stored) return "";
   const isApproximate = stored.endsWith("~");
   const [year, month, day] = stored.replace(/~$/, "").split("-");
-  const text = [
-    day ? String(Number(day)) : null,
-    month ? (MONTH_NAMES[Number(month) - 1] ?? month) : null,
-    year,
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const fullName = month ? (MONTH_NAMES[Number(month) - 1] ?? month) : null;
+  const monthName = months === "short" ? fullName?.slice(0, 3) : fullName;
+  const text = !monthName
+    ? year
+    : day
+      ? `${monthName} ${Number(day)}, ${year}`
+      : `${monthName} ${year}`;
   return isApproximate ? `about ${text}` : text;
 }
 

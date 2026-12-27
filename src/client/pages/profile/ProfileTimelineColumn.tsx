@@ -27,8 +27,8 @@ function TimelineDate({
   age: string | null;
 }) {
   return (
-    <span className="w-20 shrink-0 text-xs leading-5 text-ink-subtle tabular-nums">
-      {date ? <span className="block">{formatDate(date)}</span> : null}
+    <span className="w-22 shrink-0 text-xs leading-5 text-ink-subtle tabular-nums">
+      {date ? <span className="block">{formatDate(date, "short")}</span> : null}
       {age !== null ? <span className="block">age {age}</span> : null}
     </span>
   );

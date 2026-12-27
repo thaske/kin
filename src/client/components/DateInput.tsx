@@ -9,7 +9,7 @@ import { Input } from "./ui/primitives";
 export function DateInput({
   value,
   onChange,
-  placeholder = "e.g. 12 Mar 1890",
+  placeholder = "e.g. March 12, 1890",
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -36,7 +36,7 @@ export function DateInput({
             invalid ? "text-amber-800" : "text-ink-subtle",
           )}
         >
-          {invalid ? 'Try "1890", "Mar 1890" or "about 1890"' : understood}
+          {invalid ? 'Try "1890", "March 1890" or "about 1890"' : understood}
         </span>
       ) : null}
     </>
