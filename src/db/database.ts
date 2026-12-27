@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
-import { chmodSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { migrate, needsMigration } from "./migrations";
+import { migrate } from "./migrations";
 import { backfillSlugs } from "./personSlugs";
 
 // Anchored to the project, as MCP clients start Kin from any folder.
@@ -18,14 +18,6 @@ export function ensureDataDirs(): void {
   mkdirSync(UPLOADS_DIR, { recursive: true });
 }
 
-/** A copy of the family tree as it was, in case an update goes wrong. */
-function backUpBeforeMigrating(db: Database): void {
-  const time = new Date().toISOString().replace(/[:.]/g, "-");
-  const path = join(DATA_DIR, `family-before-update-${time}.db`);
-  db.query("VACUUM INTO ?").run(path);
-  chmodSync(path, 0o600);
-}
-
 export function getDb(): Database {
   if (dbInstance) return dbInstance;
 
@@ -37,8 +29,6 @@ export function getDb(): Database {
   // Off while migrating: dropping a rebuilt table would otherwise delete the
   // evidence linked to its rows. It cannot be changed inside the transaction.
   db.exec("PRAGMA foreign_keys = OFF;");
-
-  if (needsMigration(db)) backUpBeforeMigrating(db);
 
   const schemaPath = join(import.meta.dir, "schema.sql");
   const schemaSql = readFileSync(schemaPath, "utf8");

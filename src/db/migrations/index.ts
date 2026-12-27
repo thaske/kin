@@ -23,11 +23,6 @@ function readVersion(db: Database): number {
   );
 }
 
-/** Whether this is an existing family tree that an older Kin made. */
-export function needsMigration(db: Database): boolean {
-  return readVersion(db) < MIGRATIONS.length && hasTable(db, "people");
-}
-
 /** Call inside a transaction, so a failed step leaves the database as it was. */
 export function migrate(db: Database): void {
   const version = readVersion(db);

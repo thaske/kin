@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -28,9 +28,6 @@ function start(code = "null") {
     result: run.exitCode === 0 ? JSON.parse(run.stdout.toString()) : undefined,
   };
 }
-
-const backups = () =>
-  readdirSync(dir).filter((name) => name.startsWith("family-before-update-"));
 
 function edit(sql: string) {
   const db = new Database(join(dir, "family.db"));
@@ -69,24 +66,6 @@ test("merging note kinds keeps every note, its links and its search index", () =
     found: [{ id: 2 }],
     inbox: 6,
   });
-});
-
-test("only an update to an existing family tree makes a copy of it first", () => {
-  expect(start().ok).toBe(true);
-  expect(start().ok).toBe(true);
-  expect(backups()).toEqual([]);
-
-  edit(
-    `${WITH_KINDS} INSERT INTO notes (body, kind) VALUES ('Before', 'lead');`,
-  );
-  expect(start().ok).toBe(true);
-  expect(start().ok).toBe(true);
-  expect(backups()).toHaveLength(1);
-  const copy = new Database(join(dir, backups()[0]), { readonly: true });
-  expect(copy.query("SELECT body, kind FROM notes").all()).toEqual([
-    { body: "Before", kind: "lead" },
-  ]);
-  copy.close();
 });
 
 test("a failed update leaves the family tree unchanged", () => {
