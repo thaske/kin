@@ -1,6 +1,7 @@
 import Markdown, { type Components } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
+import { openAttachment } from "../lib/attachmentViewer";
 import { GFM_OPTIONS } from "../lib/notePreview";
 
 // Notes quote outside sources, so raw HTML is shown as text, images are never
@@ -36,6 +37,16 @@ const components: Components = {
         href={href}
         target="_blank"
         rel="noopener noreferrer"
+        onClick={(e) => {
+          // A click with a modifier key still opens a tab, as for any link.
+          if (!href.startsWith("/uploads/") || e.metaKey || e.ctrlKey) return;
+          e.preventDefault();
+          openAttachment({
+            name: e.currentTarget.textContent || "Attachment",
+            url: href,
+            downloadUrl: href,
+          });
+        }}
         className="text-leaf underline decoration-leaf/40 underline-offset-2 hover:text-leaf-dark hover:decoration-leaf-dark"
       >
         {children}

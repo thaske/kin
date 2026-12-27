@@ -1,6 +1,9 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
+
+// Names private to one machine go in .env.local, which is not checked in.
+const { KIN_ALLOWED_HOSTS = "" } = loadEnv("", import.meta.dirname, "KIN_");
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -17,13 +20,20 @@ export default defineConfig({
               test: /[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/,
               priority: 1,
             },
-            { name: "vendor", test: /[\\/]node_modules[\\/]/ },
+            // pdf.js is large and loads only when a PDF is opened.
+            {
+              name: "vendor",
+              test: /[\\/]node_modules[\\/](?!pdfjs-dist[\\/])/,
+            },
           ],
         },
       },
     },
   },
   server: {
+    // Other devices on the network can open Kin, by address or by .local name.
+    host: true,
+    allowedHosts: [".local", ...KIN_ALLOWED_HOSTS.split(",").filter(Boolean)],
     port: 5173,
     proxy: {
       "/api": {

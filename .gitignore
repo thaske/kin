@@ -6,3 +6,4 @@ tmp/
 .agents/
 .claude/
 agent/
+.env*.local

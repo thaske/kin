@@ -1,3 +1,4 @@
+import { networkInterfaces } from "node:os";
 import { getDb } from "./db/database";
 import { MAX_UPLOAD_BYTES } from "./storage/uploads";
 import { createApp } from "./web/app";
@@ -8,10 +9,17 @@ getDb();
 export const app = createApp();
 
 // Kin has no login, so it only listens on this machine unless told otherwise.
+// "bun run start" opens it to the local network, as the Vite dev server does.
 const hostname = process.env.KIN_HOST || "127.0.0.1";
 const port = Number(process.env.PORT || 3000);
 if (import.meta.main) {
   console.log(`Kin web app running at http://localhost:${port}`);
+  if (hostname === "0.0.0.0") {
+    for (const address of Object.values(networkInterfaces()).flat()) {
+      if (address?.family === "IPv4" && !address.internal)
+        console.log(`On your network: http://${address.address}:${port}`);
+    }
+  }
 }
 
 export default {

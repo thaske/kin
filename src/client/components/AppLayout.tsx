@@ -5,6 +5,7 @@ import {
   useNavigate,
   useOutletContext,
 } from "react-router-dom";
+import { AttachmentViewer } from "./AttachmentViewer";
 import { CommandSearch } from "./CommandSearch";
 import { ImportGedcomDialog } from "./ImportGedcomDialog";
 import { FloatingNavPill, TopNavBar } from "./NavigationChrome";
@@ -89,6 +90,7 @@ export function AppLayout() {
         open={openDialog === "import"}
         onClose={closeDialog}
       />
+      <AttachmentViewer />
       <Toaster />
     </>
   );
