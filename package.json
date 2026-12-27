@@ -4,7 +4,8 @@
   "description": "Family tree web app with MCP",
   "type": "module",
   "scripts": {
-    "dev": "bun --watch src/server.ts",
+    "dev": "bun run --parallel dev:server dev:client",
+    "dev:server": "bun --watch src/server.ts",
     "dev:client": "vite",
     "build": "vite build",
     "start": "bun src/server.ts",
