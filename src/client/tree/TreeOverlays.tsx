@@ -31,7 +31,7 @@ export function TreeStatusTray({
       className={cn(
         "fixed bottom-4 left-4 z-30 flex items-end gap-2",
         // Sits above the controls wherever the two do not fit side by side.
-        inspectorOpen ? "max-xl:bottom-19" : "max-md:bottom-19",
+        inspectorOpen ? "max-xl:bottom-16" : "max-md:bottom-16",
       )}
     >
       <div className="relative">
@@ -115,26 +115,33 @@ export function TreeControls({
         inspectorOpen ? "right-[418px]" : "right-4",
       )}
     >
-      <div className="flex items-center gap-1 rounded-2xl border border-line-strong bg-white/92 backdrop-blur-md p-1.5 shadow-lg">
+      <div className="flex items-center gap-1 rounded-2xl border border-line-strong bg-white/92 backdrop-blur-md p-1 shadow-lg">
         <Button
           variant="ghost"
           size="sm"
+          className="h-6 rounded-xl px-2.5"
           onClick={onAddNote}
           title="Quick capture research note"
         >
           <FilePlus2 className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Note</span>
         </Button>
-        <Button variant="primary" size="sm" onClick={onAddPerson}>
+        <Button
+          variant="primary"
+          size="sm"
+          className="h-6 rounded-xl px-2.5"
+          onClick={onAddPerson}
+        >
           <UserPlus className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Add Person</span>
         </Button>
       </div>
 
-      <div className="flex items-center gap-0.5 rounded-2xl border border-line-strong bg-white/92 backdrop-blur-md p-1.5 shadow-lg">
+      <div className="flex items-center gap-0.5 rounded-2xl border border-line-strong bg-white/92 backdrop-blur-md p-1 shadow-lg">
         <Button
           variant="ghost"
           size="icon"
+          className="h-6 w-7 rounded-xl"
           onClick={() => onZoom(0.82)}
           aria-label="Zoom out"
         >
@@ -151,6 +158,7 @@ export function TreeControls({
         <Button
           variant="ghost"
           size="icon"
+          className="h-6 w-7 rounded-xl"
           onClick={() => onZoom(1.22)}
           aria-label="Zoom in"
         >
@@ -160,6 +168,7 @@ export function TreeControls({
         <Button
           variant="ghost"
           size="icon"
+          className="h-6 w-7 rounded-xl"
           onClick={onFit}
           aria-label="Fit to view"
           title="Fit to view"
