@@ -11,6 +11,7 @@ import { HintCard } from "../components/HintCard";
 import { NoteAttachments } from "../components/NoteAttachments";
 import { NoteBody } from "../components/NoteBody";
 import { NoteDetails } from "../components/NoteDetails";
+import { NotePreview } from "../components/NotePreview";
 import { AddButton, LinkedText } from "../components/ui/primitives";
 import { cn } from "../lib/utils";
 import type { LifeEvent, ProfileGap } from "./lifeEvents";
@@ -197,7 +198,7 @@ function NoteRow({ note }: { note: Note }) {
             {note.title || `Note #${note.id}`}
           </span>
           <span className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-ink-subtle group-open/note:hidden">
-            {note.body}
+            <NotePreview text={note.body} />
           </span>
         </span>
         {note.attachments.length ? (

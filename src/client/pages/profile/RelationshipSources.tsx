@@ -19,6 +19,7 @@ import {
   Select,
   Textarea,
 } from "../../components/ui/primitives";
+import { notePreview } from "../../lib/notePreview";
 import { INLINE_ERROR } from "../../lib/queryClient";
 import { useUndoableRemoval } from "../../lib/useUndoableRemoval";
 import { fullName } from "../../lib/utils";
@@ -101,7 +102,7 @@ function LinkSourceDialog({
             </option>
             {available.map((note) => (
               <option key={note.id} value={note.id}>
-                {note.title || note.body.slice(0, 80)}
+                {note.title || notePreview(note.body).slice(0, 80)}
               </option>
             ))}
           </Select>

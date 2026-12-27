@@ -1,114 +1,103 @@
-import type { ReactNode } from "react";
-import { LinkedText } from "./ui/primitives";
+import Markdown, { type Components } from "react-markdown";
+import remarkBreaks from "remark-breaks";
+import remarkGfm from "remark-gfm";
+import { GFM_OPTIONS } from "../lib/notePreview";
 
-// Deliberately small Markdown subset. All source text stays in React text nodes;
-// never interpret HTML, embed remote images or allow arbitrary link protocols.
-const INLINE =
-  /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*|\[([^[\]]+)\]\((https?:\/\/[^\s()<>]+|\/inbox\?note=[1-9]\d*|\/people\/[\p{L}\p{M}\p{N}-]+)\)/giu;
+// Notes quote outside sources, so raw HTML is shown as text, images are never
+// fetched, and links may only go to the web or to Kin's own notes and people.
+const ALLOWED_URL =
+  /^(https?:\/\/\S+|\/inbox\?note=[1-9]\d*|\/people\/[\p{L}\p{M}\p{N}-]+)$/iu;
 
-function inline(text: string): ReactNode {
-  const parts: ReactNode[] = [];
-  let from = 0;
-  for (const match of text.matchAll(INLINE)) {
-    const [raw, code, bold, italic, label, url] = match;
-    const start = match.index;
-    if (from < start)
-      parts.push(
-        <LinkedText key={`text-${from}`} text={text.slice(from, start)} />,
-      );
-    if (code)
-      parts.push(
-        <code key={start} className="rounded bg-hover px-1">
-          {code}
-        </code>,
-      );
-    else if (bold) parts.push(<strong key={start}>{bold}</strong>);
-    else if (italic) parts.push(<em key={start}>{italic}</em>);
-    else
-      parts.push(
-        <a
-          key={start}
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-leaf underline"
-        >
-          {label}
-        </a>,
-      );
-    from = start + raw.length;
+function allowedUrl(url: string): string | undefined {
+  if (!url.startsWith("/")) return ALLOWED_URL.test(url) ? url : undefined;
+  try {
+    // The parser percent-encodes slugs such as /people/анна.
+    const path = decodeURI(url);
+    return ALLOWED_URL.test(path) ? path : undefined;
+  } catch {
+    return undefined;
   }
-  if (from < text.length)
-    parts.push(<LinkedText key={`text-${from}`} text={text.slice(from)} />);
-  return parts;
 }
 
-function lineContent(line: string) {
-  if (!line) return <br />;
-  const heading = /^#{1,6}\s+(.+)/.exec(line);
-  if (heading)
-    return <h4 className="font-semibold text-ink">{inline(heading[1])}</h4>;
-  if (line.startsWith("> "))
-    return (
-      <blockquote className="border-l-2 border-line-strong pl-3 italic">
-        {inline(line.slice(2))}
-      </blockquote>
-    );
-  return inline(line);
-}
+const Heading: Components["h1"] = ({ children }) => (
+  <h4 className="font-semibold text-ink">{children}</h4>
+);
 
-const BULLET = /^[-*+]\s+/;
-const NUMBER = /^\d+\.\s+/;
-
-function listBlock(lines: string[], start: number) {
-  const ordered = NUMBER.test(lines[start]);
-  const List = ordered ? "ol" : "ul";
-  const marker = ordered ? NUMBER : BULLET;
-  const items = [];
-  let i = start;
-  while (i < lines.length && marker.test(lines[i])) {
-    items.push(<li key={i}>{inline(lines[i].replace(marker, ""))}</li>);
-    i++;
-  }
-  return {
-    next: i,
-    block: (
-      <List
-        key={start}
-        className={ordered ? "list-decimal pl-5" : "list-disc pl-5"}
+const components: Components = {
+  h1: Heading,
+  h2: Heading,
+  h3: Heading,
+  h4: Heading,
+  h5: Heading,
+  h6: Heading,
+  a: ({ href, children }) =>
+    href ? (
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-leaf underline decoration-leaf/40 underline-offset-2 hover:text-leaf-dark hover:decoration-leaf-dark"
       >
-        {items}
-      </List>
+        {children}
+      </a>
+    ) : (
+      <span>{children}</span>
     ),
-  };
-}
+  img: ({ alt }) => <span>{alt}</span>,
+  ul: ({ children }) => <ul className="list-disc pl-5">{children}</ul>,
+  ol: ({ start, children }) => (
+    <ol start={start} className="list-decimal pl-5">
+      {children}
+    </ol>
+  ),
+  blockquote: ({ children }) => (
+    <blockquote className="space-y-[0.75em] border-l-2 border-line-strong pl-3 italic">
+      {children}
+    </blockquote>
+  ),
+  hr: () => <hr className="border-line" />,
+  code: ({ children }) => (
+    <code className="rounded bg-hover px-1">{children}</code>
+  ),
+  pre: ({ children }) => (
+    <pre className="overflow-x-auto rounded bg-hover p-2 [&>code]:p-0">
+      {children}
+    </pre>
+  ),
+  // Wide tables scroll by themselves, so words are not broken to fit.
+  table: ({ children }) => (
+    <div className="overflow-x-auto [overflow-wrap:normal]">
+      <table className="border-collapse text-left">{children}</table>
+    </div>
+  ),
+  th: ({ style, children }) => (
+    <th
+      style={style}
+      className="border-b border-line-strong py-1 pr-4 align-bottom font-semibold text-ink last:pr-0"
+    >
+      {children}
+    </th>
+  ),
+  td: ({ style, children }) => (
+    <td
+      style={style}
+      className="min-w-24 border-b border-line-soft py-1 pr-4 align-top last:pr-0"
+    >
+      {children}
+    </td>
+  ),
+};
 
 export function NoteBody({ text }: { text: string }) {
-  const lines = text.split(/\r?\n/);
-  const blocks: ReactNode[] = [];
-  let i = 0;
-  while (i < lines.length) {
-    const start = i;
-    const line = lines[i++];
-    if (line.startsWith("```")) {
-      while (i < lines.length && !lines[i].startsWith("```")) i++;
-      blocks.push(
-        <pre key={start} className="overflow-x-auto rounded bg-hover p-2">
-          <code>{lines.slice(start + 1, i).join("\n")}</code>
-        </pre>,
-      );
-      i++;
-    } else if (BULLET.test(line) || NUMBER.test(line)) {
-      const list = listBlock(lines, start);
-      blocks.push(list.block);
-      i = list.next;
-    } else {
-      blocks.push(
-        <div key={start} className="whitespace-pre-wrap">
-          {lineContent(line)}
-        </div>,
-      );
-    }
-  }
-  return <div className="[overflow-wrap:anywhere]">{blocks}</div>;
+  return (
+    <div className="space-y-[0.75em] [overflow-wrap:anywhere]">
+      <Markdown
+        remarkPlugins={[[remarkGfm, GFM_OPTIONS], remarkBreaks]}
+        urlTransform={allowedUrl}
+        components={components}
+      >
+        {text}
+      </Markdown>
+    </div>
+  );
 }

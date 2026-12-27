@@ -22,6 +22,7 @@ import { FactDialog } from "../components/FactDialog";
 import { NoteAttachments } from "../components/NoteAttachments";
 import { NoteBody } from "../components/NoteBody";
 import { NoteDialog } from "../components/NoteDialog";
+import { NotePreview } from "../components/NotePreview";
 import { NOTE_STATUSES } from "../components/noteStatus";
 import { PersonPicker } from "../components/PersonSearch";
 import {
@@ -230,10 +231,7 @@ function NoteList({
               {note.title || `Note #${note.id}`}
             </h3>
             <p className="mt-0.5 text-xs leading-relaxed text-ink-muted line-clamp-2 [overflow-wrap:anywhere]">
-              {note.body.replace(
-                /\[([^\]]+)\]\((?:\/people\/[\p{L}\p{M}\p{N}-]+|\/inbox\?note=\d+)\)/gu,
-                "$1",
-              )}
+              <NotePreview text={note.body} />
             </p>
             <div className="mt-1 flex items-center gap-3 text-xs text-ink-subtle">
               <span className="min-w-0 truncate">
