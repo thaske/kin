@@ -10,11 +10,11 @@ Connect an AI agent via MCP to research for you and review changes in the browse
 
 ## Features
 
-- **Tree viewer** — pan and zoom around any person, inspect details in place, and track biological, adoptive, step, partner, and divorced relationships.
-- **Research inbox & notes** — Markdown notes for sources, memories, and leads with full-text search, status tracking, and in-app viewing for attachments.
-- **MCP server for agents** — let any agent manage everything for you over MCP.
-- **Review queue** — see facts proposed by an agent in Hints with their evidence.
-- **GEDCOM & backups** — import and export GEDCOM files (`.ged` / `.zip`), and download full backups of your database and uploads.
+- Tree viewer: pan and zoom, inspect, and track relationships
+- Research inbox: Markdown notes with full-text search and statuses
+- MCP server: let agents manage everything for you over MCP
+- Review queue: see proposed facts with their evidence
+- GEDCOM & backups: import and export GEDCOM files (`.ged`), download backups of your data
 
 ## Quick start
 
