@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Camera, GitFork, Leaf, Pencil, Trash2 } from "lucide-react";
+import { Camera, GitFork, Pencil, Trash2 } from "lucide-react";
 import {
   type ChangeEvent,
   type CSSProperties,
@@ -192,30 +192,35 @@ function ProfileHero({
 
 function HintList({
   hints,
+  notes,
   person,
 }: {
   hints: FactWithNotes[];
+  notes: Note[];
   person: Person;
 }) {
   const { items, more } = useLazyItems(hints);
+  const notesById = new Map(notes.map((note) => [note.id, note]));
   return (
-    <section className="mb-10 max-w-3xl">
-      <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-leaf-dark">
-        <Leaf className="h-3.5 w-3.5 text-leaf" />
-        <span>Hints</span>
-        <span className="font-normal tabular-nums text-leaf">
+    <section className="mb-7" aria-labelledby="profile-hints">
+      <h2
+        id="profile-hints"
+        className="mb-2 flex items-baseline gap-2 text-sm font-semibold text-ink"
+      >
+        Hints
+        <span className="text-xs font-normal tabular-nums text-ink-subtle">
           {hints.length}
         </span>
       </h2>
-      <div className="divide-y divide-line-soft">
+      <div className="divide-y divide-line-soft border-y border-line-soft">
         {items.map((hint) => (
           <HintCard
             key={hint.id}
             factId={hint.id}
             fact={hint}
-            notes={hint.notes}
+            notes={hint.notes.map((note) => notesById.get(note.id) ?? note)}
             vitals={person}
-            flat
+            collapsible
           />
         ))}
         <LoadMore more={more} />
@@ -340,7 +345,11 @@ function ProfileContent({ profile }: { profile: PersonProfile }) {
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 pt-8 pb-12">
         {pendingHints.length > 0 ? (
-          <HintList hints={pendingHints} person={profile.person} />
+          <HintList
+            hints={pendingHints}
+            notes={profile.notes}
+            person={profile.person}
+          />
         ) : null}
 
         <div
