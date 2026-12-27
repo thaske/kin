@@ -40,6 +40,9 @@ function usePendingReviewCount(): number {
   return data?.count ?? 0;
 }
 
+const ICON_BUTTON =
+  "flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center text-ink-subtle transition-colors hover:bg-hover hover:text-ink";
+
 export function ThemeToggle({ className }: { className?: string }) {
   const dark = useTheme() === "dark";
   const label = dark ? "Switch to light mode" : "Switch to dark mode";
@@ -50,12 +53,29 @@ export function ThemeToggle({ className }: { className?: string }) {
       onClick={toggleTheme}
       aria-label={label}
       title={label}
-      className={cn(
-        "flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center text-ink-subtle transition-colors hover:bg-hover hover:text-ink",
-        className,
-      )}
+      className={cn(ICON_BUTTON, className)}
     >
       <Icon className="h-3.5 w-3.5" />
+    </button>
+  );
+}
+
+function SearchButton({
+  onClick,
+  className,
+}: {
+  onClick: () => void;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Search people"
+      title="Search people (⌘K)"
+      className={cn(ICON_BUTTON, className)}
+    >
+      <Search className="h-3.5 w-3.5" />
     </button>
   );
 }
@@ -122,19 +142,7 @@ export function FloatingNavPill({
 
       <div className="h-5 w-px bg-line mx-0.5" />
 
-      {/* Last in the pill, so nothing shifts under the cursor as it expands. */}
-      <button
-        type="button"
-        onClick={onOpenSearch}
-        className="flex items-center gap-2 whitespace-nowrap rounded-xl px-2.5 py-1.5 text-xs text-ink-subtle hover:bg-hover hover:text-ink transition-[width,color,background-color] duration-200 ease-out motion-reduce:transition-none cursor-pointer md:w-34 md:hover:w-60 md:focus-visible:w-60"
-        title="Search people (⌘K)"
-      >
-        <Search className="h-3.5 w-3.5" />
-        <span className="hidden md:inline">Search...</span>
-        <kbd className="ml-auto hidden md:inline-block rounded border border-line bg-page px-1.5 py-0.5 text-[10px] font-medium text-ink-subtle">
-          ⌘K
-        </kbd>
-      </button>
+      <SearchButton onClick={onOpenSearch} className="rounded-xl" />
     </div>
   );
 }
@@ -189,20 +197,8 @@ export function TopNavBar({ onOpenSearch }: { onOpenSearch: () => void }) {
           </nav>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onOpenSearch}
-            aria-label="Search people"
-            className="flex items-center gap-2 sm:w-56 lg:w-72 rounded-lg border border-line-strong bg-panel px-3 py-1.5 text-xs text-ink-subtle hover:border-line-bold hover:text-ink transition-colors cursor-pointer"
-          >
-            <Search className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Search people...</span>
-            <kbd className="ml-auto hidden sm:inline rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-medium">
-              ⌘K
-            </kbd>
-          </button>
-
+        <div className="flex items-center gap-1">
+          <SearchButton onClick={onOpenSearch} className="rounded-lg" />
           <ThemeToggle className="rounded-lg" />
         </div>
       </div>
