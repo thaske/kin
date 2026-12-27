@@ -1,74 +1,5 @@
 import type { Database } from "bun:sqlite";
 
-/**
- * How to change tables that people already have. schema.sql describes a new
- * database and adds missing tables, views and indexes to an old one, but it
- * leaves existing tables alone, so each change to those needs a step here too.
- *
- * Add steps at the end, and never edit or reorder them once released: a
- * database records only how many it has had, in PRAGMA user_version.
- */
-const MIGRATIONS: Array<(db: Database) => void> = [
-  upgradeUnversioned,
-  mergeNoteKinds,
-];
-
-function readVersion(db: Database): number {
-  return (
-    db.query<{ user_version: number }, []>("PRAGMA user_version").get()
-      ?.user_version ?? 0
-  );
-}
-
-/** Whether this is an existing family tree that an older Kin made. */
-export function needsMigration(db: Database): boolean {
-  return readVersion(db) < MIGRATIONS.length && hasTable(db, "people");
-}
-
-/** Call inside a transaction, so a failed step leaves the database as it was. */
-export function migrate(db: Database): void {
-  const version = readVersion(db);
-  if (version > MIGRATIONS.length)
-    throw new Error(
-      "This family tree was saved by a newer version of Kin. Update Kin to open it.",
-    );
-  if (hasTable(db, "people"))
-    for (const step of MIGRATIONS.slice(version)) step(db);
-  db.exec(`PRAGMA user_version = ${MIGRATIONS.length};`);
-}
-
-function hasTable(db: Database, name: string): boolean {
-  return (
-    db
-      .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
-      .get(name) !== null
-  );
-}
-
-/**
- * Notes had both a kind (hearsay, lead, evidence) and a category, which mostly
- * said the same thing. Only the category stays, without "story".
- */
-function mergeNoteKinds(db: Database): void {
-  const hasKind = db
-    .query("SELECT 1 FROM pragma_table_info('notes') WHERE name = 'kind'")
-    .get();
-  if (!hasKind) return;
-  // A new column, as SQLite cannot alter a CHECK constraint in place.
-  db.exec(`DROP VIEW IF EXISTS v_research_inbox;
-    ALTER TABLE notes ADD COLUMN new_category TEXT CHECK (new_category IN ('source', 'memory', 'research'));
-    UPDATE notes SET new_category = CASE
-      WHEN category = 'story' AND kind = 'hearsay' THEN 'memory'
-      WHEN category = 'story' THEN 'research'
-      WHEN category IS NOT NULL THEN category
-      WHEN kind = 'evidence' THEN 'source'
-      WHEN kind = 'lead' THEN 'research'
-    END;
-    ALTER TABLE notes DROP COLUMN category;
-    ALTER TABLE notes DROP COLUMN kind;
-    ALTER TABLE notes RENAME COLUMN new_category TO category;`);
-}
-
 /** Features that were tried and removed: note redirects, undoing rejections, evidence labels. */
 function dropUnusedTables(db: Database): void {
   db.exec(`DROP TABLE IF EXISTS note_redirects;
@@ -111,7 +42,7 @@ function moveNoteFiles(db: Database): void {
 }
 
 /** Databases from before versions were recorded, so it checks what each one needs. */
-function upgradeUnversioned(db: Database): void {
+export function upgradeUnversioned(db: Database): void {
   const columns = db
     .query<{ name: string }, []>(`PRAGMA table_info(people)`)
     .all();
