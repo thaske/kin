@@ -10,6 +10,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { ensureDataDirs, getDb, UPLOADS_DIR } from "../db/database";
+import { version } from "../version";
 
 function stageSnapshot(dir: string): void {
   const db = getDb();
@@ -69,14 +70,21 @@ export async function createBackup(
   try {
     signal?.throwIfAborted();
     stageSnapshot(dir);
-    const tar = Bun.spawn(["tar", "-czf", "-", "family.db", "uploads"], {
-      cwd: dir,
-      env: { ...process.env, COPYFILE_DISABLE: "1" },
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "inherit",
-      signal,
-    });
+    await Bun.write(
+      join(dir, "metadata.json"),
+      JSON.stringify({ kinVersion: version }),
+    );
+    const tar = Bun.spawn(
+      ["tar", "-czf", "-", "family.db", "uploads", "metadata.json"],
+      {
+        cwd: dir,
+        env: { ...process.env, COPYFILE_DISABLE: "1" },
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "inherit",
+        signal,
+      },
+    );
     const output = tar.stdout.getReader();
     const finished = tar.exited.finally(cleanup);
     return new ReadableStream({

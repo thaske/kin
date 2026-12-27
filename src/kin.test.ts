@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { version } from "./version";
 
 const tempDir = mkdtempSync(join(tmpdir(), "kin-test-"));
 process.env.KIN_DATA_DIR = tempDir;
@@ -2822,7 +2823,14 @@ describe("API input, uploads and downloads", () => {
     await Bun.write(archive, res);
     const tar = Bun.spawnSync(["tar", "-xzf", archive, "-C", restored]);
     expect(tar.exitCode).toBe(0);
-    expect(readdirSync(restored).sort()).toEqual(["family.db", "uploads"]);
+    expect(readdirSync(restored).sort()).toEqual([
+      "family.db",
+      "metadata.json",
+      "uploads",
+    ]);
+    expect(await Bun.file(join(restored, "metadata.json")).json()).toEqual({
+      kinVersion: version,
+    });
     using db = new Database(join(restored, "family.db"), { readonly: true });
     expect(db.query("PRAGMA integrity_check").get()).toEqual({
       integrity_check: "ok",
@@ -3026,6 +3034,7 @@ describe("MCP server", () => {
     await createMcpServer().connect(serverSide);
     const client = new Client({ name: "test", version: "1" });
     await client.connect(clientSide);
+    expect(client.getServerVersion()?.version).toBe(version);
 
     const request = async (name: string, args: Record<string, unknown>) => {
       const result = await client.callTool({ name, arguments: args });

@@ -1,5 +1,7 @@
 # Kin
 
+[![Kin version](https://img.shields.io/github/package-json/v/thaske/kin?style=flat-square)](https://github.com/thaske/kin/releases)
+
 Kin is a minimal, local family tree app that you can access fully via MCP.
 
 Data is stored in SQLite and an uploads folder.

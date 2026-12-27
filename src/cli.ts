@@ -1,4 +1,8 @@
+import { version } from "./version";
+
 const HELP = `Usage: bun run kin <command> [args]
+
+  --version                    Print the Kin version
 
 Commands:
   mcp                          Start the MCP stdio server
@@ -15,6 +19,9 @@ async function main(): Promise<void> {
   }
 
   switch (command) {
+    case "--version":
+      console.log(version);
+      return;
     case "mcp": {
       const { runMcp } = await import("./mcp");
       await runMcp();
@@ -37,7 +44,5 @@ async function main(): Promise<void> {
     }
   }
 }
-
-export {};
 
 await main();

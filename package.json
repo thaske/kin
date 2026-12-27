@@ -10,7 +10,8 @@
     "build": "vite build",
     "start": "KIN_HOST=${KIN_HOST:-0.0.0.0} bun src/server.ts",
     "kin": "bun src/cli.ts",
-    "check": "bun scripts/check.ts"
+    "check": "bun scripts/check.ts",
+    "release": "bun scripts/release.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",

@@ -41,6 +41,7 @@ import {
   resolveUploadPath,
   withAttachments,
 } from "./storage/uploads";
+import { version } from "./version";
 
 const INSTRUCTIONS = `Kin is the user's family tree and genealogy research.
 - Start with get_tree: self_id is the user, if they have said who they are.
@@ -306,7 +307,7 @@ async function readAttachment(
 
 export function createMcpServer(): McpServer {
   const server = new McpServer(
-    { name: "kin-genealogy", version: "0.1.0" },
+    { name: "kin-genealogy", version },
     { instructions: INSTRUCTIONS },
   );
 
