@@ -112,7 +112,7 @@ export const pageSchema = z.object({
 
 export const peopleQuerySchema = pageSchema.extend({
   q: z.string().optional(),
-  sort: z.enum(["name", "birth", "facts"]).optional(),
+  sort: z.enum(["name", "birth"]).optional(),
   ids: idsParam,
   exclude: idsParam,
 });

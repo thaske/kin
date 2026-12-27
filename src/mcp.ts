@@ -7,7 +7,6 @@ import {
   addNote,
   excerpt,
   extendNote,
-  getResearchInbox,
   linkNoteToPerson,
   pageNotes,
   requireNote,
@@ -351,13 +350,14 @@ export function createMcpServer(): McpServer {
 
   registerTypedTool(
     "search_notes",
-    "Search notes by title, body or source, best match first. Combine filters with or without search text. Returns short excerpts and the total found; use get_note for the full text.",
+    "Search or list notes by title, body or source, best match first (or newest first with no query). Combine filters with or without search text; status 'open' lists inbox and researching notes. Returns short excerpts and the total found; use get_note for the full text.",
     z.object({
       query: z.string().optional(),
       category: z.enum(NOTE_CATEGORIES).optional(),
       status: z
-        .enum(["inbox", "researching", "processed", "disproved"])
-        .optional(),
+        .enum(["inbox", "researching", "processed", "disproved", "open"])
+        .optional()
+        .describe("Filter by status; 'open' matches inbox and researching"),
       person_id: id.optional(),
       has_attachment: z.boolean().optional(),
       limit: z.number().int().min(1).max(100).default(20),
@@ -397,22 +397,6 @@ export function createMcpServer(): McpServer {
       return withAttachments([file], (files) =>
         updateNote(note_id, {}, files).attachments.at(-1),
       );
-    },
-  );
-
-  registerTypedTool(
-    "get_research_inbox",
-    "List open research notes (status 'inbox' or 'researching'), newest first, with tagged people and a short excerpt. Returns the total too; use offset for later ones and get_note for the full text.",
-    z.object({
-      limit: z.number().int().min(1).max(100).default(20),
-      offset: z.number().int().nonnegative().default(0),
-    }),
-    ({ limit, offset }) => {
-      const open = getResearchInbox();
-      return {
-        total: open.length,
-        notes: summarizeNotes(open.slice(offset, offset + limit)),
-      };
     },
   );
 
@@ -640,29 +624,15 @@ export function createMcpServer(): McpServer {
   );
 
   registerTypedTool(
-    "update_person",
-    "Fill blanks or correct names, gender or bio with owner approval. Supply exact current values in expected for each replacement. Null or blank does not clear fields. Propose date corrections with propose_fact.",
-    personEdit,
-    (edit) => applyEdits([edit], editPerson)[0],
-  );
-
-  registerTypedTool(
-    "update_relationship",
-    "Change an existing link in place with owner approval. Give parent_type for parent/child or partnership_type for partner, and the same key in expected with its current value.",
-    relationshipEdit,
-    (edit) => applyEdits([edit], editRelationship)[0],
-  );
-
-  registerTypedTool(
-    "bulk_update_people",
-    "Apply 1–100 update_person edits atomically. Back up first. Each replacement needs its previous value in expected.",
+    "update_people",
+    "Fill blanks or correct names, gender or bio for 1–100 people atomically. Supply exact current values in expected for each replacement. Null or blank does not clear fields. Propose date corrections with propose_fact. Back up first for bulk edits.",
     z.object({ updates: z.array(personEdit).min(1).max(100) }).strict(),
     ({ updates }) => applyEdits(updates, editPerson),
   );
 
   registerTypedTool(
-    "bulk_update_relationships",
-    "Apply 1–100 update_relationship edits atomically. Back up first. Each edit requires the previous type in expected.",
+    "update_relationships",
+    "Change 1–100 existing links in place atomically with owner approval. Give parent_type for parent/child or partnership_type for partner, and the same key in expected with its current value. Back up first for bulk edits.",
     z.object({ updates: z.array(relationshipEdit).min(1).max(100) }).strict(),
     ({ updates }) => applyEdits(updates, editRelationship),
   );

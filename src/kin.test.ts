@@ -21,12 +21,8 @@ const { formatDate, parseDateInput, parseGedcomDate } = await import(
 );
 const {
   buildTreeGraph,
-  createFocusHistory,
   createInitialTreeViewState,
-  jumpFocusHistory,
   pickDefaultFocusId,
-  pruneFocusHistory,
-  pushFocusHistory,
   toggleNodeChildren,
   toggleNodeParents,
   toggleNodeSiblings,
@@ -1118,53 +1114,6 @@ describe("tree visibility, expand/collapse, and layout", () => {
       ).parentSlots;
       expect(slot.missing).toEqual(["parent"]);
     });
-  });
-
-  test("tracks focus breadcrumb history with back/forward, viewState preservation, and pruning", () => {
-    const data = buildFiveGenTree();
-    const s1 = createInitialTreeViewState(data, 1);
-    let history = createFocusHistory(s1);
-    expect(history.entries.map((e) => e.focusId)).toEqual([1]);
-    expect(history.index).toBe(0);
-
-    // Expand GreatGF (30) parents on person 1, then navigate to person 10
-    const s1Expanded = toggleNodeParents(s1, 30, 3);
-    const s10 = createInitialTreeViewState(data, 10);
-    history = pushFocusHistory(history, s1Expanded, s10);
-    expect(history.entries.map((e) => e.focusId)).toEqual([1, 10]);
-    expect(history.index).toBe(1);
-
-    // Navigate from 10 to 20
-    const s20 = createInitialTreeViewState(data, 20);
-    history = pushFocusHistory(history, s10, s20);
-    expect(history.entries.map((e) => e.focusId)).toEqual([1, 10, 20]);
-    expect(history.index).toBe(2);
-
-    // Jump back to 1 (index 0): preserves expanded state on 1 and keeps forward entries
-    history = jumpFocusHistory(history, s20, 0);
-    expect(history.index).toBe(0);
-    expect(history.entries[0].viewState.visibility.get("30:3")?.parents).toBe(
-      true,
-    );
-    expect(history.entries.map((e) => e.focusId)).toEqual([1, 10, 20]);
-
-    // Jump forward to 10 (index 1)
-    history = jumpFocusHistory(history, history.entries[0].viewState, 1);
-    expect(history.index).toBe(1);
-    expect(history.entries[1].focusId).toBe(10);
-
-    // Navigating to a new focus person (12) from the middle truncates forward history (20)
-    const s12 = createInitialTreeViewState(data, 12);
-    history = pushFocusHistory(history, history.entries[1].viewState, s12);
-    expect(history.entries.map((e) => e.focusId)).toEqual([1, 10, 12]);
-    expect(history.index).toBe(2);
-
-    // Pruning a deleted current focus person (12) falls back cleanly to previous entry (10)
-    const validIds = new Set([1, 10]);
-    const pruned = pruneFocusHistory(history, validIds, s1);
-    expect(pruned).not.toBeNull();
-    expect(pruned?.entries.map((e) => e.focusId)).toEqual([1, 10]);
-    expect(pruned?.index).toBe(1);
   });
 
   test("deduplicates shared ancestors and siblings in cousin-marriage pedigree collapse", () => {
@@ -3256,31 +3205,41 @@ describe("MCP server", () => {
       last_name: "Stowe",
       expected: { last_name: null },
     };
-    await fail("update_person", { ...edit, first_name: "Jane" });
-    await fail("update_person", { ...edit, last_name: " " });
-    await fail("update_person", {
-      person_id: one.id,
-      birth_date: "1901",
-      expected: { birth_date: "1900" },
+    await fail("update_people", { updates: [{ ...edit, first_name: "Jane" }] });
+    await fail("update_people", { updates: [{ ...edit, last_name: " " }] });
+    await fail("update_people", {
+      updates: [
+        {
+          person_id: one.id,
+          birth_date: "1901",
+          expected: { birth_date: "1900" },
+        },
+      ],
     });
-    await fail("bulk_update_people", {
+    await fail("update_people", {
       updates: [edit, { ...other, expected: { last_name: "Old" } }],
     });
     expect(domain.getPersonById(one.id)?.last_name).toBe("Stone");
-    const result = await call("bulk_update_people", { updates: [edit, other] });
+    const result = await call("update_people", { updates: [edit, other] });
     expect(result.map((p: { last_name: string }) => p.last_name)).toEqual([
       "Stowe",
       "Stowe",
     ]);
-    await fail("update_person", { ...edit, bio: "Do not save" });
+    await fail("update_people", {
+      updates: [{ ...edit, bio: "Do not save" }],
+    });
     expect(domain.getPersonById(one.id)?.bio).toBeNull();
     expect(
-      await call("update_person", {
-        person_id: one.id,
-        first_name: "Jane",
-        expected: { first_name: "June" },
+      await call("update_people", {
+        updates: [
+          {
+            person_id: one.id,
+            first_name: "Jane",
+            expected: { first_name: "June" },
+          },
+        ],
       }),
-    ).toMatchObject({ first_name: "Jane", slug: one.slug });
+    ).toMatchObject([{ first_name: "Jane", slug: one.slug }]);
   });
 
   test("MCP link corrections preserve evidence and ownership and never insert links", async () => {
@@ -3315,20 +3274,21 @@ describe("MCP server", () => {
       partnership_type: "married",
       expected: { partnership_type: "partner" },
     };
-    await fail("update_relationship", { ...link, parent_type: "biological" });
-    await fail("update_relationship", {
-      ...parent,
-      partnership_type: "married",
+    await fail("update_relationships", {
+      updates: [{ ...link, parent_type: "biological" }],
     });
-    await fail("bulk_update_relationships", {
+    await fail("update_relationships", {
+      updates: [{ ...parent, partnership_type: "married" }],
+    });
+    await fail("update_relationships", {
       updates: [parent, { ...parent, relative_id: b.id }],
     });
     expect(domain.getParentsOf(child.id)).toMatchObject([
       { id: a.id, relation_type: "unspecified" },
     ]);
-    await call("bulk_update_relationships", { updates: [parent, partners] });
-    await fail("update_relationship", parent);
-    await fail("update_relationship", partners);
+    await call("update_relationships", { updates: [parent, partners] });
+    await fail("update_relationships", { updates: [parent] });
+    await fail("update_relationships", { updates: [partners] });
     expect(domain.getPartnersOf(a.id)).toMatchObject([
       {
         partnership_id: partnership.id,
@@ -3345,12 +3305,16 @@ describe("MCP server", () => {
         evidence: [{ id: note.id, explanation: "Recorded parent" }],
       },
     ]);
-    await call("update_relationship", {
-      person_id: a.id,
-      relative_id: child.id,
-      relation: "child",
-      parent_type: "adoptive",
-      expected: { parent_type: "biological" },
+    await call("update_relationships", {
+      updates: [
+        {
+          person_id: a.id,
+          relative_id: child.id,
+          relation: "child",
+          parent_type: "adoptive",
+          expected: { parent_type: "biological" },
+        },
+      ],
     });
     expect(domain.getParentsOf(child.id)[0].relation_type).toBe("adoptive");
   });
@@ -3374,14 +3338,20 @@ describe("MCP server", () => {
       birth_date: "1900",
     });
     expect(
-      await fail("update_person", {
-        person_id: person.id,
-        birth_date: "1901",
-        bio: "Baker",
+      await fail("update_people", {
+        updates: [
+          {
+            person_id: person.id,
+            birth_date: "1901",
+            bio: "Baker",
+          },
+        ],
       }),
     ).toContain("birth_date is already");
     expect(domain.getPersonById(person.id)?.bio).toBeNull();
-    await call("update_person", { person_id: person.id, bio: "Baker" });
+    await call("update_people", {
+      updates: [{ person_id: person.id, bio: "Baker" }],
+    });
     expect(domain.getPersonById(person.id)).toMatchObject({
       bio: "Baker",
       birth_date: "1900",
@@ -3551,7 +3521,7 @@ describe("MCP server", () => {
       ["get_person_profile", { person_id: parent.id }],
       ["get_person_profile", { person_id: child.id }],
       ["update_note", { note_id, status: "researching" }],
-      ["get_research_inbox", { limit: 1 }],
+      ["search_notes", { status: "open", limit: 1 }],
       ["get_pending_review", {}],
     ];
     for (const [name, args] of reads) {
@@ -3774,7 +3744,6 @@ describe("long lists load in pages", () => {
       }),
     );
     const [cleo, abel, dora, bram, edda] = made.map((p) => p.id);
-    domain.addFact({ person_id: dora, type: "occupation", value: "Printer" });
     const people = (query: string) =>
       get(`/api/people?q=pagewright${query}`).then(({ body }) => body);
 
@@ -3783,7 +3752,6 @@ describe("long lists load in pages", () => {
     expect(first.total).toBe(5);
     expect(first.everyone).toBe(domain.listPeople().length);
     expect(idsOf(await people("&sort=name&limit=2&offset=4"))).toEqual([edda]);
-    expect(idsOf(await people("&sort=facts&limit=1"))).toEqual([dora]);
 
     const byBirth: number[] = [];
     for (let offset = 0; offset < 5; offset++)

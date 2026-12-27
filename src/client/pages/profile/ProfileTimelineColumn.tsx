@@ -64,9 +64,9 @@ function splitDetails(value: string): string {
   return value.replace(/;\s+(?=[A-Z][^:;]*:\s)/g, "\n");
 }
 
-function TimelineFact({
+function FactRow({
   fact,
-  birthDate,
+  leading,
   selected,
   sources,
   onSelect,
@@ -74,14 +74,13 @@ function TimelineFact({
   onDelete,
 }: {
   fact: FactWithNotes;
-  birthDate: string | null;
+  leading?: ReactNode;
   selected: boolean;
   sources: ReactNode;
   onSelect: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const age = fact.type === "birth" ? null : ageAtEvent(birthDate, fact.date);
   const sourceCount = fact.notes.length;
   // Imported facts often carry the place as their value too.
   const place =
@@ -102,12 +101,7 @@ function TimelineFact({
   const actionClass =
     "flex h-6 w-6 items-center justify-center rounded text-ink-faint transition-colors cursor-pointer";
   return (
-    <li className="group relative pl-5">
-      <TimelineDot
-        className={
-          selected ? "border-leaf bg-leaf" : "border-ink-faint bg-surface"
-        }
-      />
+    <>
       <div
         className={cn(
           "flex items-start rounded-lg transition-colors",
@@ -120,7 +114,7 @@ function TimelineFact({
           aria-pressed={selected}
           className="flex min-w-0 flex-1 gap-3 py-1.5 pl-2.5 text-left cursor-pointer [overflow-wrap:anywhere]"
         >
-          <TimelineDate date={fact.date} age={age} />
+          {leading}
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-medium text-ink">
               {formatFactType(fact.type)}
@@ -162,7 +156,7 @@ function TimelineFact({
       {selected ? (
         <div className="pt-4 pb-6 pl-2.5 lg:hidden">{sources}</div>
       ) : null}
-    </li>
+    </>
   );
 }
 
@@ -185,7 +179,10 @@ export function ProfileTimelineColumn({
   onEditFact: (fact: FactWithNotes) => void;
 }) {
   const removal = useUndoableRemoval();
-  const { items, more } = useLazyItems(facts);
+  const datedFacts = facts.filter((fact) => Boolean(fact.date));
+  const undatedFacts = facts.filter((fact) => !fact.date);
+  const dated = useLazyItems(datedFacts);
+  const undated = useLazyItems(undatedFacts);
 
   const deleteFact = (fact: FactWithNotes) => {
     onSelectFact(null);
@@ -207,55 +204,106 @@ export function ProfileTimelineColumn({
 
   // A fact with the same date already tells it; a differing date still shows.
   const told = (type: "birth" | "death", date: string) =>
-    facts.some((fact) => fact.type === type && fact.date === date);
+    datedFacts.some((fact) => fact.type === type && fact.date === date);
 
-  const isEmpty =
-    facts.length === 0 && !person.birth_date && !person.death_date;
+  const hasTimeline =
+    datedFacts.length > 0 ||
+    Boolean(person.birth_date) ||
+    Boolean(person.death_date);
+  const hasUndated = undatedFacts.length > 0;
+  const addAction = <AddButton label="Add fact" onClick={onAddFact} />;
+
+  if (!hasTimeline && !hasUndated) {
+    return (
+      <ProfileSection title="Facts" action={addAction}>
+        <p className="text-xs text-ink-subtle">No facts yet.</p>
+      </ProfileSection>
+    );
+  }
 
   return (
-    <ProfileSection
-      title="Facts"
-      action={<AddButton label="Add fact" onClick={onAddFact} />}
-    >
-      {isEmpty ? (
-        <p className="text-xs text-ink-subtle">No facts yet.</p>
-      ) : (
-        <ol className="relative space-y-2 before:absolute before:left-1.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-line-strong">
-          {person.birth_date && !told("birth", person.birth_date) ? (
-            <TimelineAnchor
-              title="Birth"
-              date={person.birth_date}
-              age={null}
-              dotClass="border-leaf bg-leaf-wash"
-            />
-          ) : null}
-          {items.map((fact) => (
-            <TimelineFact
-              key={fact.id}
-              fact={fact}
-              birthDate={person.birth_date}
-              selected={selectedFactId === fact.id}
-              sources={sources}
-              onSelect={() =>
-                onSelectFact(selectedFactId === fact.id ? null : fact.id)
-              }
-              onEdit={() => onEditFact(fact)}
-              onDelete={() => deleteFact(fact)}
-            />
-          ))}
-          {!more.hasMore &&
-          person.death_date &&
-          !told("death", person.death_date) ? (
-            <TimelineAnchor
-              title="Death"
-              date={person.death_date}
-              age={ageAtEvent(person.birth_date, person.death_date)}
-              dotClass="border-ink-muted bg-line"
-            />
-          ) : null}
-        </ol>
-      )}
-      <LoadMore more={more} />
-    </ProfileSection>
+    <div className="space-y-8">
+      {hasTimeline ? (
+        <ProfileSection title="Timeline" action={addAction}>
+          <ol className="relative space-y-2 before:absolute before:left-1.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-line-strong">
+            {person.birth_date && !told("birth", person.birth_date) ? (
+              <TimelineAnchor
+                title="Birth"
+                date={person.birth_date}
+                age={null}
+                dotClass="border-leaf bg-leaf-wash"
+              />
+            ) : null}
+            {dated.items.map((fact) => (
+              <li key={fact.id} className="group relative pl-5">
+                <TimelineDot
+                  className={
+                    selectedFactId === fact.id
+                      ? "border-leaf bg-leaf"
+                      : "border-ink-faint bg-surface"
+                  }
+                />
+                <FactRow
+                  fact={fact}
+                  leading={
+                    <TimelineDate
+                      date={fact.date}
+                      age={
+                        fact.type === "birth"
+                          ? null
+                          : ageAtEvent(person.birth_date, fact.date)
+                      }
+                    />
+                  }
+                  selected={selectedFactId === fact.id}
+                  sources={sources}
+                  onSelect={() =>
+                    onSelectFact(selectedFactId === fact.id ? null : fact.id)
+                  }
+                  onEdit={() => onEditFact(fact)}
+                  onDelete={() => deleteFact(fact)}
+                />
+              </li>
+            ))}
+            {!dated.more.hasMore &&
+            person.death_date &&
+            !told("death", person.death_date) ? (
+              <TimelineAnchor
+                title="Death"
+                date={person.death_date}
+                age={ageAtEvent(person.birth_date, person.death_date)}
+                dotClass="border-ink-muted bg-line"
+              />
+            ) : null}
+          </ol>
+          <LoadMore more={dated.more} />
+        </ProfileSection>
+      ) : null}
+
+      {hasUndated ? (
+        <ProfileSection
+          title={hasTimeline ? "Other facts" : "Facts"}
+          action={hasTimeline ? undefined : addAction}
+        >
+          <ul className="space-y-1">
+            {undated.items.map((fact) => (
+              <li key={fact.id} className="group -mx-2.5">
+                <FactRow
+                  fact={fact}
+                  selected={selectedFactId === fact.id}
+                  sources={sources}
+                  onSelect={() =>
+                    onSelectFact(selectedFactId === fact.id ? null : fact.id)
+                  }
+                  onEdit={() => onEditFact(fact)}
+                  onDelete={() => deleteFact(fact)}
+                />
+              </li>
+            ))}
+          </ul>
+          <LoadMore more={undated.more} />
+        </ProfileSection>
+      ) : null}
+    </div>
   );
 }
