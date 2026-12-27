@@ -1,13 +1,11 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link2 } from "lucide-react";
 import { useState } from "react";
-import {
-  RELATIONSHIP_QUALIFIERS,
-  type RelatedPerson,
-  type RelationKind,
-  type RelationshipEvidence,
-  type RelationshipNoteInput,
-  type RelationshipQualifier,
+import type {
+  RelatedPerson,
+  RelationKind,
+  RelationshipEvidence,
+  RelationshipNoteInput,
 } from "../../../shared/types";
 import { api } from "../../api";
 import { FormActions } from "../../components/FormActions";
@@ -25,12 +23,6 @@ import { INLINE_ERROR } from "../../lib/queryClient";
 import { useUndoableRemoval } from "../../lib/useUndoableRemoval";
 import { fullName } from "../../lib/utils";
 
-const qualifierLabels: Record<RelationshipQualifier, string> = {
-  context: "Context",
-  supports: "Supports",
-  questions: "Questions",
-};
-
 interface RelationshipProps {
   personId: number;
   relative: RelatedPerson;
@@ -46,7 +38,6 @@ export function relationshipNoteForUndo(
     relative_id: relative.id,
     relation,
     note_id: note.id,
-    qualifier: note.qualifier,
     explanation: note.explanation,
   };
 }
@@ -58,7 +49,6 @@ function LinkSourceDialog({
   onClose,
 }: RelationshipProps & { onClose: () => void }) {
   const [noteId, setNoteId] = useState("");
-  const [qualifier, setQualifier] = useState<RelationshipQualifier>("context");
   const [explanation, setExplanation] = useState("");
   const {
     data: notes = [],
@@ -77,7 +67,6 @@ function LinkSourceDialog({
         relative_id: relative.id,
         relation,
         note_id: Number(noteId),
-        qualifier,
         explanation,
       }),
     onSuccess: onClose,
@@ -124,20 +113,6 @@ function LinkSourceDialog({
             <NoteAttachments note={selected} />
           </div>
         ) : null}
-        <Field label="Evidence for this relationship">
-          <Select
-            value={qualifier}
-            onChange={(e) =>
-              setQualifier(e.target.value as RelationshipQualifier)
-            }
-          >
-            {RELATIONSHIP_QUALIFIERS.map((value) => (
-              <option key={value} value={value}>
-                {qualifierLabels[value]}
-              </option>
-            ))}
-          </Select>
-        </Field>
         <Field label="Explanation (optional)">
           <Textarea
             rows={3}
@@ -167,7 +142,6 @@ export function RelationshipSources(props: RelationshipProps) {
         <article key={note.link_id} className="border-l-2 border-line pl-2">
           <details>
             <summary className="cursor-pointer font-medium text-leaf">
-              {qualifierLabels[note.qualifier]}:{" "}
               {note.title || `Note #${note.id}`}
             </summary>
             <NoteDetails note={note} />

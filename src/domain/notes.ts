@@ -39,7 +39,6 @@ export interface CreateNoteInput {
   kind?: NoteKind;
   category?: NoteCategory | null;
   status?: NoteStatus;
-  file_path?: string | null;
   person_ids?: number[];
 }
 
@@ -62,53 +61,26 @@ export function withAttachments<T extends Note>(note: T): T {
       "SELECT * FROM attachments WHERE note_id = ? ORDER BY id",
     )
     .all(note.id);
-  // A legacy upload can be shared by multiple notes, unlike new uploads.
-  if (
-    note.file_path &&
-    !note.attachments.some((a) => a.file_path === note.file_path)
-  ) {
-    note.attachments.unshift({
-      id: 0,
-      note_id: note.id,
-      file_path: note.file_path,
-      original_name: note.file_path,
-    });
-  }
   return note;
 }
 
 function insertAttachments(noteId: number, files: NewAttachment[]): void {
   if (!files.length) return;
-  const db = getDb();
-  const insert = db.query(
+  const insert = getDb().query(
     "INSERT INTO attachments (note_id, file_path, original_name) VALUES (?, ?, ?)",
   );
   for (const file of files)
     insert.run(noteId, file.file_path, file.original_name);
-  db.query(
-    "UPDATE notes SET file_path = ? WHERE id = ? AND file_path IS NULL",
-  ).run(files[0].file_path, noteId);
 }
 
 export function removeAttachment(noteId: number, attachmentId: number): string {
-  const db = getDb();
-  return db.transaction(() => {
-    const note = requireNote(noteId);
-    const file = note.attachments.find((a) => a.id === attachmentId);
-    if (!file) throw new Error("Attachment not found on this note.");
-    db.query("DELETE FROM attachments WHERE note_id = ? AND id = ?").run(
-      noteId,
-      attachmentId,
-    );
-    if (note.file_path === file.file_path) {
-      const next = note.attachments.find((a) => a.id !== attachmentId);
-      db.query("UPDATE notes SET file_path = ? WHERE id = ?").run(
-        next?.file_path ?? null,
-        noteId,
-      );
-    }
-    return file.file_path;
-  })();
+  const file = getDb()
+    .query<Attachment, [number, number]>(
+      "DELETE FROM attachments WHERE note_id = ? AND id = ? RETURNING *",
+    )
+    .get(noteId, attachmentId);
+  if (!file) throw new Error("Attachment not found on this note.");
+  return file.file_path;
 }
 
 export function getResearchInbox(): InboxNote[] {
@@ -164,7 +136,7 @@ export function listAllNotes(
   }
   if (filters.has_attachment !== undefined) {
     clauses.push(
-      "(n.file_path IS NOT NULL OR EXISTS (SELECT 1 FROM attachments a WHERE a.note_id = n.id)) = ?",
+      "EXISTS (SELECT 1 FROM attachments a WHERE a.note_id = n.id) = ?",
     );
     params.push(Number(filters.has_attachment));
   }
@@ -177,6 +149,31 @@ export function listAllNotes(
     )
     .all(...params)
     .map(withAttachments);
+}
+
+const EXCERPT_CHARS = 300;
+
+/** Enough to choose a note by: its opening, or the part around the search text. */
+function excerpt(body: string, query = ""): string {
+  const text = body.replace(/\s+/g, " ").trim();
+  const lower = text.toLowerCase();
+  const hits = query
+    .toLowerCase()
+    .split(/\s+/)
+    .map((word) => (word ? lower.indexOf(word) : -1))
+    .filter((at) => at >= 0);
+  const start = hits.length ? Math.max(0, Math.min(...hits) - 80) : 0;
+  const end = start + EXCERPT_CHARS;
+  return `${start ? "…" : ""}${text.slice(start, end)}${end < text.length ? "…" : ""}`;
+}
+
+/** Notes without their full text or files, so a long list stays readable. */
+export function summarizeNotes(notes: InboxNote[], query?: string) {
+  return notes.map(({ body, attachments, ...note }) => ({
+    ...note,
+    excerpt: excerpt(body, query),
+    attachment_count: attachments.length,
+  }));
 }
 
 export function listNotesForPerson(personId: number): Note[] {
@@ -247,11 +244,10 @@ export function addNote(
           NoteKind,
           NoteStatus,
           NoteCategory | null,
-          string | null,
         ]
       >(
-        `INSERT INTO notes (title, body, source, kind, status, category, file_path)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO notes (title, body, source, kind, status, category)
+         VALUES (?, ?, ?, ?, ?, ?)
          RETURNING *`,
       )
       .get(
@@ -261,7 +257,6 @@ export function addNote(
         kind,
         status,
         noteCategory(input.category),
-        cleanText(input.file_path) ?? files[0]?.file_path ?? null,
       );
 
     if (!note) throw new Error("Failed to create note.");
@@ -349,18 +344,6 @@ export function unlinkNoteFromPerson(noteId: number, personId: number): void {
   getDb()
     .query(`DELETE FROM note_people WHERE note_id = ? AND person_id = ?`)
     .run(noteId, personId);
-}
-
-export function noteDestination(id: number): string | null {
-  const row = getDb()
-    .query<{ person_id: number | null; note_id: number | null }, [number]>(
-      "SELECT person_id, note_id FROM note_redirects WHERE old_id = ?",
-    )
-    .get(id);
-  if (!row) return null;
-  return row.person_id
-    ? `/people/${requirePerson(row.person_id).slug}`
-    : `/inbox?note=${row.note_id}`;
 }
 
 export function deleteNote(noteId: number): void {

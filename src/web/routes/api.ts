@@ -13,7 +13,6 @@ import {
   getNoteById,
   linkNoteToPerson,
   listAllNotes,
-  noteDestination,
   removeAttachment,
   unlinkNoteFromPerson,
   updateNote,
@@ -44,7 +43,6 @@ import {
   getPendingReview,
   getPendingReviewCount,
   rejectProposedFact,
-  restoreRejectedFact,
 } from "../../domain/review";
 import { getTreeData } from "../../domain/tree";
 import { createBackup } from "../../storage/backup";
@@ -64,12 +62,12 @@ import {
   addPartnerSchema,
   addRelativeSchema,
   approveSchema,
-  attachmentIdSchema,
   createPersonSchema,
   idSchema,
   importSchema,
   linkNoteSchema,
   noteFilterSchema,
+  rejectSchema,
   relationshipNoteSchema,
   selfSchema,
   tagPersonSchema,
@@ -100,8 +98,8 @@ async function removeUnusedUpload(filename?: string | null): Promise<void> {
 
 function readPhoto(body: Record<string, unknown>): File | null {
   const photo = readFile(body, "photo");
-  if (photo && !photo.type.startsWith("image/")) {
-    throw new Error("The photo must be an image file.");
+  if (photo && !/\.(png|jpe?g|gif|webp|avif)$/i.test(photo.name)) {
+    throw new Error("Choose a PNG, JPEG, GIF, WebP or AVIF photo.");
   }
   return photo;
 }
@@ -260,10 +258,6 @@ function registerNotesApi(api: Hono): void {
     c.json(listAllNotes(noteFilterSchema.parse(c.req.query()))),
   );
 
-  api.get("/notes/:id/destination", (c) =>
-    c.json({ path: noteDestination(idParam(c)) }),
-  );
-
   api.post("/notes", async (c) => {
     const body = await readBody(c);
     const input = addNoteSchema.parse(body);
@@ -283,7 +277,7 @@ function registerNotesApi(api: Hono): void {
   });
 
   api.get("/notes/:id/attachments/:attachmentId", async (c) => {
-    const attachmentId = attachmentIdSchema.parse(c.req.param("attachmentId"));
+    const attachmentId = idParam(c, "attachmentId");
     const attachment = getNoteById(idParam(c))?.attachments.find(
       (a) => a.id === attachmentId,
     );
@@ -306,7 +300,7 @@ function registerNotesApi(api: Hono): void {
   });
 
   api.delete("/notes/:id/attachments/:attachmentId", async (c) => {
-    const attachmentId = attachmentIdSchema.parse(c.req.param("attachmentId"));
+    const attachmentId = idParam(c, "attachmentId");
     await removeUnusedUpload(removeAttachment(idParam(c), attachmentId));
     return c.json({ ok: true });
   });
@@ -346,17 +340,12 @@ function registerReviewApi(api: Hono): void {
     return c.json(updated);
   });
 
-  api.post("/review/:id/reject", (c) => {
-    if (!rejectProposedFact(idParam(c))) {
+  api.post("/review/:id/reject", async (c) => {
+    const { reason } = rejectSchema.parse(await c.req.json());
+    if (!rejectProposedFact(idParam(c), reason)) {
       return c.json({ error: "Proposed fact not found" }, 404);
     }
     return c.json({ ok: true });
-  });
-
-  api.post("/review/:id/restore", (c) => {
-    const fact = restoreRejectedFact(idParam(c));
-    if (!fact) return c.json({ error: "Rejected proposal not found" }, 404);
-    return c.json(fact);
   });
 }
 

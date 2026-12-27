@@ -118,12 +118,11 @@ function NoteForm({ onClose, note, defaultPersonId }: NoteFormProps) {
 
       <Field
         label={note ? "Add attachments" : "Attachments"}
-        hint="Images, PDF, TXT or MD. Up to 10 MB per file."
+        hint="Any type of file, up to 300 MB each."
       >
         <input
           type="file"
           multiple
-          accept=".png,.jpg,.jpeg,.gif,.webp,.avif,.pdf,.txt,.md"
           onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
           className="block w-full text-xs text-ink-muted file:mr-3 file:rounded-lg file:border file:border-line-strong file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-ink hover:file:bg-page"
         />

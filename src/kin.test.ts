@@ -2128,8 +2128,8 @@ describe("relatives", () => {
     });
     expect(domain.getParentsOf(sibling.id)).toEqual([]);
     expect(domain.getParentsOf(kid.id).map((p) => p.relation_type)).toEqual([
-      "unspecified",
-      "unspecified",
+      "biological",
+      "biological",
     ]);
     expect(domain.getSiblingsOf(sibling.id)).toMatchObject([
       { id: kid.id, link_created_by: "user" },
@@ -2188,6 +2188,41 @@ describe("relatives", () => {
     expect(domain.getChildrenOf(parent.id)).toHaveLength(2);
   });
 
+  test("a sibling can share all the person's parents, whatever the type", async () => {
+    const [kid, mum, dad, half] = ["Kid", "Mum", "Dad", "Half"].map(
+      (first_name) => domain.createPerson({ first_name }),
+    );
+    const add = (body: object) =>
+      postJson(`/api/people/${kid.id}/relatives`, {
+        relation: "sibling",
+        same_parents: true,
+        ...body,
+      });
+    const before = domain.listPeople().length;
+    const orphan = await add({ person: { first_name: "Nobody" } });
+    expect(orphan.status).toBe(400);
+    expect(await orphan.text()).toContain("Add a parent first");
+    expect(domain.listPeople()).toHaveLength(before);
+
+    domain.addParentChild(mum.id, kid.id);
+    domain.addParentChild(dad.id, kid.id, "adoptive");
+    const types = (id: number) =>
+      Object.fromEntries(
+        domain.getParentsOf(id).map((p) => [p.first_name, p.relation_type]),
+      );
+    const added = await add({ person: { first_name: "Sib" } });
+    const sibling = (await added.json()) as { id: number };
+    expect(types(sibling.id)).toEqual({ Mum: "biological", Dad: "adoptive" });
+    expect(
+      domain.getSiblingsOf(kid.id).find((s) => s.id === sibling.id),
+    ).toMatchObject({ link_created_by: null });
+
+    // A parent they already share keeps its own type.
+    domain.addParentChild(mum.id, half.id, "step");
+    expect((await add({ person_id: half.id })).status).toBe(201);
+    expect(types(half.id)).toEqual({ Mum: "step", Dad: "adoptive" });
+  });
+
   test("relationship evidence belongs to existing links, appears from either side and cascades on removal", async () => {
     const [parent, kid, partner] = ["Parent", "Child", "Partner"].map(
       (first_name) => domain.createPerson({ first_name }),
@@ -2202,7 +2237,6 @@ describe("relatives", () => {
       relative_id: parent.id,
       relation: "parent",
       note_id: note.id,
-      qualifier: "questions",
       explanation: "  May be adoptive  ",
     };
     const link = (body: unknown) => postJson("/api/relationship-notes", body);
@@ -2211,10 +2245,8 @@ describe("relatives", () => {
     domain.addParentChild(parent.id, kid.id);
     expect((await link({ ...input, note_id: 999999 })).status).toBe(400);
     expect((await link({ ...input, relation: "child" })).status).toBe(400);
-    expect((await link({ ...input, qualifier: "maybe" })).status).toBe(400);
     expect((await link(input)).status).toBe(201);
     expect((await link(input)).status).toBe(201);
-    expect((await link({ ...input, qualifier: "supports" })).status).toBe(400);
     expect(
       (await link({ ...input, explanation: "Definitely biological" })).status,
     ).toBe(400);
@@ -2229,7 +2261,6 @@ describe("relatives", () => {
             id: note.id,
             title: "Register",
             kind: "lead",
-            qualifier: "questions",
             explanation: "May be adoptive",
           },
         ],
@@ -2248,9 +2279,7 @@ describe("relatives", () => {
     };
     expect((await link(partnerLink)).status).toBe(201);
     const evidence = domain.getPersonProfile(parent.id)?.partners[0].evidence;
-    expect(evidence).toMatchObject([
-      { id: note.id, qualifier: "context", explanation: null },
-    ]);
+    expect(evidence).toMatchObject([{ id: note.id, explanation: null }]);
     expect(
       (
         await app.request(`/api/relationship-notes/${evidence?.[0].link_id}`, {
@@ -2285,13 +2314,13 @@ describe("relatives", () => {
     );
     expect((await link(undo)).status).toBe(201);
     expect(domain.getPersonProfile(kid.id)?.parents[0].evidence).toMatchObject([
-      { id: note.id, qualifier: "questions", explanation: "May be adoptive" },
+      { id: note.id, explanation: "May be adoptive" },
     ]);
     domain.deleteNote(note.id);
     expect(domain.getPersonProfile(kid.id)?.parents[0].evidence).toEqual([]);
   });
 
-  test("family profile shows direct sibling evidence; add-child form selects neither biology nor a second parent", async () => {
+  test("family profile shows direct sibling evidence; the forms start from the usual answers", async () => {
     const { createElement: el } = await import("react");
     const { renderToStaticMarkup } = await import("react-dom/server");
     const { MemoryRouter } = await import("react-router-dom");
@@ -2326,7 +2355,6 @@ describe("relatives", () => {
       relative_id: sibling.id,
       relation: "sibling",
       note_id: note.id,
-      qualifier: "supports",
       explanation: "No parents named",
     });
     const profile = domain.getPersonProfile(person.id);
@@ -2344,14 +2372,15 @@ describe("relatives", () => {
     );
     expect(family).toContain("direct link");
     expect(family).toContain("Link evidence for Sibling");
-    expect(family).toContain("Supports: Family register");
+    expect(family).toContain("Family register");
     expect(family).toContain("Register.pdf");
     expect(family).toContain("No parents named");
     const dialog = (relation: "child" | "sibling") =>
       render(el(AddRelativeDialog, { profile, relation, onClose: () => {} }));
     expect(dialog("sibling")).toContain("New person");
+    expect(dialog("sibling")).not.toContain("Same parents");
     const child = dialog("child");
-    expect(child).toMatch(/<option [^>]*selected[^>]*>Unspecified<\/option>/);
+    expect(child).toMatch(/<option [^>]*selected[^>]*>Biological<\/option>/);
     expect(child).toMatch(
       /<option [^>]*selected[^>]*>Not known \/ not listed<\/option>/,
     );
@@ -2400,24 +2429,6 @@ describe("API input, uploads and downloads", () => {
     expect((await app.request("/api/people/not-a-real-slug")).status).toBe(404);
   });
 
-  test("consolidated note bookmarks resolve only to existing targets", async () => {
-    const { getDb } = await import("./db/database");
-    const db = getDb();
-    const person = domain.createPerson({ first_name: "Test" });
-    const source = domain.addNote({ body: "Archive" });
-    const path = async (id: number) =>
-      (await app.request(`/api/notes/${id}/destination`)).json();
-    db.query(
-      "INSERT INTO note_redirects (old_id, person_id) VALUES (90001, ?)",
-    ).run(person.id);
-    db.query(
-      "INSERT INTO note_redirects (old_id, note_id) VALUES (90002, ?)",
-    ).run(source.id);
-    expect(await path(90001)).toEqual({ path: `/people/${person.slug}` });
-    expect(await path(90002)).toEqual({ path: `/inbox?note=${source.id}` });
-    domain.deleteNote(source.id);
-    expect(await path(90002)).toEqual({ path: null });
-  });
   test("people search matches aliases with names but never proposed or unrelated facts", async () => {
     const { matchesPerson } = await import("./client/lib/utils");
     const { id: person_id } = domain.createPerson({
@@ -2449,118 +2460,46 @@ describe("API input, uploads and downloads", () => {
     expect(domain.listPeople("Harrietta")[0].id).toBe(person_id);
   });
 
-  test("reject saves a processed research note with references; undo restores only that proposal", async () => {
+  test("rejecting a hint saves a processed research note with the reason and sources", async () => {
     const { id: person_id } = domain.createPerson({ first_name: "Archive" });
     const a = domain.addNote({ title: "Census", body: "First source" });
     const b = domain.addNote({ source: "Town hall", body: "Second source" });
-    const input = {
-      person_id,
-      type: "residence",
-      value: "Quartz Street",
-      place: "Vienna",
-      date: "about 1900",
-      note_ids: [a.id, b.id],
-    };
-    const first = domain.proposeFact(input);
-    const second = domain.proposeFact(input);
-    const reject = (id: number) => postJson(`/api/review/${id}/reject`, {});
-    const restore = (id: number) => postJson(`/api/review/${id}/restore`, {});
-    expect((await reject(first.id)).status).toBe(200);
-    expect((await reject(first.id)).status).toBe(404);
-    const [archive] = domain.listAllNotes({
-      person_id,
+    const propose = () =>
+      domain.proposeFact({
+        person_id,
+        type: "residence",
+        value: "Quartz Street",
+        place: "Vienna",
+        date: "about 1900",
+        note_ids: [a.id, b.id],
+      });
+    const reject = (id: number, body: unknown = {}) =>
+      postJson(`/api/review/${id}/reject`, body);
+    const { id } = propose();
+    expect((await reject(id, { reason: 5 })).status).toBe(400);
+    expect((await reject(id, { reason: " Wrong family " })).status).toBe(200);
+    expect((await reject(id)).status).toBe(404);
+    expect(domain.listFactsForPerson(person_id)).toEqual([]);
+    const [note] = domain.listNotesForPerson(person_id);
+    expect(note).toMatchObject({
+      title: "Rejected proposal: residence",
       category: "research",
       status: "processed",
-      q: "Quartz",
     });
-    expect(archive.kind).toBe("lead");
     for (const part of [
-      "Rejected",
-      `#${first.id}`,
-      "residence",
       "Quartz Street",
       "Vienna",
-      "1900~",
-      `Note #${a.id}`,
-      "Census",
-      `Note #${b.id}`,
-      "Town hall",
+      "Reason: Wrong family",
+      `[Census](/inbox?note=${a.id})`,
+      `/inbox?note=${b.id}`,
     ]) {
-      expect(archive.body).toContain(part);
+      expect(note.body).toContain(part);
     }
-    expect((await reject(second.id)).status).toBe(200);
-    expect(domain.listFactsForPerson(person_id)).toEqual([]);
-    expect(domain.listNotesForPerson(person_id)).toHaveLength(2);
-    const restored = await restore(first.id);
-    expect(restored.status).toBe(200);
-    expect((await restore(first.id)).status).toBe(404);
-    expect(domain.getNoteById(archive.id)).toBeNull();
-    const [remaining] = domain.listNotesForPerson(person_id);
-    expect(remaining.body).toContain(`fact #${second.id}:`);
-    const [fact] = domain.listFactsForPerson(person_id);
-    expect(fact).toMatchObject({ ...first, id: fact.id });
-    expect(fact.notes.map((note) => note.id)).toEqual([b.id, a.id]);
-    expect(domain.requireNote(a.id).body).toBe("First source");
-    expect(domain.requireNote(b.id).body).toBe("Second source");
 
-    // Changes to the sources don't count as edits to the archive itself.
-    domain.updateNote(a.id, { title: "Renamed census" });
-    domain.deleteNote(b.id);
-    expect((await restore(second.id)).status).toBe(200);
-    expect(domain.listNotesForPerson(person_id)).toEqual([]);
-    expect(domain.listFactsForPerson(person_id)[0].notes).toMatchObject([
-      { id: a.id, title: "Renamed census" },
-    ]);
-  });
-
-  test("undo retains edited or newly cited archives and appends a correction", () => {
-    const { id: person_id } = domain.createPerson({ first_name: "Correction" });
-    const relative = domain.createPerson({ first_name: "Reference" });
-    domain.addParentChild(person_id, relative.id);
-    for (const change of ["edit", "fact", "relationship", "attachment"]) {
-      const proposal = domain.proposeFact({
-        person_id,
-        type: "occupation",
-        value: "Florist",
-      });
-      expect(domain.rejectProposedFact(proposal.id)).toBe(true);
-      const [archive] = domain.listNotesForPerson(person_id);
-      if (change === "edit") {
-        domain.updateNote(archive.id, {
-          body: "Family follow-up",
-          title: "New title",
-        });
-      } else if (change === "fact") {
-        domain.addFact({
-          person_id,
-          type: "job",
-          value: "Nursery",
-          note_ids: [archive.id],
-        });
-      } else if (change === "relationship") {
-        domain.linkNoteToRelationship({
-          person_id,
-          relative_id: relative.id,
-          relation: "child",
-          note_id: archive.id,
-        });
-      } else {
-        domain.updateNote(archive.id, {}, [
-          { file_path: "follow-up.txt", original_name: "follow-up.txt" },
-        ]);
-      }
-      const before = domain.requireNote(archive.id);
-      const restored = domain.restoreRejectedFact(proposal.id);
-      expect(restored?.value).toBe("Florist");
-      const updated = domain.requireNote(archive.id);
-      expect(updated.body).toContain(before.body);
-      expect(updated.body).toContain(
-        `Restored for review as proposed fact #${restored?.id}`,
-      );
-      expect(updated.title).toBe(before.title);
-      expect(updated.attachments).toEqual(before.attachments);
-      domain.deleteNote(archive.id);
-    }
+    expect((await reject(propose().id)).status).toBe(200);
+    const notes = domain.listNotesForPerson(person_id);
+    expect(notes).toHaveLength(2);
+    expect(notes.filter((n) => n.body.includes("Reason:"))).toHaveLength(1);
   });
 
   test("hints with several notes appear once", () => {
@@ -2674,7 +2613,6 @@ describe("API input, uploads and downloads", () => {
     const [first, second] = note.attachments;
     expect(first.original_name).toBe("Our notes.md");
     expect(first.file_path).not.toBe(second.file_path);
-    expect(note.file_path).toBe(first.file_path);
     const url = `/api/notes/${note.id}`;
     const download = await app.request(`${url}/attachments/${second.id}`);
     expect(download.headers.get("Content-Disposition")).toContain(
@@ -2689,26 +2627,39 @@ describe("API input, uploads and downloads", () => {
     );
     expect(domain.requireNote(note.id).attachments).toHaveLength(3);
     expect(domain.requireNote(note.id).category).toBeNull();
-    const legacy = domain.addNote({
-      body: "Shared",
-      file_path: second.file_path,
-    });
+    const shared = domain.addNote({ body: "Shared" }, [
+      { file_path: second.file_path, original_name: "Our notes.md" },
+    ]);
     const remove = (path: string) => app.request(path, { method: "DELETE" });
     expect(
-      (await remove(`/api/notes/${legacy.id}/attachments/${first.id}`)).ok,
+      (await remove(`/api/notes/${shared.id}/attachments/${first.id}`)).ok,
     ).toBe(false);
     expect((await remove(`${url}/attachments/${first.id}`)).ok).toBe(true);
-    expect(domain.requireNote(note.id).file_path).toBe(second.file_path);
     expect(files()).not.toContain(first.file_path);
     await remove(url);
     expect(files()).toContain(second.file_path);
-    await remove(`/api/notes/${legacy.id}`);
+    await remove(`/api/notes/${shared.id}`);
     expect(files()).toEqual(before);
-    form.append("file", new File(["oops"], "bad.html"));
-    expect(
-      (await app.request("/api/notes", { method: "POST", body: form })).status,
-    ).toBe(400);
-    expect(files()).toEqual(before);
+  });
+
+  test("any type of file can be attached, but only safe ones open in Kin", async () => {
+    const form = new FormData();
+    form.set("body", "Odd files");
+    form.append("file", new File(["<script>1</script>"], "page.html"));
+    form.append("file", new File(["scan"], "scan.png", { type: "image/png" }));
+    const created = await app.request("/api/notes", {
+      method: "POST",
+      body: form,
+    });
+    expect(created.status).toBe(201);
+    const note = (await created.json()) as import("./shared/types").Note;
+    const [page, scan] = note.attachments;
+    expect(page.original_name).toBe("page.html");
+    const served = await app.request(`/uploads/${page.file_path}`);
+    expect(served.headers.get("Content-Disposition")).toContain("attachment");
+    const image = await app.request(`/uploads/${scan.file_path}`);
+    expect(image.headers.get("Cache-Control")).toContain("immutable");
+    domain.deleteNote(note.id);
   });
 
   test("upload paths reject traversal and symlinks", async () => {
@@ -2778,7 +2729,9 @@ describe("API input, uploads and downloads", () => {
   });
 
   test("backup fails cleanly rather than losing a missing attachment", async () => {
-    const note = domain.addNote({ body: "Missing", file_path: "missing.pdf" });
+    const note = domain.addNote({ body: "Missing" }, [
+      { file_path: "missing.pdf", original_name: "missing.pdf" },
+    ]);
     try {
       const res = await app.request("/api/backup");
       expect(res.ok).toBe(false);
@@ -2869,8 +2822,8 @@ describe("GEDCOM export", () => {
     const one2 = people.get("Exp One");
     if (!child2 || !one2) throw new Error("Missing family after reimport");
     expect(domain.getParentsOf(child2.id).map((p) => p.relation_type)).toEqual([
-      "unspecified",
-      "unspecified",
+      "biological",
+      "biological",
     ]);
     expect(domain.getPartnersOf(one2.id)).toEqual([]);
     const pa2 = people.get("Exp Pa");
@@ -2958,19 +2911,8 @@ describe("MCP server", () => {
       note_id: note.id,
       explanation: "Parents unknown",
     };
-    await fail("link_note_to_relationship", {
-      ...citation,
-      qualifier: "maybe",
-    });
-    await call("link_note_to_relationship", {
-      ...citation,
-      qualifier: "supports",
-    });
     await call("link_note_to_relationship", citation);
-    await fail("link_note_to_relationship", {
-      ...citation,
-      qualifier: "questions",
-    });
+    await call("link_note_to_relationship", citation);
     await fail("link_note_to_relationship", {
       ...citation,
       explanation: "Same parents",
@@ -2984,7 +2926,6 @@ describe("MCP server", () => {
         evidence: [
           {
             id: note.id,
-            qualifier: "supports",
             explanation: "Parents unknown",
           },
         ],
@@ -3024,7 +2965,7 @@ describe("MCP server", () => {
       ),
     ).toEqual({ [dad.id]: "user", [mum.id]: "agent" });
     expect(profile.parents).toContainEqual(
-      expect.objectContaining({ id: mum.id, relation_type: "unspecified" }),
+      expect.objectContaining({ id: mum.id, relation_type: "biological" }),
     );
     const tree = await call("get_tree");
     expect(
@@ -3039,6 +2980,7 @@ describe("MCP server", () => {
         person_id: kid.id,
         relation: "parent",
         relative_id: dad.id,
+        parent_type: "biological",
       }),
     ).toContain('already "adoptive"');
     await fail("remove_relationship", {
@@ -3083,7 +3025,6 @@ describe("MCP server", () => {
     expect(await search()).toEqual([]);
     await call("withdraw_proposed_fact", { fact_id: proposal.id });
     expect(domain.listNotesForPerson(person_id)).toEqual([]);
-    expect(domain.restoreRejectedFact(proposal.id)).toBeNull();
     const accepted = await call("propose_fact", input);
     domain.approveProposedFact(accepted.id);
     expect(await search()).toMatchObject([
@@ -3141,11 +3082,9 @@ describe("MCP server", () => {
     const { call, fail, request } = await connect();
     const { saveUpload } = await import("./storage/uploads");
     const file_path = await saveUpload(new File(["Born in Lucca"], "a.txt"));
-    const note = domain.addNote({
-      title: "Letter",
-      body: "From Ann",
-      file_path,
-    });
+    const note = domain.addNote({ title: "Letter", body: "From Ann" }, [
+      { file_path, original_name: "a.txt" },
+    ]);
 
     await call("update_note", {
       note_id: note.id,
@@ -3190,13 +3129,14 @@ describe("MCP server", () => {
       await fail("attach_file", { note_id, path: "story.md" });
       process.env.KIN_IMPORT_DIR = root;
       await Bun.write(join(root, "story.md"), "**True**");
-      symlinkSync(join(root, "story.md"), join(root, "alias.md"));
-      symlinkSync(root, join(root, "alias"));
+      await Bun.write(join(tempDir, "other.md"), "private");
+      symlinkSync(join(tempDir, "other.md"), join(root, "alias.md"));
+      symlinkSync(tempDir, join(root, "alias"));
       for (const path of [
         "../story.md",
         join(tempDir, "other.md"),
         "alias.md",
-        "alias/story.md",
+        "alias/other.md",
       ]) {
         await fail("attach_file", { note_id, path });
       }
@@ -3217,14 +3157,37 @@ describe("MCP server", () => {
       };
       expect(
         await call("search_notes", { query: "Memo", ...filters }),
-      ).toHaveLength(1);
+      ).toMatchObject({ total: 1, notes: [{ attachment_count: 1 }] });
       expect(
         await call("search_notes", { ...filters, has_attachment: false }),
-      ).toHaveLength(0);
+      ).toEqual({ total: 0, notes: [] });
     } finally {
       if (before === undefined) delete process.env.KIN_IMPORT_DIR;
       else process.env.KIN_IMPORT_DIR = before;
     }
+  });
+
+  test("note searches return short pages of excerpts, not whole notes", async () => {
+    const { call, fail } = await connect();
+    const filler = "filler ".repeat(500);
+    for (let i = 0; i < 25; i++)
+      domain.addNote({ body: `${filler} zeppelin ${i} ${filler}` });
+    const search = (args: object = {}) =>
+      call("search_notes", { query: "zeppelin", ...args });
+    const first = await search();
+    expect(first.total).toBe(25);
+    expect(first.notes).toHaveLength(20);
+    for (const note of first.notes) {
+      expect(note.body).toBeUndefined();
+      expect(note.excerpt).toContain("zeppelin");
+      expect(note.excerpt.length).toBeLessThan(400);
+    }
+    const rest = await search({ offset: 20 });
+    expect(rest.notes).toHaveLength(5);
+    const ids = [...first.notes, ...rest.notes].map((n) => n.id);
+    expect(new Set(ids).size).toBe(25);
+    expect((await search({ limit: 3 })).notes).toHaveLength(3);
+    await fail("search_notes", { query: "zeppelin", limit: 101 });
   });
 
   test("offers agents no way to approve, delete people or import trees", async () => {
@@ -3298,41 +3261,35 @@ test("parent migration keeps known types, authors and evidence across restarts",
         { env: { ...process.env, KIN_DATA_DIR: dir } },
       );
     const first = run(
-      `db.exec("INSERT INTO parent_child(parent_id, child_id) VALUES (1, 4); INSERT INTO notes(body) VALUES ('Memo'); INSERT INTO relationship_notes(parent_id,child_id,note_id) VALUES (1,2,1);");`,
+      `db.exec("INSERT INTO parent_child(parent_id, child_id, type) VALUES (1, 4, 'unspecified'); INSERT INTO notes(body) VALUES ('Memo'); INSERT INTO relationship_notes(parent_id,child_id,note_id) VALUES (1,2,1);");`,
     );
     expect(first.exitCode).toBe(0);
-    // Simulate the original relationship_notes schema with a citation already present.
-    const legacy = new Database(join(dir, "family.db"));
-    legacy.exec(`ALTER TABLE relationship_notes DROP COLUMN qualifier;
-      UPDATE relationship_notes SET explanation = 'Old register';`);
-    legacy.close();
-    const migrated = run(
-      `console.log(JSON.stringify(db.query("SELECT qualifier, explanation FROM relationship_notes").get()));`,
-    );
-    expect(migrated.exitCode).toBe(0);
-    expect(JSON.parse(migrated.stdout.toString())).toEqual({
-      qualifier: "context",
-      explanation: "Old register",
-    });
-    const upgraded = new Database(join(dir, "family.db"));
-    expect(() =>
-      upgraded.exec("UPDATE relationship_notes SET qualifier = 'maybe'"),
-    ).toThrow(/CHECK/);
-    upgraded.exec("UPDATE relationship_notes SET qualifier = 'questions'");
-    upgraded.close();
+    // Bring back what an earlier version of Kin had, to see it removed again.
+    const earlier = new Database(join(dir, "family.db"));
+    earlier.exec(`ALTER TABLE relationship_notes ADD COLUMN qualifier TEXT NOT NULL DEFAULT 'context'
+        CHECK (qualifier IN ('context', 'supports', 'questions'));
+      UPDATE relationship_notes SET explanation = 'Old register';
+      CREATE TABLE note_redirects (old_id INTEGER PRIMARY KEY);
+      CREATE TABLE rejected_proposals (note_id INTEGER PRIMARY KEY);`);
+    earlier.close();
     const restart = run(`console.log(JSON.stringify({
       parents: db.query("SELECT type,created_by FROM parent_child ORDER BY child_id").all(),
-      evidence: db.query("SELECT note_id,qualifier FROM relationship_notes").all(),
+      evidence: db.query("SELECT * FROM relationship_notes").all(),
+      unused: db.query("SELECT name FROM sqlite_master WHERE name IN ('note_redirects', 'rejected_proposals')").all(),
       errors: db.query("PRAGMA foreign_key_check").all()
     }));`);
     expect(restart.exitCode).toBe(0);
+    expect(restart.stdout.toString()).not.toContain("qualifier");
     expect(JSON.parse(restart.stdout.toString())).toEqual({
       parents: [
         { type: "biological", created_by: "agent" },
         { type: "adoptive", created_by: "user" },
         { type: "unspecified", created_by: "user" },
       ],
-      evidence: [{ note_id: 1, qualifier: "questions" }],
+      evidence: [
+        expect.objectContaining({ note_id: 1, explanation: "Old register" }),
+      ],
+      unused: [],
       errors: [],
     });
   } finally {

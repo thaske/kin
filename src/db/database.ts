@@ -17,6 +17,47 @@ export function ensureDataDirs(): void {
   mkdirSync(UPLOADS_DIR, { recursive: true });
 }
 
+/** Features that were tried and removed: note redirects, undoing rejections, evidence labels. */
+function dropUnusedTables(db: Database): void {
+  db.exec(`DROP TABLE IF EXISTS note_redirects;
+           DROP TABLE IF EXISTS rejected_proposals;`);
+  const hasQualifier = db
+    .query(
+      "SELECT 1 FROM pragma_table_info('relationship_notes') WHERE name = 'qualifier'",
+    )
+    .get();
+  if (hasQualifier)
+    db.exec("ALTER TABLE relationship_notes DROP COLUMN qualifier;");
+}
+
+/**
+ * Notes used to hold one file themselves. Several could share a file, so it is
+ * unique per note rather than overall.
+ */
+function moveNoteFiles(db: Database): void {
+  db.exec(`CREATE TABLE attachments_new (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+      file_path TEXT NOT NULL,
+      original_name TEXT NOT NULL,
+      UNIQUE (note_id, file_path)
+    );`);
+  const hasTable = db
+    .query("SELECT 1 FROM sqlite_master WHERE name = 'attachments'")
+    .get();
+  if (hasTable)
+    db.exec(`INSERT INTO attachments_new (id, note_id, file_path, original_name)
+               SELECT id, note_id, file_path, original_name FROM attachments;
+             DROP TABLE attachments;`);
+  db.exec(`INSERT OR IGNORE INTO attachments_new (note_id, file_path, original_name)
+      SELECT id, file_path,
+        COALESCE((SELECT original_name FROM attachments_new a WHERE a.file_path = n.file_path), file_path)
+      FROM notes n WHERE file_path IS NOT NULL AND file_path != '' ORDER BY id;
+    ALTER TABLE attachments_new RENAME TO attachments;
+    DROP VIEW IF EXISTS v_research_inbox;
+    ALTER TABLE notes DROP COLUMN file_path;`);
+}
+
 function runMigrations(db: Database): void {
   const columns = db
     .query<{ name: string }, []>(`PRAGMA table_info(people)`)
@@ -48,18 +89,10 @@ function runMigrations(db: Database): void {
              DROP VIEW IF EXISTS v_research_inbox;`);
   }
 
-  db.transaction(() => {
-    const citationColumns = db
-      .query<{ name: string }, []>("PRAGMA table_info(relationship_notes)")
-      .all();
-    if (
-      citationColumns.length &&
-      !citationColumns.some((c) => c.name === "qualifier")
-    ) {
-      db.exec(`ALTER TABLE relationship_notes ADD COLUMN qualifier TEXT NOT NULL DEFAULT 'context'
-        CHECK (qualifier IN ('context', 'supports', 'questions'));`);
-    }
+  dropUnusedTables(db);
+  if (noteColumns.some((c) => c.name === "file_path")) moveNoteFiles(db);
 
+  db.transaction(() => {
     // SQLite cannot alter a CHECK constraint or column default in place.
     const parentTable = db
       .query<{ sql: string }, []>(
@@ -76,7 +109,7 @@ function runMigrations(db: Database): void {
     db.exec(`CREATE TABLE parent_child_new (
       parent_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
       child_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
-      type TEXT DEFAULT 'unspecified' CHECK (type IN ('unspecified', 'biological', 'adoptive', 'step')),
+      type TEXT DEFAULT 'biological' CHECK (type IN ('unspecified', 'biological', 'adoptive', 'step')),
       created_by TEXT DEFAULT 'user' CHECK (created_by IN ('user', 'agent')),
       PRIMARY KEY (parent_id, child_id),
       CHECK (parent_id != child_id)

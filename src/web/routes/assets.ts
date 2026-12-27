@@ -10,7 +10,8 @@ function uploadHeaders(type: string): Record<string, string> {
   const canPreview =
     isPdf || /^image\/(png|jpeg|gif|webp|avif)$|^text\/plain/.test(type);
   return {
-    "Cache-Control": "private, no-store",
+    // Each upload gets a new random name and is never changed afterwards.
+    "Cache-Control": "private, max-age=31536000, immutable",
     "X-Content-Type-Options": "nosniff",
     "Content-Disposition": canPreview ? "inline" : "attachment",
     // Browsers refuse to open their PDF viewer inside a sandbox.

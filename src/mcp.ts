@@ -10,6 +10,7 @@ import {
   linkNoteToPerson,
   listAllNotes,
   requireNote,
+  summarizeNotes,
   updateNote,
 } from "./domain/notes";
 import {
@@ -26,7 +27,7 @@ import {
 import { addRelative } from "./domain/relatives";
 import { getPendingReview, withdrawProposedFact } from "./domain/review";
 import { getTreeData } from "./domain/tree";
-import { NOTE_CATEGORIES, RELATIONSHIP_QUALIFIERS } from "./shared/types";
+import { NOTE_CATEGORIES } from "./shared/types";
 import {
   readImportFile,
   resolveUploadPath,
@@ -37,7 +38,7 @@ const INSTRUCTIONS = `Kin is the user's family tree and genealogy research.
 - Start with get_tree: self_id is the user, if they have said who they are.
 - Search with list_people before adding someone, so nobody is added twice.
 - People and links you add go live at once, marked as made by an agent. Add them only when the evidence supports it; otherwise write a note.
-- Cite existing relationships with link_note_to_relationship. Leave parentage unspecified unless a source supports a particular type, and never infer parents from sibling links.
+- Cite existing relationships with link_note_to_relationship. Parents are biological unless you give another parent_type; use unspecified when the source leaves it unclear. Never infer parents from sibling links.
 - You can fill in blanks but not replace existing details. Suggest a different birth or death date with propose_fact, using type "birth" or "death".
 - Facts wait for the user to approve them. Link all supporting notes using note_ids.
 - Move a note to "researching" or "processed" with update_note as you work through it.
@@ -141,7 +142,7 @@ export function createMcpServer(): McpServer {
 
   registerTypedTool(
     "search_notes",
-    "Search notes by title, body or source. Combine filters with or without search text.",
+    "Search notes by title, body or source, best match first. Combine filters with or without search text. Returns short excerpts and the total found; use get_note for the full text.",
     z.object({
       query: z.string().optional(),
       category: z.enum(NOTE_CATEGORIES).optional(),
@@ -151,8 +152,19 @@ export function createMcpServer(): McpServer {
         .optional(),
       person_id: id.optional(),
       has_attachment: z.boolean().optional(),
+      limit: z.number().int().min(1).max(100).default(20),
+      offset: z
+        .number()
+        .int()
+        .nonnegative()
+        .default(0)
+        .describe("Skip this many results to see later ones"),
     }),
-    ({ query, ...filters }) => listAllNotes({ ...filters, q: query }),
+    ({ query, limit, offset, ...filters }) => {
+      const found = listAllNotes({ ...filters, q: query });
+      const page = found.slice(offset, offset + limit);
+      return { total: found.length, notes: summarizeNotes(page, query) };
+    },
   );
 
   registerTypedTool(
@@ -164,7 +176,7 @@ export function createMcpServer(): McpServer {
 
   registerTypedTool(
     "attach_file",
-    "Copy a local PDF, image, TXT or MD file into a note. Only files under the explicitly configured KIN_IMPORT_DIR are allowed. No links or URLs.",
+    "Copy a local file of any type, up to 300 MB, into a note. Only files under the configured KIN_IMPORT_DIR are allowed. No URLs.",
     z.object({
       note_id: id,
       path: z.string().min(1).describe("File path under KIN_IMPORT_DIR"),
@@ -182,9 +194,9 @@ export function createMcpServer(): McpServer {
     "get_research_inbox",
     {
       description:
-        "List all open research notes (status 'inbox' or 'researching') with tagged people.",
+        "List all open research notes (status 'inbox' or 'researching') with tagged people and a short excerpt. Use get_note for the full text.",
     },
-    toolHandler(() => getResearchInbox()),
+    toolHandler(() => summarizeNotes(getResearchInbox())),
   );
 
   registerTypedTool(
@@ -300,12 +312,6 @@ export function createMcpServer(): McpServer {
       relation: z
         .enum(["parent", "child", "partner", "sibling"])
         .describe("What the relative is to the person"),
-      qualifier: z
-        .enum(RELATIONSHIP_QUALIFIERS)
-        .optional()
-        .describe(
-          "Whether the note supports or questions this relationship, or provides context (default)",
-        ),
       explanation: text.describe(
         "What the source says about this link, including uncertainty or conflicting evidence",
       ),
@@ -364,10 +370,7 @@ export function createMcpServer(): McpServer {
     z.object({
       note_id: id.optional(),
       person_id: id.optional(),
-      attachment_id: z
-        .number()
-        .int()
-        .nonnegative()
+      attachment_id: id
         .optional()
         .describe(
           "Choose a specific attachment from get_note; defaults to the first.",
@@ -416,7 +419,7 @@ export function createMcpServer(): McpServer {
 
   registerTypedTool(
     "add_relative",
-    "Link a relative to a person, either someone in the tree (relative_id) or someone new (new_person). A sibling is linked directly, without adding any parents. Do not infer shared parents.",
+    "Link a relative to a person, either someone in the tree (relative_id) or someone new (new_person). A sibling is linked directly, without adding any parents, unless you set same_parents.",
     z.object({
       person_id: id,
       relation: z
@@ -428,11 +431,17 @@ export function createMcpServer(): McpServer {
         .enum(["unspecified", "biological", "adoptive", "step"])
         .optional()
         .describe(
-          "For a parent or child; unspecified by default. Only specify a type supported by evidence.",
+          "For a parent or child; biological by default. Use unspecified when the source leaves it unclear.",
         ),
       other_parent_id: id
         .optional()
         .describe("For a child: the second parent to link as well"),
+      same_parents: z
+        .boolean()
+        .optional()
+        .describe(
+          "For a sibling: link them to all of the person's parents instead of directly. Only when the evidence says they share them.",
+        ),
       partnership_type: z
         .enum(["married", "partner"])
         .optional()

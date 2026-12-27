@@ -7,7 +7,12 @@ import type {
   RelationKind,
 } from "../shared/types";
 import { type CreatePersonInput, createPerson, requirePerson } from "./people";
-import { addParentChild, addPartnership, addSibling } from "./relationships";
+import {
+  addParentChild,
+  addPartnership,
+  addSibling,
+  getParentsOf,
+} from "./relationships";
 
 export interface AddRelativeInput {
   relation: RelationKind;
@@ -20,6 +25,8 @@ export interface AddRelativeInput {
   end_date?: string | null;
   /** For a new child: the second parent to link as well. */
   other_parent_id?: number | null;
+  /** For a sibling: link them to this person's parents, not directly. */
+  same_parents?: boolean;
 }
 
 /** Creates (if needed) and links a relative; nothing is saved if either fails. */
@@ -64,9 +71,34 @@ export function addRelative(
         );
         break;
       case "sibling":
-        addSibling(personId, relative.id, createdBy);
+        if (input.same_parents) {
+          shareParents(personId, relative.id, createdBy);
+        } else {
+          addSibling(personId, relative.id, createdBy);
+        }
         break;
     }
     return relative;
   })();
+}
+
+function shareParents(
+  personId: number,
+  siblingId: number,
+  createdBy: CreatedBy,
+): void {
+  const parents = getParentsOf(personId);
+  if (!parents.length)
+    throw new Error("Add a parent first, so the siblings can share them.");
+  const known = new Set(getParentsOf(siblingId).map((p) => p.id));
+  for (const parent of parents) {
+    // A parent they already share may be related to each in a different way.
+    if (known.has(parent.id)) continue;
+    addParentChild(
+      parent.id,
+      siblingId,
+      parent.relation_type as ParentChildType,
+      createdBy,
+    );
+  }
 }

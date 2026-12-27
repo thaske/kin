@@ -1,33 +1,20 @@
-import { constants, lstatSync, realpathSync } from "node:fs";
-import { open, unlink, writeFile } from "node:fs/promises";
-import {
-  basename,
-  extname,
-  isAbsolute,
-  join,
-  relative,
-  resolve,
-  sep,
-} from "node:path";
+import { lstatSync, realpathSync, statSync } from "node:fs";
+import { unlink, writeFile } from "node:fs/promises";
+import { basename, join, resolve, sep } from "node:path";
 import { ensureDataDirs, UPLOADS_DIR } from "../db/database";
 import type { Attachment } from "../shared/types";
 
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+export const MAX_UPLOAD_BYTES = 300 * 1024 * 1024;
 
 function checkSize(size: number): void {
   if (size > MAX_UPLOAD_BYTES)
-    throw new Error("Upload exceeds the 10 MB size limit.");
+    throw new Error("Upload exceeds the 300 MB size limit.");
   if (!size) throw new Error("Cannot attach an empty file.");
 }
 
+/** Any type is welcome; an unusual extension is left off the stored name. */
 function extension(name: string): string {
-  const ext = extname(name).toLowerCase();
-  if (!/^\.(pdf|png|jpe?g|gif|webp|avif|txt|md)$/.test(ext)) {
-    throw new Error(
-      "Choose a PDF, PNG, JPEG, GIF, WebP, AVIF, TXT or MD file.",
-    );
-  }
-  return ext;
+  return /\.[a-z0-9]{1,10}$/.exec(name.toLowerCase())?.[0] ?? "";
 }
 
 export async function saveUpload(file: File): Promise<string> {
@@ -59,57 +46,22 @@ export async function withAttachments<T>(
   }
 }
 
-/** The operator opts in to a single import directory. Never follow links inside it. */
+/** The user chooses one directory to import from; nothing outside it is readable. */
 export async function readImportFile(path: string): Promise<File> {
-  const configured = process.env.KIN_IMPORT_DIR;
-  if (!configured?.trim())
+  const configured = process.env.KIN_IMPORT_DIR?.trim();
+  if (!configured)
     throw new Error(
       "File import is disabled. Set KIN_IMPORT_DIR to enable it.",
     );
-  const root = resolve(configured);
-  const rel = relative(root, resolve(root, path));
-  if (
-    !rel ||
-    isAbsolute(rel) ||
-    rel.split(sep)[0] === ".." ||
-    path.split(/[\\/]/).includes("..")
-  ) {
+  // Compare real paths, so neither ".." nor a link can lead outside.
+  const root = realpathSync(configured);
+  const target = realpathSync(resolve(root, path));
+  if (!target.startsWith(root + sep))
     throw new Error("Choose a file beneath KIN_IMPORT_DIR.");
-  }
-  extension(rel);
-  if (!lstatSync(root).isDirectory())
-    throw new Error("KIN_IMPORT_DIR must be a directory, not a link.");
-  const base = realpathSync(root);
-  let candidate = base;
-  for (const part of rel.split(sep)) {
-    candidate = join(candidate, part);
-    if (lstatSync(candidate).isSymbolicLink())
-      throw new Error("Cannot import through a symbolic link.");
-  }
-  const expected = lstatSync(candidate);
-  if (!expected.isFile() || realpathSync(candidate) !== candidate)
-    throw new Error("Choose a regular file.");
-  checkSize(expected.size);
-  const file = await open(
-    candidate,
-    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-  );
-  try {
-    const stat = await file.stat();
-    if (
-      stat.ino !== expected.ino ||
-      stat.dev !== expected.dev ||
-      !stat.isFile()
-    )
-      throw new Error("Import file changed.");
-    checkSize(stat.size);
-    const data = Buffer.alloc(stat.size);
-    const { bytesRead } = await file.read(data);
-    if (bytesRead !== data.length) throw new Error("Import file changed.");
-    return new File([data], basename(candidate));
-  } finally {
-    await file.close();
-  }
+  const stat = statSync(target);
+  if (!stat.isFile()) throw new Error("Choose a regular file.");
+  checkSize(stat.size);
+  return new File([await Bun.file(target).bytes()], basename(target));
 }
 
 export function resolveUploadPath(filename: string): string {

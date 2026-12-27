@@ -80,16 +80,18 @@ function AddRelativeForm({
   const [birthDate, setBirthDate] = useState("");
   const [deathDate, setDeathDate] = useState("");
   const [gender, setGender] = useState<Gender | "">(initialGender ?? "");
-  const [parentType, setParentType] = useState<ParentChildType>("unspecified");
+  const [parentType, setParentType] = useState<ParentChildType>("biological");
   const [partnerType, setPartnerType] = useState<PartnershipType>("married");
   const [startDate, setStartDate] = useState("");
   const [otherParentId, setOtherParentId] = useState("");
+  const [sameParents, setSameParents] = useState(parents.length > 0);
 
   const alreadyRelated = {
     parent: parents,
     partner: partners,
     child: children,
-    sibling: siblings.filter((s) => s.link_created_by),
+    // Any sibling may still be missing one of the parents.
+    sibling: sameParents ? [] : siblings.filter((s) => s.link_created_by),
   }[relation].map((p) => p.id);
 
   const mutation = useMutation({
@@ -108,14 +110,15 @@ function AddRelativeForm({
                 gender,
               },
             }),
-        ...(relation === "partner"
-          ? { partnership_type: partnerType, start_date: startDate }
-          : relation === "sibling"
-            ? {}
-            : { parent_type: parentType }),
-        ...(relation === "child" && otherParentId
-          ? { other_parent_id: Number(otherParentId) }
-          : {}),
+        ...{
+          parent: { parent_type: parentType },
+          child: {
+            parent_type: parentType,
+            other_parent_id: Number(otherParentId) || undefined,
+          },
+          partner: { partnership_type: partnerType, start_date: startDate },
+          sibling: { same_parents: sameParents },
+        }[relation],
       }),
     onSuccess: (added) => {
       onClose();
@@ -230,18 +233,22 @@ function AddRelativeForm({
             value={parentType}
             onChange={(e) => setParentType(e.target.value as ParentChildType)}
           >
-            <option value="unspecified">Unspecified</option>
             <option value="biological">Biological</option>
             <option value="adoptive">Adoptive</option>
             <option value="step">Step</option>
+            <option value="unspecified">Unspecified</option>
           </Select>
         </Field>
       ) : (
         relation === "sibling" && (
-          <p className="text-xs text-ink-subtle">
-            This direct link appears on both profiles. It does not add any
-            parents or change the tree layout.
-          </p>
+          <SharedParentsField
+            parents={parents}
+            shared={sameParents}
+            onChange={(shared) => {
+              setSameParents(shared);
+              setExisting([]);
+            }}
+          />
         )
       )}
 
@@ -252,5 +259,38 @@ function AddRelativeForm({
         disabled={mode === "existing" && existing.length === 0}
       />
     </form>
+  );
+}
+
+function SharedParentsField({
+  parents,
+  shared,
+  onChange,
+}: {
+  parents: PersonProfile["parents"];
+  shared: boolean;
+  onChange: (shared: boolean) => void;
+}) {
+  return (
+    <Field
+      label="Parents"
+      hint={
+        shared
+          ? undefined
+          : "Appears on both profiles, but not as a link in the tree."
+      }
+    >
+      <Select
+        value={shared ? "same" : "unknown"}
+        onChange={(e) => onChange(e.target.value === "same")}
+      >
+        {parents.length ? (
+          <option value="same">
+            Same parents ({parents.map((p) => fullName(p)).join(", ")})
+          </option>
+        ) : null}
+        <option value="unknown">Not known to be shared</option>
+      </Select>
+    </Field>
   );
 }

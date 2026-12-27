@@ -245,7 +245,6 @@ export function isUploadInUse(filename: string): boolean {
   const row = getDb()
     .query<{ used: number }, [string]>(
       `SELECT EXISTS(SELECT 1 FROM people WHERE photo_path = ?1)
-           OR EXISTS(SELECT 1 FROM notes WHERE file_path = ?1)
            OR EXISTS(SELECT 1 FROM attachments WHERE file_path = ?1) AS used`,
     )
     .get(filename);

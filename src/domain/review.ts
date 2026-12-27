@@ -1,8 +1,8 @@
 import { getDb } from "../db/database";
 import type { Fact, Note, PendingReviewItem } from "../shared/types";
-import { proposeFact } from "./facts";
-import { addNote, deleteNote, extendNote, requireNote } from "./notes";
+import { addNote } from "./notes";
 import { requirePerson, updatePerson } from "./people";
+import { cleanText } from "./validation";
 
 type PendingFact = Omit<PendingReviewItem, "notes">;
 type LinkedNote = PendingReviewItem["notes"][number] & { fact_id: number };
@@ -85,6 +85,11 @@ export function approveProposedFact(
   })();
 }
 
+/** An agent taking back its own suggestion isn't a human rejection. */
+export function withdrawProposedFact(factId: number): boolean {
+  return removeProposal(factId) !== null;
+}
+
 function removeProposal(factId: number): Fact | null {
   return getDb()
     .query<Fact, [number]>(
@@ -94,105 +99,42 @@ function removeProposal(factId: number): Fact | null {
     .get(factId);
 }
 
-/** An agent taking back its own suggestion isn't a human rejection. */
-export function withdrawProposedFact(factId: number): boolean {
-  return removeProposal(factId) !== null;
-}
-
-type Reference = Pick<Note, "id" | "title" | "source">;
-type ProposalSnapshot = Pick<Fact, "type" | "value" | "date" | "place"> & {
-  notes: Reference[];
-};
-
-function rejectionNote(factId: number, proposal: ProposalSnapshot) {
-  const { type, value, date, place, notes } = proposal;
-  const lines = [`Rejected proposed fact #${factId}: ${type}: ${value}`];
-  if (date) lines.push(`Date: ${date}`);
-  if (place) lines.push(`Place: ${place}`);
-  if (notes.length) lines.push("", "Supporting notes:");
-  for (const note of notes) {
-    const label = [note.title, note.source].filter(Boolean).join(" — ");
-    lines.push(`- Note #${note.id}${label ? `: ${label}` : ""}`);
-  }
-  return {
-    title: `Rejected proposal: ${type}`,
-    body: lines.join("\n"),
-    kind: "lead",
-    category: "research",
-    status: "processed",
-  } as const;
-}
-
-export function rejectProposedFact(factId: number): boolean {
+/** Leaves a note behind, so the same fact isn't researched and proposed again. */
+export function rejectProposedFact(
+  factId: number,
+  reason?: string | null,
+): boolean {
   const db = getDb();
   return db.transaction(() => {
-    // Capture references before the proposal's fact_notes cascade away.
-    const notes = db
-      .query<Reference, [number]>(
-        `SELECT n.id, n.title, n.source FROM fact_notes fn
+    // Read the sources before deleting the proposal unlinks them.
+    const sources = db
+      .query<Pick<Note, "id" | "title">, [number]>(
+        `SELECT n.id, n.title FROM fact_notes fn
          JOIN notes n ON n.id = fn.note_id WHERE fn.fact_id = ? ORDER BY n.id`,
       )
       .all(factId);
     const fact = removeProposal(factId);
     if (!fact) return false;
-    const { type, value, date, place } = fact;
-    const snapshot = { type, value, date, place, notes };
-    const archive = addNote({
-      ...rejectionNote(factId, snapshot),
+    const why = cleanText(reason);
+    addNote({
+      title: `Rejected proposal: ${fact.type}`,
+      body: [
+        `Rejected proposed fact: ${fact.type}: ${fact.value}`,
+        fact.date && `Date: ${fact.date}`,
+        fact.place && `Place: ${fact.place}`,
+        why && `Reason: ${why}`,
+        ...sources.map(
+          ({ id, title }) =>
+            `Source: [${title ?? `Note #${id}`}](/inbox?note=${id})`,
+        ),
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+      kind: "lead",
+      category: "research",
+      status: "processed",
       person_ids: [fact.person_id],
     });
-    db.query(
-      `INSERT INTO rejected_proposals (fact_id, person_id, archive_note_id, snapshot)
-       VALUES (?, ?, ?, ?)`,
-    ).run(factId, fact.person_id, archive.id, JSON.stringify(snapshot));
     return true;
-  })();
-}
-
-/** Undo only this rejection. Never erase edits or new links to the archive. */
-export function restoreRejectedFact(factId: number): Fact | null {
-  const db = getDb();
-  return db.transaction(() => {
-    const row = db
-      .query<
-        { person_id: number; archive_note_id: number; snapshot: string },
-        [number]
-      >(`SELECT * FROM rejected_proposals WHERE fact_id = ?`)
-      .get(factId);
-    if (!row) return null;
-    const snapshot: ProposalSnapshot = JSON.parse(row.snapshot);
-    const archive = requireNote(row.archive_note_id);
-    const original = rejectionNote(factId, snapshot);
-    const restored = proposeFact({
-      ...snapshot,
-      person_id: row.person_id,
-      note_ids: snapshot.notes
-        .filter((note) =>
-          db.query("SELECT 1 FROM notes WHERE id = ?").get(note.id),
-        )
-        .map((note) => note.id),
-    });
-    db.query("DELETE FROM rejected_proposals WHERE fact_id = ?").run(factId);
-    if (
-      archive.title === original.title &&
-      archive.body === original.body &&
-      archive.kind === original.kind &&
-      archive.category === original.category &&
-      archive.status === original.status &&
-      archive.source === null &&
-      archive.tagged_person_ids === String(row.person_id) &&
-      !archive.attachments.length &&
-      !db.query("SELECT 1 FROM fact_notes WHERE note_id = ?").get(archive.id) &&
-      !db
-        .query("SELECT 1 FROM relationship_notes WHERE note_id = ?")
-        .get(archive.id)
-    ) {
-      deleteNote(archive.id);
-    } else {
-      extendNote(archive.id, {
-        append: `Correction: Rejection of proposal #${factId} was undone. Restored for review as proposed fact #${restored.id}.`,
-      });
-    }
-    return restored;
   })();
 }

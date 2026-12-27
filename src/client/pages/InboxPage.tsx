@@ -9,7 +9,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { formatDate } from "../../shared/dates";
 import {
   type InboxNote,
@@ -257,23 +257,6 @@ function NoteList({
   );
 }
 
-function MissingNote({ id }: { id: number }) {
-  const destination = useQuery({
-    queryKey: ["note-destination", id],
-    queryFn: () => api.noteDestination(id),
-  });
-  if (destination.isPending) return null;
-  if (destination.data?.path)
-    return <Navigate replace to={destination.data.path} />;
-  return (
-    <p className="text-sm text-ink-soft">
-      {destination.isError
-        ? "Could not open this note."
-        : "This note no longer exists."}
-    </p>
-  );
-}
-
 function useNoteSelection(
   allNotes: InboxNote[] | undefined,
   notes: InboxNote[],
@@ -475,7 +458,11 @@ export function InboxPage() {
           </div>
 
           <div className="min-w-0 lg:col-span-7 lg:min-h-0">
-            {missing ? <MissingNote id={missing} /> : null}
+            {missing ? (
+              <p className="text-sm text-ink-soft">
+                This note no longer exists.
+              </p>
+            ) : null}
             {selectedNote ? (
               <NoteDetailPane
                 key={selectedNote.id}

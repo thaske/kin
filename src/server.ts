@@ -1,4 +1,5 @@
 import { getDb } from "./db/database";
+import { MAX_UPLOAD_BYTES } from "./storage/uploads";
 import { createApp } from "./web/app";
 
 // Initialize database and data directories on startup
@@ -16,5 +17,7 @@ if (import.meta.main) {
 export default {
   hostname,
   port,
+  // Room for several attachments of the largest size in one submission.
+  maxRequestBodySize: 4 * MAX_UPLOAD_BYTES,
   fetch: app.fetch,
 };

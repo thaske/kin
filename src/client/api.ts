@@ -58,6 +58,7 @@ export interface RelativeInput {
   start_date?: string;
   end_date?: string;
   other_parent_id?: number;
+  same_parents?: boolean;
 }
 
 export class ApiError extends Error {
@@ -186,8 +187,6 @@ export const api = {
     }),
 
   listNotes: () => request<InboxNote[]>("/api/notes"),
-  noteDestination: (id: number) =>
-    request<{ path: string | null }>(`/api/notes/${id}/destination`),
 
   createNote: (data: FormData) =>
     request<Note>("/api/notes", { method: "POST", body: data }),
@@ -225,11 +224,8 @@ export const api = {
   approveReview: (factId: number, confidence: "likely" | "unverified") =>
     jsonRequest(`/api/review/${factId}/approve`, "POST", { confidence }),
 
-  rejectReview: (factId: number) =>
-    jsonRequest<Ok>(`/api/review/${factId}/reject`, "POST"),
-
-  restoreReview: (factId: number) =>
-    jsonRequest<Fact>(`/api/review/${factId}/restore`, "POST"),
+  rejectReview: (factId: number, reason: string) =>
+    jsonRequest<Ok>(`/api/review/${factId}/reject`, "POST", { reason }),
 
   importGedcom: (form: FormData) =>
     request<GedcomImportResult>("/api/import/gedcom", {

@@ -1,14 +1,15 @@
 import { useMutation } from "@tanstack/react-query";
 import { Check, X } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { formatDate } from "../../shared/dates";
 import type { Fact, Note, Person } from "../../shared/types";
 import { api } from "../api";
-import { useUndoableRemoval } from "../lib/useUndoableRemoval";
+import { toastInfo } from "../lib/toast";
 import { cn, formatFactType } from "../lib/utils";
 import { NoteBody } from "./NoteBody";
 import { NoteDetails } from "./NoteDetails";
-import { Button } from "./ui/primitives";
+import { Button, Input } from "./ui/primitives";
 
 type HintNote = Pick<Note, "id" | "title"> &
   Partial<Pick<Note, "body" | "source" | "kind" | "status">>;
@@ -53,15 +54,14 @@ export function HintCard({
     mutationFn: (confidence: "likely" | "unverified") =>
       api.approveReview(factId, confidence),
   });
-  const removal = useUndoableRemoval();
-  const reject = () =>
-    removal.mutate({
-      message: "Hint rejected and saved in research notes",
-      remove: () => api.rejectReview(factId),
-      restore: () => api.restoreReview(factId),
-    });
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const reject = useMutation({
+    mutationFn: () => api.rejectReview(factId, reason),
+    onSuccess: () => toastInfo("Hint rejected and saved in research notes"),
+  });
   const dateChange = describeDateChange(fact, vitals);
-  const busy = approve.isPending || removal.isPending;
+  const busy = approve.isPending || reject.isPending;
 
   return (
     <article
@@ -128,12 +128,47 @@ export function HintCard({
           >
             Accept (Unverified)
           </Button>
-          <Button variant="danger" size="sm" disabled={busy} onClick={reject}>
+          <Button
+            variant="danger"
+            size="sm"
+            disabled={busy || rejecting}
+            onClick={() => setRejecting(true)}
+          >
             <X className="h-3.5 w-3.5" />
             Reject
           </Button>
         </div>
       </div>
+
+      {rejecting ? (
+        <form
+          className="mt-4 flex max-w-2xl flex-wrap items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            reject.mutate();
+          }}
+        >
+          <Input
+            autoFocus
+            aria-label="Reason for rejecting (optional)"
+            placeholder="Why is this wrong? (optional)"
+            className="min-w-48 flex-1"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+          <Button type="submit" variant="danger" size="sm" disabled={busy}>
+            Reject hint
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => setRejecting(false)}
+          >
+            Cancel
+          </Button>
+        </form>
+      ) : null}
 
       {notes.map((note) => (
         <div

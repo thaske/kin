@@ -1,15 +1,14 @@
 import { getDb } from "../db/database";
-import {
-  type CreatedBy,
-  type ParentChildEdge,
-  type ParentChildType,
-  type Partnership,
-  type PartnershipType,
-  RELATIONSHIP_QUALIFIERS,
-  type RelatedPerson,
-  type RelationKind,
-  type RelationshipEvidence,
-  type RelationshipNoteInput,
+import type {
+  CreatedBy,
+  ParentChildEdge,
+  ParentChildType,
+  Partnership,
+  PartnershipType,
+  RelatedPerson,
+  RelationKind,
+  RelationshipEvidence,
+  RelationshipNoteInput,
 } from "../shared/types";
 import { requireNote, withAttachments } from "./notes";
 import { requirePerson } from "./people";
@@ -21,7 +20,6 @@ import {
   VALID_CREATED_BY,
 } from "./validation";
 
-const VALID_QUALIFIERS = new Set(RELATIONSHIP_QUALIFIERS);
 const VALID_PC_TYPES = new Set<ParentChildType>([
   "unspecified",
   "biological",
@@ -139,16 +137,19 @@ export function isAncestorOf(ancestorId: number, personId: number): boolean {
   return row?.found === 1;
 }
 
-/** An agent's link never replaces an existing one of another type. */
+/**
+ * Biological unless told otherwise. An existing link keeps its type unless a
+ * known one is given, and an agent can never replace it.
+ */
 export function addParentChild(
   parentId: number,
   childId: number,
-  type: ParentChildType = "unspecified",
+  type?: ParentChildType,
   createdBy: CreatedBy = "user",
 ): void {
   if (parentId === childId)
     throw new Error("A person cannot be their own parent.");
-  assertOneOf(type, VALID_PC_TYPES, "parent_child type");
+  if (type) assertOneOf(type, VALID_PC_TYPES, "parent_child type");
   assertOneOf(createdBy, VALID_CREATED_BY, "created_by");
   requirePerson(parentId, "Parent");
   requirePerson(childId, "Child");
@@ -175,9 +176,15 @@ export function addParentChild(
       `INSERT INTO parent_child (parent_id, child_id, type, created_by)
        VALUES (?, ?, ?, ?)
        ON CONFLICT(parent_id, child_id) DO UPDATE SET type = excluded.type, created_by = excluded.created_by
-       WHERE excluded.type != 'unspecified'`,
+       WHERE ?`,
     )
-    .run(parentId, childId, type, createdBy);
+    .run(
+      parentId,
+      childId,
+      type ?? "biological",
+      createdBy,
+      type !== undefined && type !== "unspecified",
+    );
 }
 
 export function removeParentChild(parentId: number, childId: number): void {
@@ -305,35 +312,26 @@ function relationshipKey(
 }
 
 export function linkNoteToRelationship(input: RelationshipNoteInput): void {
-  const {
-    person_id,
-    relative_id,
-    relation,
-    note_id,
-    qualifier = "context",
-  } = input;
-  assertOneOf(qualifier, VALID_QUALIFIERS, "qualifier");
+  const { person_id, relative_id, relation, note_id } = input;
   const db = getDb();
   db.transaction(() => {
     requireNote(note_id);
     const link = requireRelationship(person_id, relative_id, relation);
     const result = db
       .query(`INSERT INTO relationship_notes
-      (parent_id, child_id, partnership_id, sibling_a_id, sibling_b_id, note_id, qualifier, explanation)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      (parent_id, child_id, partnership_id, sibling_a_id, sibling_b_id, note_id, explanation)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT DO UPDATE SET explanation = COALESCE(relationship_notes.explanation, excluded.explanation)
-      WHERE (? IS NULL OR relationship_notes.qualifier = excluded.qualifier)
-        AND (relationship_notes.explanation IS NULL OR excluded.explanation IS NULL OR relationship_notes.explanation = excluded.explanation)`)
+      WHERE relationship_notes.explanation IS NULL OR excluded.explanation IS NULL
+        OR relationship_notes.explanation = excluded.explanation`)
       .run(
         ...relationshipKey(person_id, relation, link),
         note_id,
-        qualifier,
         cleanText(input.explanation),
-        input.qualifier ?? null,
       );
     if (!result.changes)
       throw new Error(
-        "This note is already linked with a different explanation or qualifier.",
+        "This note is already linked with a different explanation.",
       );
   })();
 }
@@ -348,7 +346,7 @@ export function getRelativesWithEvidence(
 ): RelatedPerson[] {
   const relatives = relativesByKind[relation](personId);
   const notes = getDb().query<RelationshipEvidence, (number | null)[]>(
-    `SELECT rn.id AS link_id, rn.qualifier, rn.explanation, n.*
+    `SELECT rn.id AS link_id, rn.explanation, n.*
      FROM relationship_notes rn JOIN notes n ON n.id = rn.note_id
      WHERE (rn.parent_id = ? AND rn.child_id = ?) OR rn.partnership_id = ?
         OR (rn.sibling_a_id = ? AND rn.sibling_b_id = ?)

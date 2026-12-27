@@ -25,7 +25,6 @@ function stageSnapshot(dir: string): void {
     }
     const references = db.query<{ path: string | null }, []>(`
       SELECT photo_path AS path FROM people
-      UNION ALL SELECT file_path FROM notes
       UNION ALL SELECT file_path FROM attachments
     `);
     for (const { path } of references.iterate()) {

@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS people (
 CREATE TABLE IF NOT EXISTS parent_child (
   parent_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
   child_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
-  type TEXT DEFAULT 'unspecified' CHECK (type IN ('unspecified', 'biological', 'adoptive', 'step')),
+  type TEXT DEFAULT 'biological' CHECK (type IN ('unspecified', 'biological', 'adoptive', 'step')),
   created_by TEXT DEFAULT 'user' CHECK (created_by IN ('user', 'agent')),
   PRIMARY KEY (parent_id, child_id),
   CHECK (parent_id != child_id)
@@ -58,32 +58,17 @@ CREATE TABLE IF NOT EXISTS notes (
   category TEXT CHECK (category IN ('source', 'memory', 'research', 'story')),
   kind TEXT DEFAULT 'hearsay' CHECK (kind IN ('hearsay', 'lead', 'evidence')),
   status TEXT DEFAULT 'inbox' CHECK (status IN ('inbox', 'researching', 'processed', 'disproved')),
-  file_path TEXT,
   created_at TEXT DEFAULT (datetime('now'))
-);
-
--- Preserve bookmarks when a note has been consolidated into a profile or source.
-CREATE TABLE IF NOT EXISTS note_redirects (
-  old_id INTEGER PRIMARY KEY,
-  person_id INTEGER REFERENCES people(id) ON DELETE CASCADE,
-  note_id INTEGER REFERENCES notes(id) ON DELETE CASCADE,
-  CHECK ((person_id IS NULL) <> (note_id IS NULL)),
-  CHECK (old_id != note_id)
 );
 
 CREATE TABLE IF NOT EXISTS attachments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
-  file_path TEXT NOT NULL UNIQUE,
-  original_name TEXT NOT NULL
+  file_path TEXT NOT NULL,
+  original_name TEXT NOT NULL,
+  UNIQUE (note_id, file_path)
 );
 CREATE INDEX IF NOT EXISTS idx_attachments_note_id ON attachments(note_id);
-
--- Old databases only know the stored filename. Shared paths still work via notes.file_path.
-INSERT OR IGNORE INTO attachments(note_id, file_path, original_name)
-SELECT id, file_path, file_path FROM notes n
-WHERE file_path IS NOT NULL AND file_path != ''
-  AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.file_path = n.file_path);
 
 CREATE TABLE IF NOT EXISTS facts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -107,7 +92,6 @@ CREATE TABLE IF NOT EXISTS relationship_notes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
   explanation TEXT,
-  qualifier TEXT NOT NULL DEFAULT 'context' CHECK (qualifier IN ('context', 'supports', 'questions')),
   parent_id INTEGER,
   child_id INTEGER,
   partnership_id INTEGER REFERENCES partnerships(id) ON DELETE CASCADE,
@@ -128,14 +112,6 @@ CREATE TABLE IF NOT EXISTS fact_notes (
   fact_id INTEGER NOT NULL REFERENCES facts(id) ON DELETE CASCADE,
   note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
   PRIMARY KEY (fact_id, note_id)
-);
-
--- Undo uses the original proposal, never the mutable text of a research note.
-CREATE TABLE IF NOT EXISTS rejected_proposals (
-  fact_id INTEGER PRIMARY KEY,
-  person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
-  archive_note_id INTEGER NOT NULL UNIQUE REFERENCES notes(id) ON DELETE CASCADE,
-  snapshot TEXT NOT NULL
 );
 
 -- Secondary indexes for foreign-key lookups and hot queries
@@ -187,7 +163,6 @@ SELECT
   n.kind,
   n.category,
   n.status,
-  n.file_path,
   n.created_at,
   GROUP_CONCAT(TRIM(p.first_name || ' ' || COALESCE(p.last_name, '')), ', ') AS tagged_people
 FROM notes n

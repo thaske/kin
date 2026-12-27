@@ -32,6 +32,62 @@ test("NoteBody formats Markdown without activating HTML, scripts or remote image
   expect(html).toContain("&lt;img");
 });
 
+test("a file shared by several old notes stays attached to each", () => {
+  const dir = mkdtempSync(join(tmpdir(), "kin-shared-files-"));
+  try {
+    const run = (code: string) => {
+      const child = Bun.spawnSync(
+        [
+          process.execPath,
+          "-e",
+          `const { getDb } = await import(${JSON.stringify(join(import.meta.dir, "db/database.ts"))});
+           const db = getDb(); ${code}`,
+        ],
+        { env: { ...process.env, KIN_DATA_DIR: dir } },
+      );
+      expect(child.stderr.toString()).toBe("");
+      expect(child.exitCode).toBe(0);
+      return child.stdout.toString();
+    };
+    run(
+      `db.exec("INSERT INTO notes (id, body) VALUES (1, 'a'), (2, 'b'), (3, 'c')")`,
+    );
+    const old = new Database(join(dir, "family.db"));
+    old.exec(`DROP TABLE attachments;
+      CREATE TABLE attachments (id INTEGER PRIMARY KEY AUTOINCREMENT,
+        note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+        file_path TEXT NOT NULL UNIQUE, original_name TEXT NOT NULL);
+      INSERT INTO attachments VALUES (7, 1, 'x.pdf', 'Letter.pdf');
+      ALTER TABLE notes ADD COLUMN file_path TEXT;
+      UPDATE notes SET file_path = 'x.pdf' WHERE id IN (1, 2);`);
+    old.close();
+    for (let i = 0; i < 2; i++) {
+      const out = run(`console.log(JSON.stringify({
+        files: db.query("SELECT * FROM attachments ORDER BY note_id").all(),
+        columns: db.query("SELECT name FROM pragma_table_info('notes')").all().map((c) => c.name),
+      }));`);
+      const { files, columns } = JSON.parse(out);
+      expect(files).toEqual([
+        {
+          id: 7,
+          note_id: 1,
+          file_path: "x.pdf",
+          original_name: "Letter.pdf",
+        },
+        {
+          id: expect.any(Number),
+          note_id: 2,
+          file_path: "x.pdf",
+          original_name: "Letter.pdf",
+        },
+      ]);
+      expect(columns).not.toContain("file_path");
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("legacy note paths survive migration and repeated startup", () => {
   const dir = mkdtempSync(join(tmpdir(), "kin-legacy-notes-"));
   try {
@@ -61,7 +117,6 @@ test("legacy note paths survive migration and repeated startup", () => {
         body: "[A](/people/ada-reed) [B](/people/ada-reed-1900) [external](https://example.org/people/1) [missing](/people/99)",
         category: null,
         kind: "lead",
-        file_path: "old.pdf",
         attachments: [
           { id: 1, note_id: 1, original_name: "old.pdf", file_path: "old.pdf" },
         ],

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { NOTE_CATEGORIES, RELATIONSHIP_QUALIFIERS } from "../shared/types";
+import { NOTE_CATEGORIES } from "../shared/types";
 
 /** Shapes of API input. The domain layer still checks what the values mean. */
 const text = z.string().nullish();
@@ -39,6 +39,7 @@ export const addRelativeSchema = z.object({
   start_date: text,
   end_date: text,
   other_parent_id: idSchema.nullish(),
+  same_parents: z.boolean().optional(),
 });
 
 export const relationshipNoteSchema = z.object({
@@ -46,7 +47,6 @@ export const relationshipNoteSchema = z.object({
   relative_id: idSchema,
   relation: z.enum(["parent", "child", "partner", "sibling"]),
   note_id: idSchema,
-  qualifier: z.enum(RELATIONSHIP_QUALIFIERS).optional(),
   explanation: text,
 });
 
@@ -85,7 +85,6 @@ export const updateFactSchema = z
   .partial();
 export const linkNoteSchema = z.object({ note_id: idSchema });
 
-export const attachmentIdSchema = z.coerce.number().int().nonnegative();
 export const noteFilterSchema = z.object({
   status: noteStatus.optional(),
   kind: noteKind.optional(),
@@ -119,6 +118,8 @@ export const updateNoteSchema = z
   })
   .partial();
 export const tagPersonSchema = z.object({ person_id: idSchema });
+
+export const rejectSchema = z.object({ reason: text });
 
 export const approveSchema = z.object({
   confidence: z.enum(["unverified", "likely"]).optional(),

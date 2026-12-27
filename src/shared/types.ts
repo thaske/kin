@@ -34,16 +34,8 @@ export interface PersonSummary extends Person {
   note_count: number;
 }
 
-export const RELATIONSHIP_QUALIFIERS = [
-  "context",
-  "supports",
-  "questions",
-] as const;
-export type RelationshipQualifier = (typeof RELATIONSHIP_QUALIFIERS)[number];
-
 export interface RelationshipEvidence extends Note {
   link_id: number;
-  qualifier: RelationshipQualifier;
   explanation: string | null;
 }
 
@@ -52,7 +44,6 @@ export interface RelationshipNoteInput {
   relative_id: number;
   relation: RelationKind;
   note_id: number;
-  qualifier?: RelationshipQualifier;
   explanation?: string | null;
 }
 
@@ -97,7 +88,6 @@ export interface Note {
   category: NoteCategory | null;
   attachments: Attachment[];
   status: NoteStatus;
-  file_path: string | null;
   created_at: string;
 }
 
