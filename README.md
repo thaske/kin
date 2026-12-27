@@ -1,6 +1,6 @@
 # Kin
 
-Local family tree app with full MCP support.
+Kin is a minimal, local family tree app that you can access fully via MCP.
 
 Data is stored locally in a SQLite database and an uploads folder (`data/`).
 
@@ -16,7 +16,7 @@ Connect an AI agent via MCP to research for you and review changes in the browse
 - Review queue: see proposed facts with their evidence
 - GEDCOM & backups: import and export GEDCOM files (`.ged`), download backups of your data
 
-## Quick start
+## Getting started
 
 Requires [Bun](https://bun.sh).
 
