@@ -9,6 +9,12 @@ import {
 import { extractGedcomFromBuffer, importGedcom } from "../../domain/gedcom";
 import { exportGedcom } from "../../domain/gedcom-export";
 import {
+  createHypothesis,
+  listHypotheses,
+  resolveHypothesis,
+  updateHypothesis,
+} from "../../domain/hypotheses";
+import {
   addNote,
   deleteNote,
   getNoteById,
@@ -66,6 +72,7 @@ import {
   addRelativeSchema,
   approveSchema,
   changeParentTypeSchema,
+  createHypothesisSchema,
   createPersonSchema,
   idSchema,
   importSchema,
@@ -75,9 +82,11 @@ import {
   peopleQuerySchema,
   rejectSchema,
   relationshipNoteSchema,
+  resolveHypothesisSchema,
   selfSchema,
   tagPersonSchema,
   updateFactSchema,
+  updateHypothesisSchema,
   updateNoteSchema,
   updatePartnershipSchema,
   updatePersonSchema,
@@ -245,6 +254,25 @@ function registerRelationshipsApi(api: Hono): void {
   api.delete("/people/:id/partners/:partnershipId", (c) => {
     removePartnership(idParam(c, "partnershipId"));
     return c.json({ ok: true });
+  });
+}
+
+function registerHypothesesApi(api: Hono): void {
+  api.get("/hypotheses", (c) => c.json(listHypotheses()));
+
+  api.post("/hypotheses", async (c) => {
+    const input = createHypothesisSchema.parse(await c.req.json());
+    return c.json(createHypothesis(input), 201);
+  });
+
+  api.put("/hypotheses/:id", async (c) => {
+    const input = updateHypothesisSchema.parse(await c.req.json());
+    return c.json(updateHypothesis(idParam(c), input));
+  });
+
+  api.post("/hypotheses/:id/resolve", async (c) => {
+    const input = resolveHypothesisSchema.parse(await c.req.json());
+    return c.json(resolveHypothesis(idParam(c), input));
   });
 }
 
@@ -426,6 +454,7 @@ export function createApiRoutes(): Hono {
   registerPeopleApi(api);
   registerSelfApi(api);
   registerRelationshipsApi(api);
+  registerHypothesesApi(api);
   registerFactsApi(api);
   registerNotesApi(api);
   registerReviewApi(api);

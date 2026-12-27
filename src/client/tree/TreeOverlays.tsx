@@ -4,6 +4,7 @@ import {
   HelpCircle,
   Home,
   Leaf,
+  Lightbulb,
   Maximize2,
   Minus,
   Plus,
@@ -13,12 +14,26 @@ import { useState } from "react";
 import { Button } from "../components/ui/primitives";
 import { cn } from "../lib/utils";
 
+interface HypothesesEntry {
+  open: number;
+  error: Error | null;
+  /** Opens the list, or loads it again after an error. */
+  onOpen: () => void;
+}
+
+function hypothesesLabel({ open, error }: HypothesesEntry) {
+  if (error) return "Retry loading hypotheses";
+  return open ? `Hypotheses, ${open} open` : "Hypotheses";
+}
+
 /** Phones get one short row in place of the trays below; a pinch zooms. */
 export function MobileTreeBar({
   onBack,
   onHome,
   onFit,
+  hypotheses,
 }: {
+  hypotheses: HypothesesEntry;
   onBack?: () => void;
   onHome?: () => void;
   onFit: () => void;
@@ -44,6 +59,17 @@ export function MobileTreeBar({
           </Button>
         ) : null,
       )}
+      <Button
+        variant="ghost"
+        className="h-10 min-w-11 justify-center gap-1 rounded-xl px-2 text-xs"
+        onClick={hypotheses.onOpen}
+        aria-label={hypothesesLabel(hypotheses)}
+      >
+        <Lightbulb className="h-4 w-4" />
+        {hypotheses.open ? (
+          <span className="font-semibold tabular-nums">{hypotheses.open}</span>
+        ) : null}
+      </Button>
     </div>
   );
 }
@@ -54,7 +80,9 @@ export function TreeStatusTray({
   peopleCount,
   inspectorOpen,
   onHome,
+  hypotheses,
 }: {
+  hypotheses: HypothesesEntry;
   visibleCount: number;
   peopleCount: number;
   inspectorOpen: boolean;
@@ -89,6 +117,10 @@ export function TreeStatusTray({
             <div className="flex items-center gap-2">
               <span className="h-0.5 w-6 border-t-2 border-dashed border-union inline-block" />
               <span>Partner</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="w-6 border-t-[3px] border-dotted border-status-researching" />
+              <span>Hypothesis</span>
             </div>
             <div className="flex items-center gap-2">
               <svg
@@ -137,6 +169,25 @@ export function TreeStatusTray({
           >
             <HelpCircle className="h-3.5 w-3.5" />
             <span>Legend</span>
+          </button>
+          <span className="text-line-strong mx-1">|</span>
+          <button
+            type="button"
+            onClick={hypotheses.onOpen}
+            aria-label={hypothesesLabel(hypotheses)}
+            title={hypotheses.error?.message ?? "Connections not yet proven"}
+            className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 hover:bg-hover hover:text-ink cursor-pointer"
+          >
+            <Lightbulb className="h-3.5 w-3.5" />
+            {/* The tray has to fit beside the controls on a tablet. */}
+            <span className="max-lg:hidden">
+              {hypotheses.error ? "Retry hypotheses" : "Hypotheses"}
+            </span>
+            {hypotheses.open ? (
+              <span className="font-semibold text-ink tabular-nums">
+                {hypotheses.open}
+              </span>
+            ) : null}
           </button>
         </div>
       </div>

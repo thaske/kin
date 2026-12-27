@@ -61,6 +61,40 @@ CREATE TABLE IF NOT EXISTS notes (
   created_at TEXT DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS hypotheses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  relative_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  relation TEXT NOT NULL CHECK (relation IN ('parent', 'sibling', 'partner', 'same_person', 'relative', 'ancestor')),
+  confidence TEXT NOT NULL CHECK (confidence IN ('low', 'medium', 'high')),
+  support TEXT NOT NULL CHECK (trim(support) != ''),
+  conflicts TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'confirmed', 'rejected')),
+  version INTEGER NOT NULL DEFAULT 1,
+  CHECK (person_id != relative_id)
+);
+-- Preserve the author's perspective, but count symmetric proposals only once.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_hypotheses_pair ON hypotheses (
+  relation,
+  CASE WHEN relation IN ('parent', 'ancestor') THEN person_id ELSE min(person_id, relative_id) END,
+  CASE WHEN relation IN ('parent', 'ancestor') THEN relative_id ELSE max(person_id, relative_id) END
+);
+CREATE INDEX IF NOT EXISTS idx_hypotheses_person ON hypotheses(person_id);
+CREATE INDEX IF NOT EXISTS idx_hypotheses_relative ON hypotheses(relative_id);
+
+CREATE TABLE IF NOT EXISTS hypothesis_notes (
+  hypothesis_id INTEGER NOT NULL REFERENCES hypotheses(id) ON DELETE CASCADE,
+  note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+  PRIMARY KEY (hypothesis_id, note_id)
+);
+CREATE INDEX IF NOT EXISTS idx_hypothesis_notes_note ON hypothesis_notes(note_id);
+
+-- A cascading evidence removal must invalidate an outstanding confirmation.
+CREATE TRIGGER IF NOT EXISTS notes_hypotheses_bd BEFORE DELETE ON notes BEGIN
+  UPDATE hypotheses SET version = version + 1
+  WHERE id IN (SELECT hypothesis_id FROM hypothesis_notes WHERE note_id = old.id);
+END;
+
 CREATE TABLE IF NOT EXISTS attachments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,

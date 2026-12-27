@@ -4,6 +4,11 @@ import { z } from "zod";
 import { getDb } from "./db/database";
 import { linkFactToNote, proposeFact } from "./domain/facts";
 import {
+  createHypothesis,
+  listHypotheses,
+  updateHypothesis,
+} from "./domain/hypotheses";
+import {
   addNote,
   excerpt,
   extendNote,
@@ -31,6 +36,10 @@ import { addRelative } from "./domain/relatives";
 import { getPendingReview, withdrawProposedFact } from "./domain/review";
 import { getTreeData } from "./domain/tree";
 import {
+  HYPOTHESIS_CONFIDENCES,
+  HYPOTHESIS_RELATIONS,
+} from "./shared/hypotheses";
+import {
   type InboxNote,
   NOTE_CATEGORIES,
   type Note,
@@ -47,7 +56,7 @@ const INSTRUCTIONS = `Kin is the user's family tree and genealogy research.
 - Start with get_tree: self_id is the user, if they have said who they are.
 - Empty fields are left out of results. Lists show note excerpts; read only the full notes you need with get_note, a few at a time.
 - Search with list_people before adding someone, so nobody is added twice.
-- People and links you add go live at once, marked as made by an agent. Add them only when the evidence supports it; otherwise write a note.
+- People and links you add go live at once, marked as made by an agent. Add them only when the evidence supports it; otherwise write a note and use create_hypothesis for plausible connections between existing people. Hypotheses are not family links. Check list_hypotheses first; never resubmit a rejected connection. Only the user reviews hypotheses.
 - Cite existing relationships with link_note_to_relationship. Parents are biological unless you give another parent_type; use unspecified when the source leaves it unclear. Never infer parents from sibling links.
 - Fill blanks normally. Only correct names, gender, bio or relationship types at the user's explicit request. Read the profile first and pass exact previous values in expected. If stale, stop and reassess. Use create_backup before bulk edits.
 - Suggest a different birth or death date with propose_fact, using type "birth" or "death".
@@ -631,6 +640,44 @@ export function createMcpServer(): McpServer {
         "Get everyone in the tree with all parent-child links and partnerships, and self_id, the person who is the user (left out if unknown). Parent links are biological, links are made by the user, and counts are 0 unless shown.",
     },
     toolHandler(() => readTree()),
+  );
+
+  const hypothesis = z
+    .object({
+      person_id: id,
+      relative_id: id,
+      relation: z
+        .enum(HYPOTHESIS_RELATIONS)
+        .describe("Proposed role of relative_id in person_id's family"),
+      confidence: z.enum(HYPOTHESIS_CONFIDENCES),
+      support: z.string().trim().min(1),
+      conflicts: z.string(),
+      note_ids: z.array(id),
+    })
+    .strict();
+  registerTypedTool(
+    "list_hypotheses",
+    "Inspect possible connections and review decisions, optionally for one person. Not established relationships.",
+    z.object({ person_id: id.optional() }),
+    ({ person_id }) =>
+      listHypotheses().filter(
+        (h) =>
+          !person_id ||
+          h.person_id === person_id ||
+          h.relative_id === person_id,
+      ),
+  );
+  registerTypedTool(
+    "create_hypothesis",
+    "Show an unconfirmed connection on the tree for review, without changing family links. Cite notes and explain contrary evidence.",
+    hypothesis,
+    (input) => createHypothesis(input),
+  );
+  registerTypedTool(
+    "update_hypothesis",
+    "Revise an open hypothesis with new evidence. Supply all fields and the latest version from list_hypotheses.",
+    hypothesis.extend({ id, version: id }),
+    ({ id, ...input }) => updateHypothesis(id, input),
   );
 
   registerTypedTool(

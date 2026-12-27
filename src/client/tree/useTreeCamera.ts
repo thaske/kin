@@ -27,6 +27,8 @@ const ANIMATION_MS = 300;
 const CLICK_SLOP_PX = 3;
 const FIT_PADDING_PX = 110;
 const INSPECTOR_WIDTH_PX = 390;
+/** Zoomed out further than this, names on cards are hard to read. */
+const READABLE_SCALE = 0.7;
 /** Below this the inspector covers most of the tree, so nothing avoids it. */
 const INSPECTOR_BESIDE_TREE_PX = 900;
 
@@ -181,6 +183,35 @@ export function useTreeCamera(
         right: CARD_INSETS.right + inspectorInset(width),
       });
       if (next !== cameraRef.current) animateTo(next);
+    },
+    [animateTo],
+  );
+
+  /** Shows cards together, zooming out only if they would not otherwise fit. */
+  const showTogether = useCallback(
+    (cards: Point[]) => {
+      const el = containerRef.current;
+      if (!el || cards.length === 0) return;
+      const left = CARD_INSETS.left;
+      const top = CARD_INSETS.top;
+      const width = el.clientWidth - left - CARD_INSETS.right;
+      const height = el.clientHeight - top - CARD_INSETS.bottom;
+      const xs = cards.map((card) => card.x);
+      const ys = cards.map((card) => card.y);
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      const minY = Math.min(...ys);
+      const maxY = Math.max(...ys);
+      const scale = Math.min(
+        Math.max(cameraRef.current.scale, READABLE_SCALE),
+        width / (maxX - minX + NODE_WIDTH * 2),
+        height / (maxY - minY + NODE_HEIGHT * 2),
+      );
+      animateTo({
+        x: left + width / 2 - ((minX + maxX) / 2) * scale,
+        y: top + height / 2 - ((minY + maxY) / 2) * scale,
+        scale,
+      });
     },
     [animateTo],
   );
@@ -352,6 +383,7 @@ export function useTreeCamera(
     zoomBy,
     centerOn,
     bringIntoView,
+    showTogether,
     anchorNode,
     revealSlotOf,
     pointerHandlers: {

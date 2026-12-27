@@ -1,6 +1,7 @@
 export * from "./facts";
 export * from "./gedcom";
 export * from "./gedcom-export";
+export * from "./hypotheses";
 export * from "./notes";
 export * from "./people";
 export * from "./profile";

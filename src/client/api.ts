@@ -1,3 +1,4 @@
+import type { Hypothesis, HypothesisInput } from "../shared/hypotheses";
 import type {
   Fact,
   FactConfidence,
@@ -137,6 +138,17 @@ function jsonRequest<T>(
 
 export const api = {
   getTree: () => request<TreeData>("/api/tree"),
+  listHypotheses: () => request<Hypothesis[]>("/api/hypotheses"),
+  createHypothesis: (input: HypothesisInput) =>
+    jsonRequest<Hypothesis>("/api/hypotheses", "POST", input),
+  updateHypothesis: (
+    id: number,
+    input: HypothesisInput & { version: number },
+  ) => jsonRequest<Hypothesis>(`/api/hypotheses/${id}`, "PUT", input),
+  resolveHypothesis: (
+    id: number,
+    input: Pick<Hypothesis, "status" | "version">,
+  ) => jsonRequest<Hypothesis>(`/api/hypotheses/${id}/resolve`, "POST", input),
 
   listPeople: (query: PeopleQuery & PageQuery, signal?: AbortSignal) =>
     request<Page<PersonSummary> & { everyone: number }>(

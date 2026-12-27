@@ -331,6 +331,7 @@ export function Dialog({
   onClose,
   title,
   subtitle,
+  action,
   children,
   maxWidth = "max-w-md",
 }: {
@@ -338,6 +339,8 @@ export function Dialog({
   onClose: () => void;
   title: string;
   subtitle?: string;
+  /** Sits beside the close button, so it stays put while the body scrolls. */
+  action?: ReactNode;
   children: ReactNode;
   maxWidth?: string;
 }) {
@@ -361,15 +364,18 @@ export function Dialog({
               </span>
             ) : null}
           </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7"
-            onClick={onClose}
-            aria-label="Close"
-          >
-            <X className="h-3.5 w-3.5" />
-          </Button>
+          <div className="flex shrink-0 items-center gap-1">
+            {action}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7"
+              onClick={onClose}
+              aria-label="Close"
+            >
+              <X className="h-3.5 w-3.5" />
+            </Button>
+          </div>
         </div>
         <div className="max-h-[80vh] overflow-y-auto p-3">{children}</div>
       </div>

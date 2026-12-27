@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Upload, UserPlus } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Hypothesis } from "../../shared/hypotheses";
 import type { Gender } from "../../shared/types";
 import { api } from "../api";
 import { AddRelativeDialog } from "../components/AddRelativeDialog";
@@ -9,6 +10,12 @@ import { NoteDialog } from "../components/NoteDialog";
 import { Button, LoadError } from "../components/ui/primitives";
 import { toastError } from "../lib/toast";
 import { cn, fullName } from "../lib/utils";
+import { HypothesisDialog } from "../tree/HypothesisDialog";
+import { HypothesisLayer } from "../tree/HypothesisLayer";
+import {
+  type HypothesisFilter,
+  layoutHypotheses,
+} from "../tree/hypothesisLayout";
 import {
   computeTreeLayout,
   type LayoutNode,
@@ -16,6 +23,7 @@ import {
   type TreeLayout,
 } from "../tree/layout";
 import { PersonInspectorSheet } from "../tree/PersonInspectorSheet";
+import { connectedHypotheses, revealHypothesis } from "../tree/reveal";
 import {
   getLineageIds,
   type TreeViewState,
@@ -39,6 +47,8 @@ import { useTreeCamera } from "../tree/useTreeCamera";
 import { useTreeFocus } from "../tree/useTreeFocus";
 import { getVisibleNodes, type Point } from "../tree/viewport";
 
+const NO_HYPOTHESES: Hypothesis[] = [];
+const FILTER_KEY = "kin:tree:hypotheses";
 const EMPTY_LAYOUT: TreeLayout = {
   nodes: [],
   parentSlots: [],
@@ -139,12 +149,47 @@ export function TreePage() {
     updateView,
   } = useTreeFocus(treeData);
 
-  const layout = useMemo(
+  const hypotheses = useQuery({
+    queryKey: ["hypotheses"],
+    queryFn: api.listHypotheses,
+  });
+  const items = hypotheses.data ?? NO_HYPOTHESES;
+  // A new object each time, so asking for the same one again moves the view.
+  const [revealed, setRevealed] = useState<{
+    item: Hypothesis;
+    chain: number[];
+  } | null>(null);
+  const [review, setReview] = useState<{ id: number | null } | null>(null);
+  const [filter, setFilter] = useState<HypothesisFilter>(() => {
+    const saved = localStorage.getItem(FILTER_KEY);
+    return saved === "off" || saved === "high" ? saved : "all";
+  });
+  // Include previews in the initial fit even when the tree query resolves first.
+  // Ordinary refetches and edits should not reset a user's pan or zoom.
+  const [filterRevision, setFilterRevision] = useState(0);
+  const documented = useMemo(
     () =>
       treeData && viewState
         ? computeTreeLayout(treeData, viewState)
         : EMPTY_LAYOUT,
     [treeData, viewState],
+  );
+  const overlay = useMemo(
+    () =>
+      layoutHypotheses(documented, peopleById, items, filter, revealed?.chain),
+    [documented, peopleById, items, filter, revealed],
+  );
+  const layout = useMemo(
+    () => ({ ...documented, bounds: overlay.bounds }),
+    [documented, overlay],
+  );
+  const focusId = viewState?.focusId;
+  const connected = useMemo(
+    () =>
+      treeData && focusId !== undefined
+        ? connectedHypotheses(treeData, focusId, items)
+        : new Set<number>(),
+    [treeData, focusId, items],
   );
   const lineage = useMemo(
     () =>
@@ -163,12 +208,49 @@ export function TreePage() {
     zoomBy,
     centerOn,
     bringIntoView,
+    showTogether,
     anchorNode,
     revealSlotOf,
     pointerHandlers,
-  } = useTreeCamera(layout, fitRequest, selectedId !== null, () =>
-    setSelectedId(null),
+  } = useTreeCamera(
+    layout,
+    fitRequest + filterRevision + Number(hypotheses.isFetched),
+    selectedId !== null,
+    () => {
+      setSelectedId(null);
+      setRevealed(null);
+    },
   );
+
+  /** Brings a hypothesis into the current tree instead of redrawing it. */
+  function showHypothesis(item: Hypothesis) {
+    if (!treeData || !viewState) return;
+    const found = revealHypothesis(treeData, viewState, item, items);
+    if (!found) {
+      toastError("No branch of this tree leads to that hypothesis.");
+      return;
+    }
+    setReview(null);
+    setSelectedId(null);
+    if (found.view !== viewState) {
+      const focus = layout.nodes.find((n) => n.personId === viewState.focusId);
+      if (focus) anchorNode(focus);
+      updateView(() => found.view);
+    }
+    setRevealed({ item, chain: found.chain });
+  }
+
+  // Runs on the render that has the opened branches, not on later edits.
+  const shownRef = useRef<typeof revealed>(null);
+  useEffect(() => {
+    if (!revealed || shownRef.current === revealed) return;
+    shownRef.current = revealed;
+    const cards = [revealed.item.person_id, revealed.item.relative_id].flatMap(
+      (id) => layout.positions.get(id) ?? overlay.candidates.get(id) ?? [],
+    );
+    // Waits a frame so it starts from where the anchoring above left the view.
+    requestAnimationFrame(() => showTogether(cards));
+  }, [revealed, layout, overlay, showTogether]);
 
   /**
    * Selects someone, re-centring the tree if they are not currently shown.
@@ -248,6 +330,13 @@ export function TreePage() {
         )}
       >
         <TreeEdgesSvg layout={layout} lineage={lineage} scale={camera.scale} />
+        <HypothesisLayer
+          overlay={overlay}
+          people={peopleById}
+          lineage={lineage}
+          revealedId={revealed?.item.id ?? null}
+          onReview={(id) => setReview({ id })}
+        />
         {layout.parentSlots.map((slot) => {
           const child = peopleById.get(slot.childId);
           return child ? (
@@ -294,8 +383,28 @@ export function TreePage() {
     );
   }
 
+  const hypothesesEntry = {
+    open: items.filter((item) => item.status === "open").length,
+    error: hypotheses.error,
+    onOpen: () => {
+      if (hypotheses.error) void hypotheses.refetch();
+      else setReview({ id: null });
+    },
+  };
   const goHome =
-    defaultFocusId !== null ? () => centerTreeOn(defaultFocusId) : undefined;
+    defaultFocusId !== null
+      ? () => {
+          // One step from home, take that step rather than repeat it in the trail.
+          const step = history
+            ? [history.index - 1, history.index + 1].find(
+                (i) => history.entries[i]?.focusId === defaultFocusId,
+              )
+            : undefined;
+          const atHome = viewState?.focusId === defaultFocusId;
+          if (step !== undefined && !atHome) jumpTo(step);
+          else centerTreeOn(defaultFocusId);
+        }
+      : undefined;
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden tree-dot-grid select-none">
@@ -307,6 +416,23 @@ export function TreePage() {
         {renderCanvas()}
       </div>
 
+      {review && (
+        <HypothesisDialog
+          items={items}
+          initialId={review.id}
+          personId={selectedId ?? viewState?.focusId ?? null}
+          people={peopleById}
+          filter={filter}
+          onFilter={(value) => {
+            localStorage.setItem(FILTER_KEY, value);
+            setFilter(value);
+            setFilterRevision((revision) => revision + 1);
+          }}
+          onClose={() => setReview(null)}
+          connected={connected}
+          onReveal={showHypothesis}
+        />
+      )}
       <TreeBreadcrumbs
         history={history}
         peopleById={peopleById}
@@ -316,7 +442,8 @@ export function TreePage() {
         onJump={jumpTo}
       />
       <TreeStatusTray
-        visibleCount={layout.positions.size}
+        hypotheses={hypothesesEntry}
+        visibleCount={layout.positions.size + overlay.candidates.size}
         peopleCount={peopleById.size}
         inspectorOpen={selectedId !== null}
         onHome={goHome}
@@ -324,6 +451,7 @@ export function TreePage() {
       {/* On a phone the inspector covers the tree, and this with it. */}
       {selectedId === null ? (
         <MobileTreeBar
+          hypotheses={hypothesesEntry}
           onBack={
             history && history.index > 0
               ? () => jumpTo(history.index - 1)

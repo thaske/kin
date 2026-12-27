@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  HYPOTHESIS_CONFIDENCES,
+  HYPOTHESIS_RELATIONS,
+  HYPOTHESIS_STATUSES,
+} from "../shared/hypotheses";
 import { NOTE_CATEGORIES } from "../shared/types";
 
 /** Shapes of API input. The domain layer still checks what the values mean. */
@@ -77,6 +82,24 @@ export const addPartnerSchema = z.object({
   type: partnershipType.optional(),
   start_date: text,
   end_date: text,
+});
+
+const positiveInt = z.number().int().positive().safe();
+export const createHypothesisSchema = z.object({
+  person_id: positiveInt,
+  relative_id: positiveInt,
+  relation: z.enum(HYPOTHESIS_RELATIONS),
+  confidence: z.enum(HYPOTHESIS_CONFIDENCES),
+  support: z.string(),
+  conflicts: z.string(),
+  note_ids: z.array(positiveInt),
+});
+export const updateHypothesisSchema = createHypothesisSchema.extend({
+  version: positiveInt,
+});
+export const resolveHypothesisSchema = z.object({
+  version: positiveInt,
+  status: z.enum(HYPOTHESIS_STATUSES),
 });
 
 export const addFactSchema = z.object({
