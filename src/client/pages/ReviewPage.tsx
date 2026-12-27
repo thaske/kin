@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Leaf } from "lucide-react";
 import { api } from "../api";
-import { HintCard, NoHints } from "../components/HintCard";
+import { HintCard } from "../components/HintCard";
 import { LoadError } from "../components/ui/primitives";
 
 export function ReviewPage() {
@@ -12,41 +11,45 @@ export function ReviewPage() {
   const items = data?.items ?? [];
 
   return (
-    <main className="mx-auto max-w-4xl px-4 sm:px-6 pt-8">
-      <div className="flex items-center gap-2.5">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-leaf-wash text-leaf">
-          <Leaf className="h-4 w-4" />
-        </span>
-        <h1 className="text-2xl font-bold tracking-tight text-ink">Hints</h1>
-        {items.length > 0 ? (
-          <span className="rounded-full bg-leaf-wash px-2 py-0.5 text-xs font-medium tabular-nums text-leaf-dark">
-            {items.length}
-          </span>
-        ) : null}
+    <>
+      <div className="border-b border-line bg-page">
+        <h1 className="mx-auto flex max-w-4xl items-center gap-2.5 px-4 py-6 text-2xl font-bold tracking-tight text-ink sm:px-6">
+          Hints
+          {items.length > 0 ? (
+            <span className="text-sm font-normal tracking-normal tabular-nums text-ink-subtle">
+              {items.length}
+            </span>
+          ) : null}
+        </h1>
       </div>
 
-      <div className="mt-6 space-y-4">
+      <main className="mx-auto max-w-4xl px-4 pt-6 sm:px-6">
         {isPending ? (
-          <div className="rounded-2xl border border-line bg-white p-12 text-center text-sm text-ink-subtle">
+          <p className="py-12 text-center text-sm text-ink-subtle">
             Loading hints...
-          </div>
+          </p>
         ) : !data ? (
           <LoadError error={error} onRetry={refetch} />
         ) : items.length === 0 ? (
-          <NoHints />
+          <p className="py-12 text-center text-sm text-ink-muted">
+            No pending hints.
+          </p>
         ) : (
-          items.map((item) => (
-            <HintCard
-              key={item.fact_id}
-              factId={item.fact_id}
-              fact={item}
-              notes={item.notes}
-              vitals={item}
-              person={{ id: item.person_id, name: item.person_name }}
-            />
-          ))
+          <div className="divide-y divide-line-soft">
+            {items.map((item) => (
+              <HintCard
+                key={item.fact_id}
+                factId={item.fact_id}
+                fact={item}
+                notes={item.notes}
+                vitals={item}
+                person={{ id: item.person_id, name: item.person_name }}
+                flat
+              />
+            ))}
+          </div>
         )}
-      </div>
-    </main>
+      </main>
+    </>
   );
 }

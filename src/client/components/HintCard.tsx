@@ -1,19 +1,16 @@
 import { useMutation } from "@tanstack/react-query";
-import { Calendar, Check, Leaf, MapPin, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { formatDate } from "../../shared/dates";
-import type { Fact, Person } from "../../shared/types";
+import type { Fact, Note, Person } from "../../shared/types";
 import { api } from "../api";
 import { useUndoableRemoval } from "../lib/useUndoableRemoval";
 import { cn, formatFactType } from "../lib/utils";
+import { NoteDetails } from "./NoteDetails";
 import { Button, LinkedText } from "./ui/primitives";
 
-interface HintNote {
-  id: number;
-  title: string | null;
-  body?: string;
-  source?: string | null;
-}
+type HintNote = Pick<Note, "id" | "title"> &
+  Partial<Pick<Note, "body" | "source" | "kind" | "status">>;
 
 type Vitals = Pick<Person, "birth_date" | "death_date">;
 
@@ -78,49 +75,50 @@ export function HintCard({
     <article
       className={
         flat
-          ? "py-5 first:pt-0"
+          ? "py-6 first:pt-0"
           : "rounded-2xl border border-line bg-white p-5 shadow-2xs"
       }
     >
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div
+        className={cn(
+          "flex flex-wrap items-start justify-between gap-4",
+          flat && "md:flex-nowrap md:gap-8",
+        )}
+      >
         <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <Leaf className="h-4 w-4 text-leaf" />
+          <h2 className="flex flex-wrap items-baseline gap-x-2.5 text-sm">
             {person ? (
               <Link
                 to={`/people/${person.id}`}
-                className="text-base font-bold tracking-tight text-ink hover:text-leaf"
+                className="text-base font-semibold tracking-tight text-ink hover:text-leaf"
               >
                 {person.name}
               </Link>
             ) : null}
-            <span className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
+            <span className={person ? "text-ink-subtle" : "font-semibold"}>
               {formatFactType(fact.type)}
             </span>
-          </div>
-          <p className="mt-2 text-base font-medium text-ink [overflow-wrap:anywhere]">
+          </h2>
+          <p className="mt-1 text-sm text-ink [overflow-wrap:anywhere]">
             {fact.value}
           </p>
-          <div className="mt-1.5 flex flex-wrap gap-3 text-xs text-ink-subtle">
-            {fact.date ? (
-              <span className="inline-flex items-center gap-1">
-                <Calendar className="h-3.5 w-3.5" />
-                {formatDate(fact.date)}
-              </span>
-            ) : null}
-            {fact.place ? (
-              <span className="inline-flex items-center gap-1">
-                <MapPin className="h-3.5 w-3.5" />
-                {fact.place}
-              </span>
-            ) : null}
-          </div>
+          {fact.date || fact.place ? (
+            <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs leading-5 text-ink-subtle">
+              {fact.date ? <span>{formatDate(fact.date)}</span> : null}
+              {fact.place ? <span>{fact.place}</span> : null}
+            </div>
+          ) : null}
           {dateChange ? (
             <p className="mt-1.5 text-xs text-ink-muted">{dateChange}</p>
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          className={cn(
+            "flex flex-wrap items-center gap-2",
+            flat && "md:shrink-0",
+          )}
+        >
           <Button
             variant="primary"
             size="sm"
@@ -149,19 +147,14 @@ export function HintCard({
         <div
           key={note.id}
           className={cn(
-            "mt-4 text-xs text-ink-soft",
+            "mt-4 max-w-2xl text-xs text-ink-soft",
             !flat && "rounded-xl border border-line bg-panel p-3.5",
           )}
         >
-          <div className="font-semibold text-ink [overflow-wrap:anywhere]">
+          <h3 className="font-medium text-ink [overflow-wrap:anywhere]">
             {note.title || `Note #${note.id}`}
-            {note.source ? (
-              <span className="font-normal text-ink-subtle">
-                {" "}
-                — <LinkedText text={note.source} />
-              </span>
-            ) : null}
-          </div>
+          </h3>
+          <NoteDetails note={{ ...note, source: note.source ?? null }} />
           {note.body ? (
             <p className="mt-1 whitespace-pre-wrap leading-relaxed [overflow-wrap:anywhere]">
               <LinkedText text={note.body} />
@@ -170,16 +163,5 @@ export function HintCard({
         </div>
       ))}
     </article>
-  );
-}
-
-export function NoHints() {
-  return (
-    <div className="rounded-2xl border border-line bg-white p-14 text-center">
-      <Leaf className="mx-auto h-9 w-9 text-leaf-line" />
-      <p className="mt-3 text-sm font-medium text-ink-muted">
-        No pending hints.
-      </p>
-    </div>
   );
 }

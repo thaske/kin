@@ -5,7 +5,6 @@ import {
   useNavigate,
   useOutletContext,
 } from "react-router-dom";
-import { cn } from "../lib/utils";
 import { CommandSearch } from "./CommandSearch";
 import { ImportGedcomDialog } from "./ImportGedcomDialog";
 import { FloatingNavPill, TopNavBar } from "./NavigationChrome";
@@ -34,8 +33,6 @@ export function AppLayout() {
   >(null);
   const [revealId, setRevealId] = useState<number | null>(null);
   const clearReveal = useCallback(() => setRevealId(null), []);
-  // Pages are flat text on white, except Hints, which sets cards on a tint.
-  const onHints = pathname.startsWith("/review");
   const onTree = pathname === "/" || pathname === "/tree";
 
   useEffect(() => {
@@ -71,9 +68,7 @@ export function AppLayout() {
           <Outlet context={actions} />
         </>
       ) : (
-        <div
-          className={cn("min-h-screen pb-16", onHints ? "bg-page" : "bg-white")}
-        >
+        <div className="min-h-screen bg-white pb-16">
           <TopNavBar
             onOpenSearch={openSearch}
             onAddPerson={actions.addPerson}
