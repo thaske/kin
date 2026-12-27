@@ -4,9 +4,9 @@ import remarkGfm from "remark-gfm";
 import { GFM_OPTIONS } from "../lib/notePreview";
 
 // Notes quote outside sources, so raw HTML is shown as text, images are never
-// fetched, and links may only go to the web or to Kin's own notes and people.
+// fetched, and links may only go to the web or to Kin's own notes, people and files.
 const ALLOWED_URL =
-  /^(https?:\/\/\S+|\/inbox\?note=[1-9]\d*|\/people\/[\p{L}\p{M}\p{N}-]+)$/iu;
+  /^(https?:\/\/\S+|\/inbox\?note=[1-9]\d*|\/people\/[\p{L}\p{M}\p{N}-]+|\/uploads\/[\w-]+(\.[a-z0-9]+)?)$/iu;
 
 function allowedUrl(url: string): string | undefined {
   if (!url.startsWith("/")) return ALLOWED_URL.test(url) ? url : undefined;

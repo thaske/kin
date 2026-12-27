@@ -56,6 +56,16 @@ test("notePreview keeps the words and drops the Markdown symbols", () => {
   ).toBe("Born Pat Li, ~1904 in Bari one two A B 1 2 <b>x</b> 2 * 3");
 });
 
+test("NoteBody links to Kin's files but not to other paths", () => {
+  const html = renderToStaticMarkup(
+    createElement(NoteBody, {
+      text: "[scan](/uploads/ft-0a1b.jpg) [up](/uploads/../api/people) [api](/api/people)",
+    }),
+  );
+  expect(html).toContain('href="/uploads/ft-0a1b.jpg"');
+  expect(html.match(/<a /g)?.length).toBe(1);
+});
+
 test("a file shared by several old notes stays attached to each", () => {
   const dir = mkdtempSync(join(tmpdir(), "kin-shared-files-"));
   try {
