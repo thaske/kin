@@ -220,6 +220,9 @@ export const api = {
       note_id: noteId,
     }),
 
+  unlinkFactFromNote: (factId: number, noteId: number) =>
+    jsonRequest<Ok>(`/api/facts/${factId}/notes/${noteId}`, "DELETE"),
+
   listNotes: (query: NoteQuery & PageQuery, signal?: AbortSignal) =>
     request<Page<InboxNote>>(`/api/notes?${toParams(query)}`, { signal }),
 

@@ -207,6 +207,12 @@ export function linkFactToNote(factId: number, noteId: number): void {
     .run(factId, noteId);
 }
 
+export function unlinkFactFromNote(factId: number, noteId: number): void {
+  getDb()
+    .query(`DELETE FROM fact_notes WHERE fact_id = ? AND note_id = ?`)
+    .run(factId, noteId);
+}
+
 export function deleteFact(factId: number): void {
   getDb().query(`DELETE FROM facts WHERE id = ?`).run(factId);
 }

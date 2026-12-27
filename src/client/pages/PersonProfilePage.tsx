@@ -1,6 +1,12 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Camera, GitFork, Leaf, Pencil, Plus, Trash2 } from "lucide-react";
-import { type ChangeEvent, useRef, useState } from "react";
+import { Camera, GitFork, Leaf, Pencil, Trash2 } from "lucide-react";
+import {
+  type ChangeEvent,
+  type CSSProperties,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Link,
   Navigate,
@@ -32,11 +38,35 @@ import {
 } from "../components/ui/primitives";
 import { useLazyItems } from "../lib/lazyList";
 import { cn, fullName, isPendingHint } from "../lib/utils";
+import { describeRelationship } from "../tree/relationship";
+import { buildTreeGraph } from "../tree/state";
 import { ProfileFamilyColumn } from "./profile/ProfileFamilyColumn";
 import { ProfileSourcesColumn } from "./profile/ProfileSourcesColumn";
 import { ProfileTimelineColumn } from "./profile/ProfileTimelineColumn";
 
 type ProfileTab = "facts" | "story" | "sources" | "hints";
+
+/** What this person is to the user; nothing when that is unknown. */
+function HeroRelationship({ personId }: { personId: number }) {
+  const { data: tree } = useQuery({
+    queryKey: ["tree"],
+    queryFn: api.getTree,
+  });
+  const label = useMemo(() => {
+    if (!tree || tree.self_id === null) return null;
+    if (tree.self_id === personId) return "This is you";
+    const relationship = describeRelationship(
+      buildTreeGraph(tree),
+      tree.self_id,
+      personId,
+    );
+    return relationship && `Your ${relationship}`;
+  }, [tree, personId]);
+
+  return label ? (
+    <span className="font-medium text-leaf-dark">{label}</span>
+  ) : null;
+}
 
 function ProfileHero({
   person,
@@ -47,7 +77,6 @@ function ProfileHero({
   onSelectTab,
   onPhotoUpload,
   onEdit,
-  onAddFact,
 }: {
   person: Person;
   activeTab: ProfileTab;
@@ -57,7 +86,6 @@ function ProfileHero({
   onSelectTab: (tab: ProfileTab) => void;
   onPhotoUpload: (file: File) => void;
   onEdit: () => void;
-  onAddFact: () => void;
 }) {
   const photoInputRef = useRef<HTMLInputElement>(null);
 
@@ -108,6 +136,7 @@ function ProfileHero({
                 {fullName(person)}
               </h1>
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-muted">
+                <HeroRelationship personId={person.id} />
                 <span>
                   Born{" "}
                   {person.birth_date
@@ -140,10 +169,6 @@ function ProfileHero({
             <Button variant="outline" onClick={onEdit}>
               <Pencil className="h-3.5 w-3.5" />
               Edit
-            </Button>
-            <Button variant="primary" onClick={onAddFact}>
-              <Plus className="h-4 w-4" />
-              Add Fact
             </Button>
           </div>
         </div>
@@ -337,6 +362,8 @@ function ProfileContent({ profile }: { profile: PersonProfile }) {
 
   const activeTab = (searchParams.get("tab") as ProfileTab) || "facts";
   const [selectedFactId, setSelectedFactId] = useState<number | null>(null);
+  const columnsRef = useRef<HTMLDivElement>(null);
+  const [heldHeight, setHeldHeight] = useState(0);
   const [editOpen, setEditOpen] = useState(false);
   const [factDialog, setFactDialog] = useState<FactWithNotes | "new" | null>(
     null,
@@ -355,6 +382,14 @@ function ProfileContent({ profile }: { profile: PersonProfile }) {
     setSearchParams(tab === "facts" ? {} : { tab }, { replace: true });
   }
 
+  /** Selecting shortens the sources, so hold the page's height or it would jump. */
+  function selectFact(factId: number | null) {
+    if (selectedFactId === null) {
+      setHeldHeight(columnsRef.current?.offsetHeight ?? 0);
+    }
+    setSelectedFactId(factId);
+  }
+
   const pendingHints = profile.facts.filter(isPendingHint);
   const confirmedFacts = profile.facts.filter((f) => !isPendingHint(f));
   const selectedFact =
@@ -371,23 +406,47 @@ function ProfileContent({ profile }: { profile: PersonProfile }) {
         onSelectTab={setTab}
         onPhotoUpload={(file) => uploadPhotoMutation.mutate(file)}
         onEdit={() => setEditOpen(true)}
-        onAddFact={() => setFactDialog("new")}
       />
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 pt-8">
         {activeTab === "facts" ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-x-12 gap-y-10 items-start">
+          <div
+            ref={columnsRef}
+            style={{ "--held-height": `${heldHeight}px` } as CSSProperties}
+            className={cn(
+              "grid grid-cols-1 lg:grid-cols-12 gap-x-12 gap-y-10 items-start",
+              selectedFact && "lg:min-h-(--held-height)",
+            )}
+          >
             <div className="lg:col-span-5">
               <ProfileTimelineColumn
                 person={profile.person}
                 facts={confirmedFacts}
                 selectedFactId={selectedFactId}
-                onSelectFact={setSelectedFactId}
+                sources={
+                  <ProfileSourcesColumn
+                    inline
+                    notes={profile.notes}
+                    selectedFact={selectedFact}
+                    onAddNote={() => setNoteDialog("new")}
+                    onEditNote={setNoteDialog}
+                  />
+                }
+                onSelectFact={selectFact}
                 onAddFact={() => setFactDialog("new")}
                 onEditFact={setFactDialog}
               />
             </div>
-            <div className="lg:col-span-4">
+            {/* Follows the reader down the timeline while a fact is selected;
+                the key puts each fact's sources back at the top. */}
+            <div
+              key={selectedFact?.id ?? "all"}
+              className={cn(
+                "lg:col-span-4",
+                selectedFact &&
+                  "max-lg:hidden lg:sticky lg:top-20 lg:max-h-[calc(100dvh-10rem)] lg:overflow-y-auto",
+              )}
+            >
               <ProfileSourcesColumn
                 notes={profile.notes}
                 selectedFact={selectedFact}

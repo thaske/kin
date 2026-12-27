@@ -3,6 +3,7 @@ import {
   addFact,
   deleteFact,
   linkFactToNote,
+  unlinkFactFromNote,
   updateFact,
 } from "../../domain/facts";
 import { extractGedcomFromBuffer, importGedcom } from "../../domain/gedcom";
@@ -248,6 +249,11 @@ function registerFactsApi(api: Hono): void {
     const { note_id } = linkNoteSchema.parse(await c.req.json());
     linkFactToNote(idParam(c), note_id);
     return c.json({ ok: true }, 201);
+  });
+
+  api.delete("/facts/:id/notes/:noteId", (c) => {
+    unlinkFactFromNote(idParam(c), idParam(c, "noteId"));
+    return c.json({ ok: true });
   });
 }
 

@@ -157,6 +157,34 @@ describe("domain invariants", () => {
 });
 
 describe("web API & SPA routes", () => {
+  test("unlinking a source from a fact keeps the note and other links", async () => {
+    const person = domain.createPerson({
+      first_name: "Una",
+      last_name: "Link",
+    });
+    const [kept, dropped] = ["Kept", "Dropped"].map((body) =>
+      domain.addNote({ body, person_ids: [person.id] }),
+    );
+    const fact = domain.addFact({
+      person_id: person.id,
+      type: "residence",
+      value: "Toledo",
+      note_ids: [kept.id, dropped.id],
+    });
+
+    const res = await app.request(`/api/facts/${fact.id}/notes/${dropped.id}`, {
+      method: "DELETE",
+    });
+    expect(res.status).toBe(200);
+    const profile = domain.getPersonProfile(person.id);
+    expect(profile?.facts[0].notes.map((n) => n.id)).toEqual([kept.id]);
+    expect(profile?.notes.length).toBe(2);
+
+    domain.deleteNote(kept.id);
+    domain.deleteNote(dropped.id);
+    domain.deletePerson(person.id);
+  });
+
   test("primary JSON API endpoints and SPA shell return 200", async () => {
     const [alice] = domain.listPeople("Alice");
     for (const path of [

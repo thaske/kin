@@ -63,14 +63,10 @@ export function usePagedList<T, P extends Page<T> = Page<T>>({
 }
 
 /** Renders a list that is already here a stretch at a time. */
-export function useLazyItems<T>(
-  all: T[],
-  /** Items to show however far down they are. */
-  isPinned?: (item: T) => boolean,
-): { items: T[]; more: MoreItems } {
+export function useLazyItems<T>(all: T[]): { items: T[]; more: MoreItems } {
   const [shown, setShown] = useState(LOCAL_STEP);
   return {
-    items: all.filter((item, index) => index < shown || isPinned?.(item)),
+    items: all.slice(0, shown),
     more: {
       count: shown,
       hasMore: all.length > shown,

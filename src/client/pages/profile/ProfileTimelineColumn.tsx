@@ -1,4 +1,6 @@
 import { Pencil, Trash2 } from "lucide-react";
+import type { MouseEvent, ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { formatDate } from "../../../shared/dates";
 import type { FactWithNotes, Person } from "../../../shared/types";
 import { api } from "../../api";
@@ -57,10 +59,16 @@ function TimelineAnchor({
   );
 }
 
+/** Imported records run "Label: value; Label: value" together; give each a line. */
+function splitDetails(value: string): string {
+  return value.replace(/;\s+(?=[A-Z][^:;]*:\s)/g, "\n");
+}
+
 function TimelineFact({
   fact,
   birthDate,
   selected,
+  sources,
   onSelect,
   onEdit,
   onDelete,
@@ -68,20 +76,29 @@ function TimelineFact({
   fact: FactWithNotes;
   birthDate: string | null;
   selected: boolean;
+  sources: ReactNode;
   onSelect: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
   const age = fact.type === "birth" ? null : ageAtEvent(birthDate, fact.date);
-  const sources = fact.notes.length;
+  const sourceCount = fact.notes.length;
   // Imported facts often carry the place as their value too.
   const place =
     fact.place && !fact.value.includes(fact.place) ? fact.place : null;
   const remarks = [
     fact.confidence !== "verified" ? fact.confidence : null,
     fact.created_by === "agent" ? "added by agent" : null,
-    sources > 0 ? `${sources} source${sources === 1 ? "" : "s"}` : null,
+    sourceCount > 0
+      ? `${sourceCount} source${sourceCount === 1 ? "" : "s"}`
+      : null,
   ];
+  /** Sources opening or closing further up must not move the fact just pressed. */
+  function selectInPlace({ currentTarget }: MouseEvent<HTMLButtonElement>) {
+    const { top } = currentTarget.getBoundingClientRect();
+    flushSync(onSelect);
+    window.scrollBy(0, currentTarget.getBoundingClientRect().top - top);
+  }
   const actionClass =
     "flex h-6 w-6 items-center justify-center rounded text-ink-faint transition-colors cursor-pointer";
   return (
@@ -99,7 +116,7 @@ function TimelineFact({
       >
         <button
           type="button"
-          onClick={onSelect}
+          onClick={selectInPlace}
           aria-pressed={selected}
           className="flex min-w-0 flex-1 gap-3 py-1.5 pl-2.5 text-left cursor-pointer [overflow-wrap:anywhere]"
         >
@@ -108,9 +125,13 @@ function TimelineFact({
             <span className="block text-sm font-medium text-ink">
               {formatFactType(fact.type)}
             </span>
-            <span className="block text-sm text-ink-soft">{fact.value}</span>
+            <span className="block whitespace-pre-line text-sm text-ink-soft">
+              {splitDetails(fact.value)}
+            </span>
             {place ? (
-              <span className="block text-sm text-ink-soft">{place}</span>
+              <span className="mt-0.5 block text-xs leading-5 text-ink-muted">
+                {place}
+              </span>
             ) : null}
             <Remarks className="mt-0.5" items={remarks} />
           </span>
@@ -138,6 +159,9 @@ function TimelineFact({
           </button>
         </div>
       </div>
+      {selected ? (
+        <div className="pt-4 pb-6 pl-2.5 lg:hidden">{sources}</div>
+      ) : null}
     </li>
   );
 }
@@ -146,6 +170,7 @@ export function ProfileTimelineColumn({
   person,
   facts,
   selectedFactId,
+  sources,
   onSelectFact,
   onAddFact,
   onEditFact,
@@ -153,6 +178,8 @@ export function ProfileTimelineColumn({
   person: Person;
   facts: FactWithNotes[];
   selectedFactId: number | null;
+  /** The selected fact's sources, shown under it where there is no room beside. */
+  sources: ReactNode;
   onSelectFact: (factId: number | null) => void;
   onAddFact: () => void;
   onEditFact: (fact: FactWithNotes) => void;
@@ -208,6 +235,7 @@ export function ProfileTimelineColumn({
               fact={fact}
               birthDate={person.birth_date}
               selected={selectedFactId === fact.id}
+              sources={sources}
               onSelect={() =>
                 onSelectFact(selectedFactId === fact.id ? null : fact.id)
               }
