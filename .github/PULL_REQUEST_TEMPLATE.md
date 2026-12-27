@@ -15,4 +15,3 @@
 ## Checks
 
 - [ ] `bun run check` passes
-- [ ] Keeps Kin minimal (no extra chrome, duplicate views, or unnecessary options)
