@@ -108,7 +108,7 @@ export function getResearchInbox(): InboxNote[] {
 }
 
 interface NoteFilters {
-  status?: NoteStatus;
+  status?: NoteStatus | "open";
   category?: NoteCategory;
   person_id?: number;
   has_attachment?: boolean;
@@ -148,7 +148,9 @@ function noteConditions(filters: NoteFilters) {
     clauses.push("notes_fts MATCH ?");
     params.push(fts);
   }
-  if (filters.status) {
+  if (filters.status === "open") {
+    clauses.push("n.status IN ('inbox', 'researching')");
+  } else if (filters.status) {
     clauses.push("n.status = ?");
     params.push(
       assertOneOf(filters.status, VALID_NOTE_STATUSES, "note status"),

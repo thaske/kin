@@ -24,7 +24,6 @@ import {
   toggleNodeParents,
   toggleNodeSiblings,
 } from "../tree/state";
-import { TreeBreadcrumbs } from "../tree/TreeBreadcrumbs";
 import {
   ParentSlotCard,
   TreeEdgesSvg,
@@ -129,13 +128,13 @@ export function TreePage() {
   const {
     peopleById,
     defaultFocusId,
-    history,
     viewState,
+    canGoBack,
+    goBack,
     selectedId,
     setSelectedId,
     fitRequest,
     centerTreeOn,
-    jumpTo,
     updateView,
   } = useTreeFocus(treeData);
 
@@ -298,37 +297,26 @@ export function TreePage() {
     defaultFocusId !== null ? () => centerTreeOn(defaultFocusId) : undefined;
 
   return (
-    <div className="relative h-dvh w-screen overflow-hidden tree-dot-grid select-none">
+    <div className="relative h-dvh w-screen overflow-hidden tree-dot-grid">
       <div
         ref={containerRef}
         {...pointerHandlers}
-        className="h-full w-full touch-none cursor-grab active:cursor-grabbing"
+        className="h-full w-full touch-none select-none cursor-grab active:cursor-grabbing"
       >
         {renderCanvas()}
       </div>
 
-      <TreeBreadcrumbs
-        history={history}
-        peopleById={peopleById}
-        inspectorOpen={selectedId !== null}
-        onBack={() => history && jumpTo(history.index - 1)}
-        onForward={() => history && jumpTo(history.index + 1)}
-        onJump={jumpTo}
-      />
       <TreeStatusTray
         visibleCount={layout.positions.size}
         peopleCount={peopleById.size}
         inspectorOpen={selectedId !== null}
+        onBack={canGoBack ? goBack : undefined}
         onHome={goHome}
       />
       {/* On a phone the inspector covers the tree, and this with it. */}
       {selectedId === null ? (
         <MobileTreeBar
-          onBack={
-            history && history.index > 0
-              ? () => jumpTo(history.index - 1)
-              : undefined
-          }
+          onBack={canGoBack ? goBack : undefined}
           onHome={goHome}
           onFit={() => fitView()}
         />

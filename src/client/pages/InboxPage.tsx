@@ -21,6 +21,7 @@ import { api, isNotFound, type NoteQuery } from "../api";
 import { FactDialog } from "../components/FactDialog";
 import { NoteAttachments } from "../components/NoteAttachments";
 import { NoteBody } from "../components/NoteBody";
+import { NoteCategoryLabel } from "../components/NoteDetails";
 import { NoteDialog } from "../components/NoteDialog";
 import { NotePreview } from "../components/NotePreview";
 import { NOTE_STATUSES } from "../components/noteStatus";
@@ -35,7 +36,7 @@ import {
 } from "../components/ui/primitives";
 import { type MoreItems, usePagedList } from "../lib/lazyList";
 import { toastAction } from "../lib/toast";
-import { cn, noteLabel, sourceBeyondTitle } from "../lib/utils";
+import { cn, sourceBeyondTitle } from "../lib/utils";
 
 const STATUS_TABS: { value: NoteStatus | ""; label: string }[] = [
   { value: "", label: "All" },
@@ -129,9 +130,11 @@ function NoteDetailPane({
           </div>
         </div>
         <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-ink-subtle">
-          <span className="font-medium text-ink-soft">
-            {noteLabel(note) || "Evidence"}
-          </span>
+          {note.category ? (
+            <NoteCategoryLabel category={note.category} />
+          ) : (
+            <span className="font-medium text-ink-soft">Evidence</span>
+          )}
           <time dateTime={added.toISOString()} title={added.toLocaleString()}>
             Added {formatDate(localDay(added))}
           </time>
@@ -245,8 +248,8 @@ function NoteList({
                 <Paperclip className="h-3 w-3 shrink-0" />
               ) : null}
               {/* Most notes are processed evidence, so only say otherwise. */}
-              <span className="ml-auto flex shrink-0 gap-3">
-                {noteLabel(note) ? <span>{noteLabel(note)}</span> : null}
+              <span className="ml-auto flex shrink-0 items-center gap-3">
+                <NoteCategoryLabel category={note.category} />
                 {note.status !== "processed" ? (
                   <span className="font-medium text-leaf">{note.status}</span>
                 ) : null}

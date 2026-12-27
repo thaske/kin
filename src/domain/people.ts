@@ -74,7 +74,6 @@ const PEOPLE_ORDER: Record<
 > = {
   name: (a, b) => compare(nameOf(a).trim(), nameOf(b).trim()),
   birth: (a, b) => compare(a.birth_date ?? "9999", b.birth_date ?? "9999"),
-  facts: (a, b) => b.fact_count - a.fact_count,
 };
 
 /** `everyone` counts the people there are before searching. */

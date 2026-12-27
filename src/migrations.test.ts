@@ -37,7 +37,6 @@ function edit(sql: string) {
 
 /** Turns an up-to-date database back into one from before note kinds were merged. */
 const WITH_KINDS = `
-  DROP VIEW v_research_inbox;
   ALTER TABLE notes DROP COLUMN category;
   ALTER TABLE notes ADD COLUMN category TEXT CHECK (category IN ('source', 'memory', 'research', 'story'));
   ALTER TABLE notes ADD COLUMN kind TEXT DEFAULT 'hearsay' CHECK (kind IN ('hearsay', 'lead', 'evidence'));
@@ -57,14 +56,12 @@ test("merging note kinds keeps every note, its links and its search index", () =
     columns: db.query("SELECT name FROM pragma_table_info('notes')").all().map((c) => c.name),
     linked: db.query("SELECT note_id FROM note_people").all(),
     found: db.query("SELECT rowid AS id FROM notes_fts WHERE notes_fts MATCH 'nan'").all(),
-    inbox: db.query("SELECT id FROM v_research_inbox").all().length,
   }`);
   expect(result).toEqual({
     categories: ["source", "memory", "research", "source", "research", null],
     columns: expect.not.arrayContaining(["kind"]),
     linked: [{ note_id: 2 }],
     found: [{ id: 2 }],
-    inbox: 6,
   });
 });
 

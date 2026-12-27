@@ -154,23 +154,6 @@ CREATE TRIGGER IF NOT EXISTS notes_au AFTER UPDATE ON notes BEGIN
 END;
 
 -- Views
-CREATE VIEW IF NOT EXISTS v_research_inbox AS
-SELECT
-  n.id,
-  n.title,
-  n.body,
-  n.source,
-  n.category,
-  n.status,
-  n.created_at,
-  GROUP_CONCAT(TRIM(p.first_name || ' ' || COALESCE(p.last_name, '')), ', ') AS tagged_people
-FROM notes n
-LEFT JOIN note_people np ON np.note_id = n.id
-LEFT JOIN people p ON p.id = np.person_id
-WHERE n.status IN ('inbox', 'researching')
-GROUP BY n.id
-ORDER BY n.created_at DESC, n.id DESC;
-
 CREATE VIEW IF NOT EXISTS v_person_profile AS
 SELECT
   p.id,
@@ -188,5 +171,6 @@ SELECT
   (SELECT COUNT(*) FROM note_people np WHERE np.person_id = p.id) AS note_count
 FROM people p;
 
--- Replaced by getPendingReview(), which returns one row per fact.
+-- Dropped views superseded by direct domain queries.
+DROP VIEW IF EXISTS v_research_inbox;
 DROP VIEW IF EXISTS v_pending_review;

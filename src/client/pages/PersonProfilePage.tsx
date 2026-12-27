@@ -3,6 +3,7 @@ import { Camera, GitFork, Leaf, Pencil, Trash2 } from "lucide-react";
 import {
   type ChangeEvent,
   type CSSProperties,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -13,7 +14,6 @@ import {
   useLocation,
   useNavigate,
   useParams,
-  useSearchParams,
 } from "react-router-dom";
 import { formatDate } from "../../shared/dates";
 import type {
@@ -44,8 +44,6 @@ import { ProfileFamilyColumn } from "./profile/ProfileFamilyColumn";
 import { ProfileSourcesColumn } from "./profile/ProfileSourcesColumn";
 import { ProfileTimelineColumn } from "./profile/ProfileTimelineColumn";
 
-type ProfileTab = "facts" | "story" | "sources" | "hints";
-
 /** What this person is to the user; nothing when that is unknown. */
 function HeroRelationship({ personId }: { personId: number }) {
   const { data: tree } = useQuery({
@@ -68,38 +66,56 @@ function HeroRelationship({ personId }: { personId: number }) {
   ) : null;
 }
 
+function ProfileBio({ bio }: { bio: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const [truncated, setTruncated] = useState(false);
+  const textRef = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    const el = textRef.current;
+    if (!el || expanded) return;
+    const check = () => setTruncated(el.scrollHeight > el.clientHeight + 1);
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [expanded]);
+
+  return (
+    <div className="mt-4 max-w-3xl">
+      <p
+        ref={textRef}
+        className={cn(
+          "text-sm leading-relaxed text-ink-soft whitespace-pre-wrap [overflow-wrap:anywhere]",
+          !expanded && "line-clamp-3",
+        )}
+      >
+        <LinkedText text={bio} />
+      </p>
+      {truncated || expanded ? (
+        <button
+          type="button"
+          onClick={() => setExpanded((open) => !open)}
+          aria-expanded={expanded}
+          className="mt-1 cursor-pointer text-xs font-medium text-leaf hover:underline"
+        >
+          {expanded ? "Show less" : "Show more"}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function ProfileHero({
   person,
-  activeTab,
-  factCount,
-  noteCount,
-  hintCount,
-  onSelectTab,
   onPhotoUpload,
   onEdit,
 }: {
   person: Person;
-  activeTab: ProfileTab;
-  factCount: number;
-  noteCount: number;
-  hintCount: number;
-  onSelectTab: (tab: ProfileTab) => void;
   onPhotoUpload: (file: File) => void;
   onEdit: () => void;
 }) {
   const photoInputRef = useRef<HTMLInputElement>(null);
-
-  const tabs: Array<{
-    id: ProfileTab;
-    label: string;
-    count?: number;
-    leaf?: boolean;
-  }> = [
-    { id: "facts", label: "Facts", count: factCount },
-    { id: "story", label: "LifeStory" },
-    { id: "sources", label: "Sources & Notes", count: noteCount },
-    { id: "hints", label: "Hints", count: hintCount, leaf: hintCount > 0 },
-  ];
 
   function handlePhotoPick(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -109,8 +125,8 @@ function ProfileHero({
 
   return (
     <div className="border-b border-line bg-page">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 pt-7 pb-0">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 py-7">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div className="flex items-center gap-5">
             <div className="relative shrink-0">
               <Avatar person={person} size="xl" />
@@ -131,7 +147,7 @@ function ProfileHero({
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <h1 className="text-2xl sm:text-3xl font-bold text-ink tracking-tight">
                 {fullName(person)}
               </h1>
@@ -150,11 +166,6 @@ function ProfileHero({
                   <span className="text-ink-subtle">Added by agent</span>
                 ) : null}
               </div>
-              {person.bio ? (
-                <p className="mt-2 max-w-2xl text-sm text-ink-soft line-clamp-2">
-                  {person.bio}
-                </p>
-              ) : null}
             </div>
           </div>
 
@@ -173,87 +184,7 @@ function ProfileHero({
           </div>
         </div>
 
-        <div className="flex items-center gap-6 overflow-x-auto -mb-px">
-          {tabs.map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => onSelectTab(tab.id)}
-                className={cn(
-                  "inline-flex items-center gap-2 border-b-2 py-3 text-sm font-medium transition-colors whitespace-nowrap cursor-pointer",
-                  active
-                    ? "border-leaf text-leaf-dark"
-                    : "border-transparent text-ink-muted hover:text-ink hover:border-line-strong",
-                )}
-              >
-                {tab.leaf ? <Leaf className="h-4 w-4 text-leaf" /> : null}
-                <span>{tab.label}</span>
-                {tab.count !== undefined && tab.count > 0 ? (
-                  <span
-                    className={cn(
-                      "text-xs tabular-nums",
-                      tab.leaf
-                        ? "font-semibold text-leaf"
-                        : "font-normal text-ink-subtle",
-                    )}
-                  >
-                    {tab.count}
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function LifeStory({ person, onEdit }: { person: Person; onEdit: () => void }) {
-  const navigate = useNavigate();
-  const deletePersonMutation = useMutation({
-    mutationFn: () => api.deletePerson(person.id),
-    onSuccess: () => navigate("/people"),
-  });
-
-  return (
-    <div className="max-w-3xl">
-      <div className="flex items-center justify-between gap-4">
-        <h2 className="text-sm font-semibold text-ink">
-          LifeStory of {fullName(person)}
-        </h2>
-        <Button variant="outline" size="sm" onClick={onEdit}>
-          <Pencil className="h-3.5 w-3.5" />
-          Edit Bio
-        </Button>
-      </div>
-
-      {person.bio ? (
-        <p className="mt-3 text-[15px] leading-relaxed text-ink whitespace-pre-wrap [overflow-wrap:anywhere]">
-          <LinkedText text={person.bio} />
-        </p>
-      ) : (
-        <p className="mt-3 text-sm text-ink-subtle">No biography yet.</p>
-      )}
-
-      <div className="mt-8 pt-6 border-t border-line-soft flex items-center justify-between">
-        <span className="text-xs text-ink-subtle">
-          Deleting removes this person and their facts.
-        </span>
-        <Button
-          variant="danger"
-          size="sm"
-          onClick={() => {
-            if (window.confirm(`Delete ${fullName(person)} permanently?`)) {
-              deletePersonMutation.mutate();
-            }
-          }}
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-          Delete Person
-        </Button>
+        {person.bio ? <ProfileBio key={person.bio} bio={person.bio} /> : null}
       </div>
     </div>
   );
@@ -267,23 +198,29 @@ function HintList({
   person: Person;
 }) {
   const { items, more } = useLazyItems(hints);
-  if (hints.length === 0) {
-    return <p className="text-sm text-ink-subtle">No pending hints.</p>;
-  }
   return (
-    <div className="divide-y divide-line-soft">
-      {items.map((hint) => (
-        <HintCard
-          key={hint.id}
-          factId={hint.id}
-          fact={hint}
-          notes={hint.notes}
-          vitals={person}
-          flat
-        />
-      ))}
-      <LoadMore more={more} />
-    </div>
+    <section className="mb-10 max-w-3xl">
+      <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-leaf-dark">
+        <Leaf className="h-3.5 w-3.5 text-leaf" />
+        <span>Hints</span>
+        <span className="font-normal tabular-nums text-leaf">
+          {hints.length}
+        </span>
+      </h2>
+      <div className="divide-y divide-line-soft">
+        {items.map((hint) => (
+          <HintCard
+            key={hint.id}
+            factId={hint.id}
+            fact={hint}
+            notes={hint.notes}
+            vitals={person}
+            flat
+          />
+        ))}
+        <LoadMore more={more} />
+      </div>
+    </section>
   );
 }
 
@@ -358,9 +295,7 @@ export function PersonProfilePage() {
 }
 
 function ProfileContent({ profile }: { profile: PersonProfile }) {
-  const [searchParams, setSearchParams] = useSearchParams();
-
-  const activeTab = (searchParams.get("tab") as ProfileTab) || "facts";
+  const navigate = useNavigate();
   const [selectedFactId, setSelectedFactId] = useState<number | null>(null);
   const columnsRef = useRef<HTMLDivElement>(null);
   const [heldHeight, setHeldHeight] = useState(0);
@@ -377,10 +312,10 @@ function ProfileContent({ profile }: { profile: PersonProfile }) {
       return api.updatePerson(profile.person.id, form);
     },
   });
-
-  function setTab(tab: ProfileTab) {
-    setSearchParams(tab === "facts" ? {} : { tab }, { replace: true });
-  }
+  const deletePersonMutation = useMutation({
+    mutationFn: () => api.deletePerson(profile.person.id),
+    onSuccess: () => navigate("/people"),
+  });
 
   /** Selecting shortens the sources, so hold the page's height or it would jump. */
   function selectFact(factId: number | null) {
@@ -399,92 +334,90 @@ function ProfileContent({ profile }: { profile: PersonProfile }) {
     <>
       <ProfileHero
         person={profile.person}
-        activeTab={activeTab}
-        factCount={confirmedFacts.length}
-        noteCount={profile.notes.length}
-        hintCount={pendingHints.length}
-        onSelectTab={setTab}
         onPhotoUpload={(file) => uploadPhotoMutation.mutate(file)}
         onEdit={() => setEditOpen(true)}
       />
 
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 pt-8">
-        {activeTab === "facts" ? (
+      <main className="mx-auto max-w-7xl px-4 sm:px-6 pt-8 pb-12">
+        {pendingHints.length > 0 ? (
+          <HintList hints={pendingHints} person={profile.person} />
+        ) : null}
+
+        <div
+          ref={columnsRef}
+          style={{ "--held-height": `${heldHeight}px` } as CSSProperties}
+          className={cn(
+            "grid grid-cols-1 lg:grid-cols-12 gap-x-12 gap-y-10 items-start",
+            selectedFact && "lg:min-h-(--held-height)",
+          )}
+        >
+          <div className="lg:col-span-5">
+            <ProfileTimelineColumn
+              person={profile.person}
+              facts={confirmedFacts}
+              selectedFactId={selectedFactId}
+              sources={
+                <ProfileSourcesColumn
+                  inline
+                  notes={profile.notes}
+                  selectedFact={selectedFact}
+                  onAddNote={() => setNoteDialog("new")}
+                  onEditNote={setNoteDialog}
+                />
+              }
+              onSelectFact={selectFact}
+              onAddFact={() => setFactDialog("new")}
+              onEditFact={setFactDialog}
+            />
+          </div>
+          {/* Follows the reader down the timeline while a fact is selected;
+              the key puts each fact's sources back at the top.
+              The right padding holds the add button's overhang, which would
+              otherwise make the panel scroll sideways. */}
           <div
-            ref={columnsRef}
-            style={{ "--held-height": `${heldHeight}px` } as CSSProperties}
+            key={selectedFact?.id ?? "all"}
             className={cn(
-              "grid grid-cols-1 lg:grid-cols-12 gap-x-12 gap-y-10 items-start",
-              selectedFact && "lg:min-h-(--held-height)",
+              "lg:col-span-4",
+              selectedFact &&
+                "max-lg:hidden lg:sticky lg:top-20 lg:-mr-2 lg:max-h-[calc(100dvh-10rem)] lg:overflow-y-auto lg:pr-2",
             )}
           >
-            <div className="lg:col-span-5">
-              <ProfileTimelineColumn
-                person={profile.person}
-                facts={confirmedFacts}
-                selectedFactId={selectedFactId}
-                sources={
-                  <ProfileSourcesColumn
-                    inline
-                    notes={profile.notes}
-                    selectedFact={selectedFact}
-                    onAddNote={() => setNoteDialog("new")}
-                    onEditNote={setNoteDialog}
-                  />
-                }
-                onSelectFact={selectFact}
-                onAddFact={() => setFactDialog("new")}
-                onEditFact={setFactDialog}
-              />
-            </div>
-            {/* Follows the reader down the timeline while a fact is selected;
-                the key puts each fact's sources back at the top.
-                The right padding holds the add button's overhang, which would
-                otherwise make the panel scroll sideways. */}
-            <div
-              key={selectedFact?.id ?? "all"}
-              className={cn(
-                "lg:col-span-4",
-                selectedFact &&
-                  "max-lg:hidden lg:sticky lg:top-20 lg:-mr-2 lg:max-h-[calc(100dvh-10rem)] lg:overflow-y-auto lg:pr-2",
-              )}
-            >
-              <ProfileSourcesColumn
-                notes={profile.notes}
-                selectedFact={selectedFact}
-                onAddNote={() => setNoteDialog("new")}
-                onEditNote={setNoteDialog}
-              />
-            </div>
-            <div className="lg:col-span-3">
-              <ProfileFamilyColumn
-                profile={profile}
-                onAddRelative={setRelation}
-              />
-            </div>
-          </div>
-        ) : null}
-
-        {activeTab === "story" ? (
-          <LifeStory person={profile.person} onEdit={() => setEditOpen(true)} />
-        ) : null}
-
-        {activeTab === "sources" ? (
-          <div className="max-w-3xl">
             <ProfileSourcesColumn
               notes={profile.notes}
-              selectedFact={null}
+              selectedFact={selectedFact}
               onAddNote={() => setNoteDialog("new")}
               onEditNote={setNoteDialog}
             />
           </div>
-        ) : null}
-
-        {activeTab === "hints" ? (
-          <div className="max-w-3xl">
-            <HintList hints={pendingHints} person={profile.person} />
+          <div className="lg:col-span-3">
+            <ProfileFamilyColumn
+              profile={profile}
+              onAddRelative={setRelation}
+            />
           </div>
-        ) : null}
+        </div>
+
+        <div className="mt-12 pt-6 border-t border-line-soft flex items-center justify-between gap-4">
+          <span className="text-xs text-ink-subtle">
+            Deleting removes this person and their facts.
+          </span>
+          <Button
+            variant="danger"
+            size="sm"
+            onClick={() => {
+              if (
+                window.confirm(
+                  `Delete ${fullName(profile.person)} permanently?`,
+                )
+              ) {
+                deletePersonMutation.mutate();
+              }
+            }}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Delete Person
+          </Button>
+        </div>
       </main>
 
       <PersonFormDialog

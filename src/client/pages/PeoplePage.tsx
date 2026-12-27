@@ -189,7 +189,6 @@ function SortSelect({
       {searching ? <option value="match">Sort: Best Match</option> : null}
       <option value="name">Sort: Name</option>
       <option value="birth">Sort: Birth Year</option>
-      <option value="facts">Sort: Most Facts</option>
     </Select>
   );
 }

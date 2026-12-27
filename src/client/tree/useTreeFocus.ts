@@ -2,15 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { TreeData } from "../../shared/types";
 import {
-  createFocusHistory,
   createInitialTreeViewState,
-  jumpFocusHistory,
   pickDefaultFocusId,
-  pruneFocusHistory,
-  pushFocusHistory,
-  type TreeFocusHistory,
   type TreeViewState,
 } from "./state";
+
+const MAX_BACK_STACK = 25;
 
 function isEditableTarget(target: EventTarget | null): boolean {
   return (
@@ -20,35 +17,14 @@ function isEditableTarget(target: EventTarget | null): boolean {
   );
 }
 
-function currentView(history: TreeFocusHistory): TreeViewState {
-  return history.entries[history.index].viewState;
-}
-
-/** Steps to a neighbouring entry when it matches, otherwise pushes a new one. */
-function moveHistoryTo(
-  history: TreeFocusHistory,
-  treeData: TreeData,
-  personId: number,
-): TreeFocusHistory {
-  for (const index of [history.index - 1, history.index + 1]) {
-    if (history.entries[index]?.focusId === personId) {
-      return jumpFocusHistory(history, currentView(history), index);
-    }
-  }
-  return pushFocusHistory(
-    history,
-    currentView(history),
-    createInitialTreeViewState(treeData, personId),
-  );
-}
-
 /**
- * Who the tree is centred on, who is selected, and the trail between them,
+ * Who the tree is centred on, who is selected, and a simple back stack,
  * kept in step with the `?focus=<id>` URL parameter.
  */
 export function useTreeFocus(treeData: TreeData | undefined) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [history, setHistory] = useState<TreeFocusHistory | null>(null);
+  const [viewState, setViewState] = useState<TreeViewState | null>(null);
+  const [backStack, setBackStack] = useState<number[]>([]);
   const [selection, setSelectedId] = useState<number | null>(null);
   // Goes up each time the tree is re-centred, so the camera knows to refit.
   const [fitRequest, setFitRequest] = useState(0);
@@ -73,8 +49,8 @@ export function useTreeFocus(treeData: TreeData | undefined) {
   const urlFocus = focusParam ?? defaultFocusId;
 
   const recentre = useCallback(
-    (next: TreeFocusHistory, selectId: number | null) => {
-      setHistory(next);
+    (next: TreeViewState, selectId: number | null) => {
+      setViewState(next);
       setSelectedId(selectId);
       setFitRequest((n) => n + 1);
     },
@@ -93,118 +69,118 @@ export function useTreeFocus(treeData: TreeData | undefined) {
 
   // Start on the person in the URL, or the default one, once people exist.
   useEffect(() => {
-    if (!treeData || history || urlFocus === null) return;
+    if (!treeData || viewState || urlFocus === null) return;
     seenUrlFocusRef.current = urlFocus;
     seenDefaultRef.current = defaultFocusId;
-    recentre(
-      createFocusHistory(createInitialTreeViewState(treeData, urlFocus)),
-      focusParam,
-    );
-  }, [treeData, history, urlFocus, focusParam, defaultFocusId, recentre]);
+    recentre(createInitialTreeViewState(treeData, urlFocus), focusParam);
+  }, [treeData, viewState, urlFocus, focusParam, defaultFocusId, recentre]);
 
   // A bare URL means the default person. When that becomes someone else, as
   // after "This is me", name the current person instead of moving the tree.
   useEffect(() => {
-    if (!history || defaultFocusId === seenDefaultRef.current) return;
+    if (!viewState || defaultFocusId === seenDefaultRef.current) return;
     seenDefaultRef.current = defaultFocusId;
-    const { focusId } = history.entries[history.index];
-    if (!peopleById.has(focusId)) return;
+    if (!peopleById.has(viewState.focusId)) return;
     seenUrlFocusRef.current = urlFocus;
-    syncUrl(focusId, true);
-  }, [history, peopleById, defaultFocusId, urlFocus, syncUrl]);
+    syncUrl(viewState.focusId, true);
+  }, [viewState, peopleById, defaultFocusId, urlFocus, syncUrl]);
 
-  // Drop people who no longer exist from the trail.
+  // Drop people who no longer exist from focus and the back stack.
   useEffect(() => {
-    if (!treeData || !history) return;
-    if (history.entries.every((entry) => peopleById.has(entry.focusId))) return;
-
-    const pruned = pruneFocusHistory(
-      history,
-      new Set(peopleById.keys()),
-      defaultFocusId === null
-        ? null
-        : createInitialTreeViewState(treeData, defaultFocusId),
-    );
-    setHistory(pruned);
-    if (pruned) syncUrl(pruned.entries[pruned.index].focusId, true);
-  }, [treeData, history, peopleById, defaultFocusId, syncUrl]);
+    if (!treeData || !viewState) return;
+    if (backStack.some((id) => !peopleById.has(id))) {
+      setBackStack((prev) => prev.filter((id) => peopleById.has(id)));
+    }
+    if (peopleById.has(viewState.focusId)) return;
+    if (defaultFocusId === null) {
+      setViewState(null);
+      return;
+    }
+    setViewState(createInitialTreeViewState(treeData, defaultFocusId));
+    syncUrl(defaultFocusId, true);
+  }, [treeData, viewState, backStack, peopleById, defaultFocusId, syncUrl]);
 
   // Follow browser Back/Forward and links to `?focus=<id>`.
   useEffect(() => {
-    if (!treeData || !history || urlFocus === null) return;
+    if (!treeData || !viewState || urlFocus === null) return;
     if (urlFocus === seenUrlFocusRef.current) return;
     seenUrlFocusRef.current = urlFocus;
-    if (history.entries[history.index].focusId === urlFocus) return;
+    if (viewState.focusId === urlFocus) return;
 
-    const next = moveHistoryTo(history, treeData, urlFocus);
-    const steppedBackOrForward = next.entries.length === history.entries.length;
-    recentre(next, steppedBackOrForward ? null : focusParam);
-  }, [treeData, history, urlFocus, focusParam, recentre]);
+    const wentBack = backStack.at(-1) === urlFocus;
+    if (wentBack) {
+      setBackStack((prev) => prev.slice(0, -1));
+    } else {
+      setBackStack((prev) =>
+        [...prev, viewState.focusId].slice(-MAX_BACK_STACK),
+      );
+    }
+    recentre(
+      createInitialTreeViewState(treeData, urlFocus),
+      wentBack ? null : focusParam,
+    );
+  }, [treeData, viewState, backStack, urlFocus, focusParam, recentre]);
 
   const centerTreeOn = useCallback(
     (personId: number, select = false) => {
       if (!treeData || !peopleById.has(personId)) return;
-      const view = createInitialTreeViewState(treeData, personId);
+      if (viewState && viewState.focusId !== personId) {
+        setBackStack((prev) =>
+          [...prev, viewState.focusId].slice(-MAX_BACK_STACK),
+        );
+      }
       recentre(
-        history
-          ? pushFocusHistory(history, currentView(history), view)
-          : createFocusHistory(view),
+        createInitialTreeViewState(treeData, personId),
         select ? personId : null,
       );
       syncUrl(personId, false);
     },
-    [treeData, peopleById, history, recentre, syncUrl],
+    [treeData, peopleById, viewState, recentre, syncUrl],
   );
 
-  const jumpTo = useCallback(
-    (index: number) => {
-      const target = history?.entries[index];
-      if (!history || !target || index === history.index) return;
-      recentre(jumpFocusHistory(history, currentView(history), index), null);
-      syncUrl(target.focusId, true);
-    },
-    [history, recentre, syncUrl],
-  );
+  const goBack = useCallback(() => {
+    if (!treeData || backStack.length === 0) return;
+    const prevId = backStack.at(-1);
+    if (prevId === undefined || !peopleById.has(prevId)) return;
+    setBackStack((prev) => prev.slice(0, -1));
+    recentre(createInitialTreeViewState(treeData, prevId), null);
+    syncUrl(prevId, true);
+  }, [treeData, backStack, peopleById, recentre, syncUrl]);
 
   const updateView = useCallback(
     (updater: (view: TreeViewState) => TreeViewState) => {
-      setHistory((prev) => {
-        if (!prev) return prev;
-        const viewState = updater(currentView(prev));
-        return {
-          ...prev,
-          entries: prev.entries.with(prev.index, {
-            focusId: viewState.focusId,
-            viewState,
-          }),
-        };
-      });
+      setViewState((prev) => (prev ? updater(prev) : prev));
     },
     [],
   );
 
-  // Alt+Left / Alt+Right walk the trail.
+  // Alt+Left returns to the previous focus person.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!history || !e.altKey || isEditableTarget(e.target)) return;
-      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      if (
+        backStack.length === 0 ||
+        !e.altKey ||
+        e.key !== "ArrowLeft" ||
+        isEditableTarget(e.target)
+      )
+        return;
       e.preventDefault();
-      jumpTo(history.index + (e.key === "ArrowLeft" ? -1 : 1));
+      goBack();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [history, jumpTo]);
+  }, [backStack.length, goBack]);
 
   return {
     peopleById,
     defaultFocusId,
-    history,
-    viewState: history ? currentView(history) : null,
+    viewState,
+    canGoBack: backStack.length > 0,
+    goBack,
     selectedId,
     setSelectedId,
     fitRequest,
     centerTreeOn,
-    jumpTo,
     updateView,
   };
 }

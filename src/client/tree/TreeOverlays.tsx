@@ -48,16 +48,18 @@ export function MobileTreeBar({
   );
 }
 
-/** Bottom-left: how much of the tree is showing, Home, and the legend. */
+/** Bottom-left: how much of the tree is showing, Back, Home, and the legend. */
 export function TreeStatusTray({
   visibleCount,
   peopleCount,
   inspectorOpen,
+  onBack,
   onHome,
 }: {
   visibleCount: number;
   peopleCount: number;
   inspectorOpen: boolean;
+  onBack?: () => void;
   onHome?: () => void;
 }) {
   const [legendOpen, setLegendOpen] = useState(false);
@@ -115,6 +117,20 @@ export function TreeStatusTray({
               ? `${visibleCount} of ${peopleCount} shown`
               : `${peopleCount} ${peopleCount === 1 ? "person" : "people"}`}
           </span>
+          {onBack ? (
+            <>
+              <span className="text-line-strong mx-1">|</span>
+              <button
+                type="button"
+                onClick={onBack}
+                className="inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 hover:bg-hover hover:text-ink cursor-pointer"
+                title="Previous focus person (Alt+Left)"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Back</span>
+              </button>
+            </>
+          ) : null}
           {onHome ? (
             <>
               <span className="text-line-strong mx-1">|</span>

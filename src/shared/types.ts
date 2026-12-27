@@ -28,7 +28,7 @@ export interface Page<T> {
   total: number;
 }
 
-export type PeopleSort = "name" | "birth" | "facts";
+export type PeopleSort = "name" | "birth";
 
 export interface PersonSummary extends Person {
   aliases: string[];
