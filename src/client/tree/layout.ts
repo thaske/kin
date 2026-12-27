@@ -18,8 +18,8 @@ import {
   type TreeViewState,
 } from "./state";
 
-export const NODE_WIDTH = 96;
-export const NODE_HEIGHT = 144;
+export const NODE_WIDTH = 88;
+export const NODE_HEIGHT = 136;
 const COUPLE_GAP = 32;
 const SIBLING_GAP = 56;
 const GEN_GAP = 72;

@@ -352,7 +352,7 @@ function ChildrenExpanderButton({
       title={label}
       className={cn(
         EXPANDER_BASE,
-        "-bottom-3 left-1/2 h-5 min-w-6 -translate-x-1/2 px-1.5 tabular-nums",
+        "-bottom-3.5 left-1/2 h-5 min-w-6 -translate-x-1/2 px-1.5 tabular-nums",
       )}
     >
       {expanded ? (
@@ -435,7 +435,7 @@ function ExtraSpousesButton({
       title={label}
       className={cn(
         EXPANDER_BASE,
-        "-bottom-2.5 right-2 h-5 px-1.5 tabular-nums",
+        "-bottom-3.5 right-2 h-5 px-1.5 tabular-nums",
       )}
     >
       <Users className="h-2.5 w-2.5" />
@@ -564,7 +564,7 @@ export function TreePersonCard({
         onDoubleClick={() => onRecentre(person.id)}
         title={fullName(person)}
         className={cn(
-          "group flex h-full w-full flex-col items-center rounded-xl border p-1.5 text-center transition-all duration-200 cursor-pointer",
+          "group flex h-full w-full flex-col items-center rounded-xl border p-1 text-center transition-all duration-200 cursor-pointer",
           cardSurfaceClass(isFocus, selected),
         )}
       >
@@ -575,7 +575,7 @@ export function TreePersonCard({
             isFocus && "border-white/15",
           )}
         />
-        <div className="mt-1.5 flex w-full min-w-0 flex-1 flex-col justify-center px-0.5">
+        <div className="mt-1 flex w-full min-w-0 flex-1 flex-col justify-center">
           <div
             className={cn(
               "truncate text-[11.5px] font-semibold leading-tight",
