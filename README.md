@@ -2,9 +2,9 @@
 
 Kin is a minimal, local family tree app that you can access fully via MCP.
 
-Data is stored locally in a SQLite database and an uploads folder (`data/`).
+Data is stored in SQLite and an uploads folder.
 
-Connect an AI agent via MCP to research for you and review changes in the browser.
+Connect an AI agent via MCP to research for you. Review changes in the browser.
 
 <img src="docs/screenshots/tree.png" alt="Kin family tree view" width="100%">
 
