@@ -2,7 +2,9 @@ import { Pencil, Trash2 } from "lucide-react";
 import { formatDate } from "../../../shared/dates";
 import type { FactWithNotes, Person } from "../../../shared/types";
 import { api } from "../../api";
+import { LoadMore } from "../../components/ui/LoadMore";
 import { AddButton, Remarks } from "../../components/ui/primitives";
+import { useLazyItems } from "../../lib/lazyList";
 import { useUndoableRemoval } from "../../lib/useUndoableRemoval";
 import { ageAtEvent, cn, formatFactType } from "../../lib/utils";
 import { ProfileSection } from "./ProfileSection";
@@ -156,6 +158,7 @@ export function ProfileTimelineColumn({
   onEditFact: (fact: FactWithNotes) => void;
 }) {
   const removal = useUndoableRemoval();
+  const { items, more } = useLazyItems(facts);
 
   const deleteFact = (fact: FactWithNotes) => {
     onSelectFact(null);
@@ -199,7 +202,7 @@ export function ProfileTimelineColumn({
               dotClass="border-leaf bg-leaf-wash"
             />
           ) : null}
-          {facts.map((fact) => (
+          {items.map((fact) => (
             <TimelineFact
               key={fact.id}
               fact={fact}
@@ -212,7 +215,9 @@ export function ProfileTimelineColumn({
               onDelete={() => deleteFact(fact)}
             />
           ))}
-          {person.death_date && !told("death", person.death_date) ? (
+          {!more.hasMore &&
+          person.death_date &&
+          !told("death", person.death_date) ? (
             <TimelineAnchor
               title="Death"
               date={person.death_date}
@@ -222,6 +227,7 @@ export function ProfileTimelineColumn({
           ) : null}
         </ol>
       )}
+      <LoadMore more={more} />
     </ProfileSection>
   );
 }

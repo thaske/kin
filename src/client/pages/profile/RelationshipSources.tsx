@@ -1,7 +1,8 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { Link2 } from "lucide-react";
 import { useState } from "react";
 import type {
+  InboxNote,
   RelatedPerson,
   RelationKind,
   RelationshipEvidence,
@@ -12,14 +13,13 @@ import { FormActions } from "../../components/FormActions";
 import { NoteAttachments } from "../../components/NoteAttachments";
 import { NoteBody } from "../../components/NoteBody";
 import { NoteDetails } from "../../components/NoteDetails";
+import { NotePicker } from "../../components/NotePicker";
 import {
   Dialog,
   ErrorAlert,
   Field,
-  Select,
   Textarea,
 } from "../../components/ui/primitives";
-import { notePreview } from "../../lib/notePreview";
 import { INLINE_ERROR } from "../../lib/queryClient";
 import { useUndoableRemoval } from "../../lib/useUndoableRemoval";
 import { fullName } from "../../lib/utils";
@@ -49,17 +49,9 @@ function LinkSourceDialog({
   relation,
   onClose,
 }: RelationshipProps & { onClose: () => void }) {
-  const [noteId, setNoteId] = useState("");
+  const [notes, setNotes] = useState<InboxNote[]>([]);
   const [explanation, setExplanation] = useState("");
-  const {
-    data: notes = [],
-    isPending,
-    error,
-  } = useQuery({ queryKey: ["notes"], queryFn: api.listNotes });
-  const available = notes.filter(
-    (n) => !relative.evidence?.some((e) => e.id === n.id),
-  );
-  const selected = available.find((n) => n.id === Number(noteId));
+  const selected = notes[0];
   const mutation = useMutation({
     meta: INLINE_ERROR,
     mutationFn: () =>
@@ -67,7 +59,7 @@ function LinkSourceDialog({
         person_id: personId,
         relative_id: relative.id,
         relation,
-        note_id: Number(noteId),
+        note_id: selected.id,
         explanation,
       }),
     onSuccess: onClose,
@@ -86,26 +78,13 @@ function LinkSourceDialog({
           mutation.mutate();
         }}
       >
-        <ErrorAlert message={error?.message ?? mutation.error?.message} />
-        <Field label="Note">
-          <Select
-            required
-            value={noteId}
-            onChange={(e) => setNoteId(e.target.value)}
-          >
-            <option value="">
-              {isPending
-                ? "Loading notes…"
-                : available.length
-                  ? "Choose an existing note"
-                  : "No unlinked notes available"}
-            </option>
-            {available.map((note) => (
-              <option key={note.id} value={note.id}>
-                {note.title || notePreview(note.body).slice(0, 80)}
-              </option>
-            ))}
-          </Select>
+        <ErrorAlert message={mutation.error?.message} />
+        <Field label="Note" group>
+          <NotePicker
+            value={notes}
+            onChange={setNotes}
+            excludeIds={relative.evidence?.map((note) => note.id)}
+          />
         </Field>
         {selected ? (
           <div className="max-h-40 overflow-y-auto text-xs text-ink-soft [overflow-wrap:anywhere]">

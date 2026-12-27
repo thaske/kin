@@ -8,16 +8,17 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { formatDate } from "../../shared/dates";
 import {
   type InboxNote,
   NOTE_CATEGORIES,
+  type NoteCategory,
   type NoteKind,
   type NoteStatus,
 } from "../../shared/types";
-import { api } from "../api";
+import { api, isNotFound, type NoteQuery } from "../api";
 import { FactDialog } from "../components/FactDialog";
 import { NoteAttachments } from "../components/NoteAttachments";
 import { NoteBody } from "../components/NoteBody";
@@ -25,6 +26,7 @@ import { NoteDialog } from "../components/NoteDialog";
 import { NotePreview } from "../components/NotePreview";
 import { NOTE_STATUSES } from "../components/noteStatus";
 import { PersonPicker } from "../components/PersonSearch";
+import { LoadMore } from "../components/ui/LoadMore";
 import {
   Button,
   Input,
@@ -32,10 +34,11 @@ import {
   LoadError,
   Select,
 } from "../components/ui/primitives";
+import { type MoreItems, usePagedList } from "../lib/lazyList";
 import { toastAction } from "../lib/toast";
 import { cn, noteLabel, sourceBeyondTitle } from "../lib/utils";
 
-const STATUS_TABS = [
+const STATUS_TABS: { value: NoteStatus | ""; label: string }[] = [
   { value: "", label: "All" },
   { value: "inbox", label: "Inbox" },
   { value: "researching", label: "Researching" },
@@ -186,12 +189,14 @@ function NoteDetailPane({
 
 function NoteList({
   notes,
+  more,
   selectedId,
   emptyMessage,
   onSelect,
   onAddNote,
 }: {
   notes: InboxNote[];
+  more: MoreItems;
   selectedId: number | null;
   emptyMessage: string;
   onSelect: (id: number) => void;
@@ -251,75 +256,89 @@ function NoteList({
           </button>
         );
       })}
+      <LoadMore more={more} />
     </div>
   );
 }
 
-function useNoteSelection(
-  allNotes: InboxNote[] | undefined,
-  notes: InboxNote[],
-) {
+function useNoteSelection(list: {
+  items: InboxNote[];
+  loaded: boolean;
+  /** Whether a search or filter is hiding notes. */
+  narrowed: boolean;
+}) {
   const [params, setParams] = useSearchParams();
   const requested = Number(params.get("note"));
   const selectedId =
     Number.isSafeInteger(requested) && requested > 0 ? requested : null;
   const setSelectedId = (id: number | null) =>
     setParams(id ? { note: String(id) } : {}, { replace: true });
-  const missing =
-    selectedId && allNotes && !allNotes.some((n) => n.id === selectedId)
-      ? selectedId
-      : null;
-  const selectedNote = missing
-    ? null
-    : (notes.find((n) => n.id === selectedId) ?? notes[0] ?? null);
-  return { missing, selectedNote, setSelectedId };
+
+  const listed = list.items.find((note) => note.id === selectedId);
+  // A link can open a note further down than the list has loaded.
+  const { data: unlisted, error } = useQuery({
+    queryKey: ["notes", "one", selectedId],
+    queryFn: () => api.getNote(selectedId as number),
+    enabled: selectedId !== null && list.loaded && !listed,
+  });
+  const first = list.items[0] ?? null;
+
+  if (listed || selectedId === null)
+    return { error: null, selectedNote: listed ?? first, setSelectedId };
+  if (error) return { error, selectedNote: null, setSelectedId };
+  return {
+    error: null,
+    selectedNote: list.narrowed ? first : (unlisted ?? null),
+    setSelectedId,
+  };
+}
+
+function SelectionError({ error }: { error: Error | null }) {
+  if (!error) return null;
+  return (
+    <p className="text-sm text-ink-soft">
+      {isNotFound(error) ? "This note no longer exists." : error.message}
+    </p>
+  );
 }
 
 export function InboxPage() {
   const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("");
-  const [categoryFilter, setCategoryFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<NoteStatus | "">("");
+  const [categoryFilter, setCategoryFilter] = useState<NoteCategory | "">("");
   const [attachedOnly, setAttachedOnly] = useState(false);
-  const [kindFilter, setKindFilter] = useState<string>("");
+  const [kindFilter, setKindFilter] = useState<NoteKind | "">("");
   const [addNoteOpen, setAddNoteOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<InboxNote | null>(null);
   const [promotingNote, setPromotingNote] = useState<InboxNote | null>(null);
 
+  const filters: NoteQuery = {
+    status: statusFilter,
+    kind: kindFilter,
+    category: categoryFilter,
+    has_attachment: attachedOnly || undefined,
+    contains: query.trim(),
+  };
   const {
-    data: allNotes,
+    items: notes,
+    page,
     isPending,
     error,
     refetch,
-  } = useQuery({ queryKey: ["notes"], queryFn: api.listNotes });
+    more,
+  } = usePagedList({
+    queryKey: ["notes", "list", filters],
+    fetchPage: (range, signal) =>
+      api.listNotes({ ...filters, ...range }, signal),
+    idOf: (note) => note.id,
+  });
+  const narrowed = Object.values(filters).some(Boolean);
 
-  const notes = useMemo(() => {
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    return (allNotes ?? []).filter((note) => {
-      if (
-        (statusFilter && note.status !== statusFilter) ||
-        (kindFilter && note.kind !== kindFilter) ||
-        (categoryFilter && note.category !== categoryFilter)
-      )
-        return false;
-      if (attachedOnly && !note.attachments.length) return false;
-      const text = [
-        note.category,
-        note.title,
-        note.body,
-        note.source,
-        note.tagged_people,
-        ...note.attachments.map((file) => file.original_name),
-      ]
-        .join(" ")
-        .toLowerCase();
-      return words.every((word) => text.includes(word));
-    });
-  }, [allNotes, statusFilter, kindFilter, categoryFilter, attachedOnly, query]);
-
-  const { missing, selectedNote, setSelectedId } = useNoteSelection(
-    allNotes,
-    notes,
-  );
+  const {
+    error: selectionError,
+    selectedNote,
+    setSelectedId,
+  } = useNoteSelection({ items: notes, loaded: page !== undefined, narrowed });
 
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: number; status: NoteStatus }) =>
@@ -413,7 +432,9 @@ export function InboxPage() {
             <div className="mb-3 flex items-center gap-2">
               <Select
                 value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
+                onChange={(e) =>
+                  setCategoryFilter(e.target.value as NoteCategory | "")
+                }
                 aria-label="Filter by category"
                 className="w-auto border-transparent bg-transparent text-ink-muted hover:text-ink"
               >
@@ -436,7 +457,7 @@ export function InboxPage() {
                 <option value="hearsay">Hearsay</option>
               </Select>
             </div>
-            {error && !allNotes ? (
+            {error && !page ? (
               <LoadError error={error} onRetry={refetch} />
             ) : isPending ? (
               <div className="py-10 text-center text-sm text-ink-subtle">
@@ -444,11 +465,12 @@ export function InboxPage() {
               </div>
             ) : (
               <NoteList
+                // Each search starts from the top.
+                key={JSON.stringify(filters)}
                 notes={notes}
+                more={more}
                 selectedId={selectedNote?.id ?? null}
-                emptyMessage={
-                  allNotes?.length ? "No matching notes." : "No notes yet."
-                }
+                emptyMessage={narrowed ? "No matching notes." : "No notes yet."}
                 onSelect={setSelectedId}
                 onAddNote={() => setAddNoteOpen(true)}
               />
@@ -456,11 +478,7 @@ export function InboxPage() {
           </div>
 
           <div className="min-w-0 lg:col-span-7 lg:min-h-0">
-            {missing ? (
-              <p className="text-sm text-ink-soft">
-                This note no longer exists.
-              </p>
-            ) : null}
+            <SelectionError error={selectionError} />
             {selectedNote ? (
               <NoteDetailPane
                 key={selectedNote.id}
@@ -489,7 +507,7 @@ export function InboxPage() {
       <FactDialog
         open={promotingNote !== null}
         onClose={() => setPromotingNote(null)}
-        noteId={promotingNote?.id}
+        note={promotingNote ?? undefined}
         suggestedPersonIds={
           promotingNote ? parseTaggedIds(promotingNote) : undefined
         }

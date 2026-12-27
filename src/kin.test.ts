@@ -2430,7 +2430,7 @@ describe("API input, uploads and downloads", () => {
   });
 
   test("people search matches aliases with names but never proposed or unrelated facts", async () => {
-    const { matchesPerson } = await import("./client/lib/utils");
+    const { matchesPerson } = await import("./shared/peopleSearch");
     const { id: person_id } = domain.createPerson({
       first_name: "Harriet",
       last_name: "Liddell",
@@ -2450,7 +2450,10 @@ describe("API input, uploads and downloads", () => {
       const response = await app.request(
         `/api/people?q=${encodeURIComponent(query)}`,
       );
-      expect(await response.json()).toEqual([person]);
+      expect(await response.json()).toMatchObject({
+        items: [person],
+        total: 1,
+      });
     }
     for (const query of ["Bookbinder", "Hattie", "Harrietta"]) {
       expect(matchesPerson(person, query)).toBe(false);
@@ -3295,4 +3298,140 @@ test("parent migration keeps known types, authors and evidence across restarts",
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+describe("long lists load in pages", () => {
+  const get = async (path: string) => {
+    const response = await app.request(path);
+    return { status: response.status, body: await response.json() };
+  };
+  const idsOf = (body: { items: { id: number }[] }) =>
+    body.items.map((item) => item.id);
+
+  test("people page, sort and leave some out", async () => {
+    const made = ["Cleo", "Abel", "Dora", "Bram", "Edda"].map((first_name, i) =>
+      domain.createPerson({
+        first_name,
+        last_name: "Pagewright",
+        // Two share a year, so only a stable order keeps pages apart.
+        birth_date: ["1903", "1901", "1903", "1905", null][i],
+      }),
+    );
+    const [cleo, abel, dora, bram, edda] = made.map((p) => p.id);
+    domain.addFact({ person_id: dora, type: "occupation", value: "Printer" });
+    const people = (query: string) =>
+      get(`/api/people?q=pagewright${query}`).then(({ body }) => body);
+
+    const first = await people("&sort=name&limit=2");
+    expect(idsOf(first)).toEqual([abel, bram]);
+    expect(first.total).toBe(5);
+    expect(first.everyone).toBe(domain.listPeople().length);
+    expect(idsOf(await people("&sort=name&limit=2&offset=4"))).toEqual([edda]);
+    expect(idsOf(await people("&sort=facts&limit=1"))).toEqual([dora]);
+
+    const byBirth: number[] = [];
+    for (let offset = 0; offset < 5; offset++)
+      byBirth.push(
+        ...idsOf(await people(`&sort=birth&limit=1&offset=${offset}`)),
+      );
+    expect(byBirth[0]).toBe(abel);
+    expect(byBirth.slice(1, 3).sort()).toEqual([cleo, dora].sort());
+    expect(byBirth.slice(3)).toEqual([bram, edda]);
+
+    const without = await people(`&exclude=${abel},${bram}`);
+    expect(idsOf(without).sort()).toEqual([cleo, dora, edda].sort());
+    const { body: chosen } = await get(
+      `/api/people?ids=${cleo},${edda}&limit=1`,
+    );
+    expect(idsOf(chosen).sort()).toEqual([cleo, edda].sort());
+  });
+
+  test("notes page newest first and can be fetched alone", async () => {
+    const ids = [1, 2, 3, 4, 5].map(
+      (n) => domain.addNote({ body: `zephyrpage entry ${n}` }).id,
+    );
+    const seen: number[] = [];
+    for (const offset of [0, 2, 4]) {
+      const { body } = await get(
+        `/api/notes?contains=zephyrpage&limit=2&offset=${offset}`,
+      );
+      expect(body.total).toBe(5);
+      seen.push(...idsOf(body));
+    }
+    expect(seen).toEqual([...ids].reverse());
+    const { body } = await get(
+      `/api/notes?contains=zephyrpage&exclude=${ids[0]},${ids[1]}`,
+    );
+    expect(body.total).toBe(3);
+
+    const { body: listed } = await get(
+      "/api/notes?contains=zephyrpage&limit=1",
+    );
+    const alone = await get(`/api/notes/${ids[4]}`);
+    expect(alone).toEqual({ status: 200, body: listed.items[0] });
+    expect((await get("/api/notes/99999999")).status).toBe(404);
+  });
+
+  test("note search finds text anywhere, taken literally", async () => {
+    const person = domain.createPerson({
+      first_name: "\u00c9lodie",
+      last_name: "Quillfeather",
+    });
+    const form = new FormData();
+    form.set("body", "Saw 100%_sure in the vellumbook");
+    form.set("person_id", String(person.id));
+    form.append("files", new File(["x"], "gravestone-kx7.txt"));
+    const note = await (
+      await app.request("/api/notes", { method: "POST", body: form })
+    ).json();
+    await app.request(`/api/notes/${note.id}/people`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ person_id: person.id }),
+    });
+    domain.addNote({ body: "Saw 100 xsure in the vellumbook" });
+    const find = (text: string) =>
+      get(`/api/notes?contains=${encodeURIComponent(text)}`).then(({ body }) =>
+        idsOf(body),
+      );
+    for (const text of [
+      "100%_sure",
+      "llumboo 100%",
+      "STONE-KX7",
+      "quillfeath",
+      "\u00e9lodie vellum",
+    ])
+      expect(await find(text)).toEqual([note.id]);
+    expect(await find("vellumbook nowhere")).toEqual([]);
+  });
+
+  test("the review queue pages with each fact's own notes", async () => {
+    const { id: person_id } = domain.createPerson({ first_name: "Queue" });
+    const facts = ["One", "Two", "Three"].map((value) => {
+      const note = domain.addNote({ body: `Source for ${value}` });
+      return domain.proposeFact({
+        person_id,
+        type: "residence",
+        value,
+        note_id: note.id,
+      });
+    });
+    const { body } = await get("/api/review?limit=1&offset=1");
+    expect(body.total).toBe(domain.getPendingReviewCount());
+    expect(body.items).toHaveLength(1);
+    expect(body.items[0].fact_id).toBe(facts[1].id);
+    expect(body.items[0].notes.map((n: { body: string }) => n.body)).toEqual([
+      "Source for Two",
+    ]);
+  });
+
+  test("rejects page sizes and ids it can't use", async () => {
+    for (const path of [
+      "/api/people?limit=0",
+      "/api/notes?limit=201",
+      "/api/review?offset=-1",
+      "/api/people?ids=1,x",
+    ])
+      expect((await get(path)).status).toBe(400);
+  });
 });

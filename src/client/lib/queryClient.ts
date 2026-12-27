@@ -6,9 +6,10 @@ import { toastError } from "./toast";
 export const INLINE_ERROR = { inlineError: true };
 
 /**
- * Everything is local and small, so any change refetches whatever is on screen
- * rather than each mutation tracking which queries it touches. The refetch is
- * awaited: a mutation's own onSuccess runs with fresh data already in place.
+ * The server is local and long lists load in pages, so any change refetches
+ * whatever is on screen rather than each mutation tracking which queries it
+ * touches. The refetch is awaited: a mutation's own onSuccess runs with fresh
+ * data already in place.
  */
 export const queryClient: QueryClient = new QueryClient({
   defaultOptions: {

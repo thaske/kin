@@ -5,7 +5,9 @@ import { api } from "../../api";
 import { NoteAttachments } from "../../components/NoteAttachments";
 import { NoteBody } from "../../components/NoteBody";
 import { NoteDetails } from "../../components/NoteDetails";
+import { LoadMore } from "../../components/ui/LoadMore";
 import { AddButton } from "../../components/ui/primitives";
+import { useLazyItems } from "../../lib/lazyList";
 import { cn } from "../../lib/utils";
 import { ProfileSection } from "./ProfileSection";
 
@@ -85,6 +87,7 @@ export function ProfileSourcesColumn({
   });
 
   const linkedNoteIds = new Set(selectedFact?.notes.map((n) => n.id) ?? []);
+  const { items, more } = useLazyItems(notes, (n) => linkedNoteIds.has(n.id));
 
   return (
     <ProfileSection
@@ -96,7 +99,7 @@ export function ProfileSourcesColumn({
         {notes.length === 0 ? (
           <p className="text-xs text-ink-subtle">No linked notes.</p>
         ) : (
-          notes.map((note) => {
+          items.map((note) => {
             const isLinked = linkedNoteIds.has(note.id);
             const dimmed =
               selectedFact !== null && linkedNoteIds.size > 0 && !isLinked;
@@ -120,6 +123,7 @@ export function ProfileSourcesColumn({
             );
           })
         )}
+        <LoadMore more={more} />
       </div>
     </ProfileSection>
   );

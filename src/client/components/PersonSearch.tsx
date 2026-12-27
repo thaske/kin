@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Plus, Search, X } from "lucide-react";
 import {
   type ComponentProps,
@@ -10,7 +10,7 @@ import {
 } from "react";
 import type { PersonSummary } from "../../shared/types";
 import { api } from "../api";
-import { cn, formatLifespan, fullName, matchesPerson } from "../lib/utils";
+import { cn, formatLifespan, fullName } from "../lib/utils";
 import { Avatar, Button, Input } from "./ui/primitives";
 
 const MAX_RESULTS = 8;
@@ -78,18 +78,18 @@ export function PersonSearch({
   const listId = useId();
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
-  const {
-    data: people = [],
-    isPending,
-    error,
-  } = useQuery({ queryKey: ["people"], queryFn: api.listPeople });
-
   const idle = spotlight && !query.trim();
+  const search = { q: query.trim(), exclude: excludeIds, limit: MAX_RESULTS };
+  const { data, isPending, isPlaceholderData, error, refetch } = useQuery({
+    queryKey: ["people", "search", search],
+    queryFn: ({ signal }) => api.listPeople(search, signal),
+    enabled: !idle,
+    // Results stay up while the next ones load.
+    placeholderData: keepPreviousData,
+  });
   const matches = idle
     ? []
-    : people
-        .filter((p) => !excludeIds.includes(p.id) && matchesPerson(p, query))
-        .slice(0, MAX_RESULTS);
+    : (data?.items ?? []).filter((p) => !excludeIds.includes(p.id));
   const active = Math.min(activeIndex, matches.length - 1);
 
   function pick(person: PersonSummary) {
@@ -103,6 +103,17 @@ export function PersonSearch({
     setActiveIndex((active + step + matches.length) % matches.length);
   }
 
+  async function pickActive() {
+    if (idle) return;
+    if (!isPending && !isPlaceholderData) {
+      if (matches[active]) pick(matches[active]);
+      return;
+    }
+    // Enter came before the results: wait for them, not for what they replace.
+    const { data: fresh } = await refetch({ cancelRefetch: false });
+    if (fresh?.items[0]) pick(fresh.items[0]);
+  }
+
   function handleKeyDown(e: KeyboardEvent) {
     if (e.nativeEvent.isComposing) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -111,7 +122,7 @@ export function PersonSearch({
     } else if (e.key === "Enter") {
       // Never submit a surrounding form from the search box.
       e.preventDefault();
-      if (matches[active]) pick(matches[active]);
+      void pickActive();
     }
   }
 
@@ -202,11 +213,13 @@ export function PersonPicker({
 }) {
   const [adding, setAdding] = useState(false);
   const addButton = useRef<HTMLButtonElement>(null);
-  const { data: people = [] } = useQuery({
-    queryKey: ["people"],
-    queryFn: api.listPeople,
+  const { data } = useQuery({
+    queryKey: ["people", "ids", value],
+    queryFn: ({ signal }) => api.listPeople({ ids: value }, signal),
+    enabled: value.length > 0,
+    placeholderData: keepPreviousData,
   });
-  const selected = people.filter((p) => value.includes(p.id));
+  const selected = (data?.items ?? []).filter((p) => value.includes(p.id));
 
   function stopAdding() {
     setAdding(false);

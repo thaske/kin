@@ -85,6 +85,25 @@ export const updateFactSchema = z
   .partial();
 export const linkNoteSchema = z.object({ note_id: idSchema });
 
+/** Ids in one query parameter, as "1,2,3". */
+const idsParam = z
+  .string()
+  .transform((value) => value.split(",").filter(Boolean))
+  .pipe(z.array(idSchema))
+  .optional();
+
+export const pageSchema = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().nonnegative().default(0),
+});
+
+export const peopleQuerySchema = pageSchema.extend({
+  q: z.string().optional(),
+  sort: z.enum(["name", "birth", "facts"]).optional(),
+  ids: idsParam,
+  exclude: idsParam,
+});
+
 export const noteFilterSchema = z.object({
   status: noteStatus.optional(),
   kind: noteKind.optional(),
@@ -94,7 +113,9 @@ export const noteFilterSchema = z.object({
     .enum(["true", "false"])
     .transform((value) => value === "true")
     .optional(),
+  contains: z.string().optional(),
   q: z.string().optional(),
+  exclude: idsParam,
 });
 export const addNoteSchema = z.object({
   title: text,

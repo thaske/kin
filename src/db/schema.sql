@@ -122,6 +122,7 @@ CREATE INDEX IF NOT EXISTS idx_note_people_person_id ON note_people(person_id);
 CREATE INDEX IF NOT EXISTS idx_parent_child_child_id ON parent_child(child_id);
 CREATE INDEX IF NOT EXISTS idx_partnerships_person_a ON partnerships(person_a_id);
 CREATE INDEX IF NOT EXISTS idx_partnerships_person_b ON partnerships(person_b_id);
+CREATE INDEX IF NOT EXISTS idx_notes_created ON notes(created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_notes_status_created ON notes(status, created_at DESC, id DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_people_slug ON people(slug);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_people_external_id ON people(external_id)

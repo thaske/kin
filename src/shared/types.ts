@@ -28,6 +28,14 @@ export interface Person {
   created_by: CreatedBy;
 }
 
+/** One stretch of a longer list, with how many the whole list holds. */
+export interface Page<T> {
+  items: T[];
+  total: number;
+}
+
+export type PeopleSort = "name" | "birth" | "facts";
+
 export interface PersonSummary extends Person {
   aliases: string[];
   fact_count: number;

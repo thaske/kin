@@ -12,7 +12,7 @@ import {
   deleteNote,
   getNoteById,
   linkNoteToPerson,
-  listAllNotes,
+  pageNotes,
   removeAttachment,
   unlinkNoteFromPerson,
   updateNote,
@@ -22,7 +22,7 @@ import {
   deletePerson,
   getPersonById,
   isUploadInUse,
-  listPeople,
+  pagePeople,
   personIdForSlug,
   setSelf,
   updatePerson,
@@ -40,8 +40,8 @@ import {
 import { addRelative } from "../../domain/relatives";
 import {
   approveProposedFact,
-  getPendingReview,
   getPendingReviewCount,
+  pagePendingReview,
   rejectProposedFact,
 } from "../../domain/review";
 import { getTreeData } from "../../domain/tree";
@@ -67,6 +67,8 @@ import {
   importSchema,
   linkNoteSchema,
   noteFilterSchema,
+  pageSchema,
+  peopleQuerySchema,
   rejectSchema,
   relationshipNoteSchema,
   selfSchema,
@@ -116,7 +118,9 @@ function download(body: BodyInit, type: string, extension: string): Response {
 }
 
 function registerPeopleApi(api: Hono): void {
-  api.get("/people", (c) => c.json(listPeople(c.req.query("q") || undefined)));
+  api.get("/people", (c) =>
+    c.json(pagePeople(peopleQuerySchema.parse(c.req.query()))),
+  );
 
   api.post("/people", async (c) => {
     const body = await readBody(c);
@@ -254,9 +258,17 @@ function noteFiles(body: Record<string, unknown>): File[] {
 }
 
 function registerNotesApi(api: Hono): void {
-  api.get("/notes", (c) =>
-    c.json(listAllNotes(noteFilterSchema.parse(c.req.query()))),
-  );
+  api.get("/notes", (c) => {
+    const query = c.req.query();
+    return c.json(
+      pageNotes(noteFilterSchema.parse(query), pageSchema.parse(query)),
+    );
+  });
+
+  api.get("/notes/:id", (c) => {
+    const note = getNoteById(idParam(c));
+    return note ? c.json(note) : c.json({ error: "Note not found" }, 404);
+  });
 
   api.post("/notes", async (c) => {
     const body = await readBody(c);
@@ -326,10 +338,9 @@ function registerNotesApi(api: Hono): void {
 }
 
 function registerReviewApi(api: Hono): void {
-  api.get("/review", (c) => {
-    const items = getPendingReview();
-    return c.json({ items, count: items.length });
-  });
+  api.get("/review", (c) =>
+    c.json(pagePendingReview(pageSchema.parse(c.req.query()))),
+  );
 
   api.get("/review/count", (c) => c.json({ count: getPendingReviewCount() }));
 

@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import {
   Archive,
   Download,
@@ -7,11 +6,12 @@ import {
   Upload,
   UserPlus,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import type { PersonSummary } from "../../shared/types";
+import type { PeopleSort, PersonSummary } from "../../shared/types";
 import { api, BACKUP_URL, GEDCOM_EXPORT_URL } from "../api";
 import { useAppActions } from "../components/AppLayout";
+import { LoadMore } from "../components/ui/LoadMore";
 import {
   Avatar,
   Button,
@@ -20,9 +20,8 @@ import {
   LoadError,
   Select,
 } from "../components/ui/primitives";
-import { cn, formatLifespan, fullName, matchesPerson } from "../lib/utils";
-
-type SortMode = "name" | "birth" | "facts";
+import { usePagedList } from "../lib/lazyList";
+import { cn, formatLifespan, fullName } from "../lib/utils";
 
 /** Splits people already sorted by name into runs sharing a first letter. */
 function groupByInitial(people: PersonSummary[]) {
@@ -172,28 +171,21 @@ function PeopleTable({
 export function PeoplePage() {
   const { addPerson, importGedcom } = useAppActions();
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<SortMode>("name");
+  const [sort, setSort] = useState<PeopleSort>("name");
 
   const {
-    data: people = [],
+    items: people,
+    page,
     isPending,
     error,
     refetch,
-  } = useQuery({ queryKey: ["people"], queryFn: api.listPeople });
-
-  const sorted = useMemo(() => {
-    const copy = people.filter((p) => matchesPerson(p, query));
-    if (sort === "birth") {
-      copy.sort((a, b) =>
-        (a.birth_date ?? "9999").localeCompare(b.birth_date ?? "9999"),
-      );
-    } else if (sort === "facts") {
-      copy.sort((a, b) => b.fact_count - a.fact_count);
-    } else {
-      copy.sort((a, b) => fullName(a).localeCompare(fullName(b)));
-    }
-    return copy;
-  }, [people, query, sort]);
+    more,
+  } = usePagedList({
+    queryKey: ["people", "list", sort, query.trim()],
+    fetchPage: (range, signal) =>
+      api.listPeople({ q: query, sort, ...range }, signal),
+    idOf: (person) => person.id,
+  });
 
   return (
     <>
@@ -202,7 +194,9 @@ export function PeoplePage() {
           <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-ink">
             People
             <span className="text-sm font-normal tracking-normal tabular-nums text-ink-subtle">
-              {query ? `${sorted.length} of ${people.length}` : people.length}
+              {page && query.trim()
+                ? `${page.total} of ${page.everyone}`
+                : (page?.total ?? 0)}
             </span>
           </h1>
 
@@ -252,7 +246,7 @@ export function PeoplePage() {
           </div>
           <Select
             value={sort}
-            onChange={(e) => setSort(e.target.value as SortMode)}
+            onChange={(e) => setSort(e.target.value as PeopleSort)}
             aria-label="Sort people"
             className="w-auto shrink-0 border-transparent bg-transparent text-ink-muted hover:text-ink"
           >
@@ -262,13 +256,13 @@ export function PeoplePage() {
           </Select>
         </div>
 
-        {error && people.length === 0 ? (
+        {error && !page ? (
           <LoadError error={error} onRetry={refetch} />
         ) : isPending ? (
           <p className="py-12 text-center text-sm text-ink-subtle">
             Loading people...
           </p>
-        ) : sorted.length === 0 ? (
+        ) : people.length === 0 ? (
           <div className="py-12 text-center">
             <p className="text-sm text-ink-muted">
               {query ? `No people matching "${query}".` : "No people yet."}
@@ -279,7 +273,10 @@ export function PeoplePage() {
             </Button>
           </div>
         ) : (
-          <PeopleTable people={sorted} byInitial={sort === "name"} />
+          <>
+            <PeopleTable people={people} byInitial={sort === "name"} />
+            <LoadMore more={more} />
+          </>
         )}
       </main>
     </>

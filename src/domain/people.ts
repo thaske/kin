@@ -1,7 +1,14 @@
 import { getDb } from "../db/database";
 import { allocateSlug } from "../db/personSlugs";
 import { ALIAS_TYPES, matchesPerson } from "../shared/peopleSearch";
-import type { CreatedBy, Gender, Person, PersonSummary } from "../shared/types";
+import type {
+  CreatedBy,
+  Gender,
+  Page,
+  PeopleSort,
+  Person,
+  PersonSummary,
+} from "../shared/types";
 import {
   assertOneOf,
   cleanText,
@@ -57,6 +64,52 @@ export function listPeople(search?: string): PersonSummary[] {
   return query
     ? people.filter((person) => matchesPerson(person, query))
     : people;
+}
+
+const { compare } = new Intl.Collator();
+const nameOf = (p: PersonSummary) => `${p.first_name} ${p.last_name ?? ""}`;
+
+/** Ties keep the order of `listPeople`, so pages never overlap. */
+const PEOPLE_ORDER: Record<
+  PeopleSort,
+  (a: PersonSummary, b: PersonSummary) => number
+> = {
+  name: (a, b) => compare(nameOf(a).trim(), nameOf(b).trim()),
+  birth: (a, b) => compare(a.birth_date ?? "9999", b.birth_date ?? "9999"),
+  facts: (a, b) => b.fact_count - a.fact_count,
+};
+
+/** `everyone` counts the people there are before searching. */
+export function pagePeople({
+  q,
+  sort,
+  ids,
+  exclude = [],
+  limit,
+  offset,
+}: {
+  q?: string;
+  sort?: PeopleSort;
+  /** Only these people, and all of them: `limit` and `offset` don't apply. */
+  ids?: number[];
+  exclude?: number[];
+  limit: number;
+  offset: number;
+}): Page<PersonSummary> & { everyone: number } {
+  const all = listPeople();
+  const query = cleanText(q);
+  const found = all.filter(
+    (person) =>
+      (!ids || ids.includes(person.id)) &&
+      !exclude.includes(person.id) &&
+      (!query || matchesPerson(person, query)),
+  );
+  if (sort) found.sort(PEOPLE_ORDER[sort]);
+  return {
+    items: ids ? found : found.slice(offset, offset + limit),
+    total: found.length,
+    everyone: all.length,
+  };
 }
 
 export function personIdForSlug(slug: string): number | undefined {

@@ -77,8 +77,6 @@ export function ageAtEvent(
   return approximate ? `about ${Math.max(age, 0)}` : String(Math.max(age, 0));
 }
 
-export { matchesPerson } from "../../shared/peopleSearch";
-
 export function isImageFile(filename?: string | null): boolean {
   if (!filename) return false;
   return /\.(png|jpe?g|gif|webp|avif|svg)$/i.test(filename);

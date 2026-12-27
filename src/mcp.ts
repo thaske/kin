@@ -8,7 +8,7 @@ import {
   extendNote,
   getResearchInbox,
   linkNoteToPerson,
-  listAllNotes,
+  pageNotes,
   requireNote,
   summarizeNotes,
   updateNote,
@@ -161,9 +161,11 @@ export function createMcpServer(): McpServer {
         .describe("Skip this many results to see later ones"),
     }),
     ({ query, limit, offset, ...filters }) => {
-      const found = listAllNotes({ ...filters, q: query });
-      const page = found.slice(offset, offset + limit);
-      return { total: found.length, notes: summarizeNotes(page, query) };
+      const { items, total } = pageNotes(
+        { ...filters, q: query },
+        { limit, offset },
+      );
+      return { total, notes: summarizeNotes(items, query) };
     },
   );
 

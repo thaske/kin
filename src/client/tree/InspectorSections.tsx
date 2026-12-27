@@ -12,7 +12,9 @@ import { NoteAttachments } from "../components/NoteAttachments";
 import { NoteBody } from "../components/NoteBody";
 import { NoteDetails } from "../components/NoteDetails";
 import { NotePreview } from "../components/NotePreview";
+import { LoadMore } from "../components/ui/LoadMore";
 import { AddButton, LinkedText } from "../components/ui/primitives";
+import { useLazyItems } from "../lib/lazyList";
 import { cn } from "../lib/utils";
 import type { LifeEvent, ProfileGap } from "./lifeEvents";
 
@@ -45,12 +47,13 @@ export function InspectorHints({
   notes: Note[];
   person: Person;
 }) {
+  const { items, more } = useLazyItems(hints);
   if (hints.length === 0) return null;
   const noteById = new Map(notes.map((note) => [note.id, note]));
   return (
     <Section title={hints.length === 1 ? "1 hint" : `${hints.length} hints`}>
       <div className="space-y-2.5">
-        {hints.map((hint) => (
+        {items.map((hint) => (
           <HintCard
             key={hint.id}
             factId={hint.id}
@@ -59,6 +62,7 @@ export function InspectorHints({
             vitals={person}
           />
         ))}
+        <LoadMore more={more} />
       </div>
     </Section>
   );
@@ -149,6 +153,8 @@ export function InspectorLife({
   onOpenPerson: (id: number) => void;
 }) {
   const { dated, undated } = story;
+  const datedList = useLazyItems(dated);
+  const undatedList = useLazyItems(undated);
 
   function editorFor({ fact, person }: LifeEvent) {
     if (fact) return () => onEditFact(fact);
@@ -175,13 +181,15 @@ export function InspectorLife({
       {dated.length + undated.length === 0 ? (
         <p className="text-xs text-ink-subtle">Nothing recorded yet.</p>
       ) : null}
-      {dated.length > 0 ? renderRows(dated) : null}
-      {undated.length > 0 ? (
+      {dated.length > 0 ? renderRows(datedList.items) : null}
+      <LoadMore more={datedList.more} />
+      {undated.length > 0 && !datedList.more.hasMore ? (
         <>
           {dated.length > 0 ? (
             <h4 className="mt-3 text-xs text-ink-subtle">Date unknown</h4>
           ) : null}
-          {renderRows(undated)}
+          {renderRows(undatedList.items)}
+          <LoadMore more={undatedList.more} />
         </>
       ) : null}
     </Section>
@@ -221,6 +229,7 @@ export function InspectorNotes({
   notes: Note[];
   onAddNote: () => void;
 }) {
+  const { items, more } = useLazyItems(notes);
   return (
     <Section
       title="Notes"
@@ -229,8 +238,9 @@ export function InspectorNotes({
       {notes.length === 0 ? (
         <p className="text-xs text-ink-subtle">No notes yet.</p>
       ) : (
-        notes.map((note) => <NoteRow key={note.id} note={note} />)
+        items.map((note) => <NoteRow key={note.id} note={note} />)
       )}
+      <LoadMore more={more} />
     </Section>
   );
 }

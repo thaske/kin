@@ -7,6 +7,7 @@ import {
   type NoteCategory,
   type NoteKind,
   type NoteStatus,
+  type Page,
 } from "../shared/types";
 import { requirePerson } from "./people";
 import { assertOneOf, cleanText, fillBlanks, requireText } from "./validation";
@@ -31,6 +32,19 @@ const TAGGED_PEOPLE_SQL = `(
   FROM note_people np
   WHERE np.note_id = n.id
 ) AS tagged_person_ids`;
+
+const NOTE_TEXT_SQL = `
+  COALESCE(n.category, '') || ' ' || COALESCE(n.title, '') || ' ' ||
+  n.body || ' ' || COALESCE(n.source, '') || ' ' ||
+  COALESCE((
+    SELECT GROUP_CONCAT(TRIM(p.first_name || ' ' || COALESCE(p.last_name, '')), ', ')
+    FROM note_people np JOIN people p ON p.id = np.person_id
+    WHERE np.note_id = n.id
+  ), '') || ' ' ||
+  COALESCE((
+    SELECT GROUP_CONCAT(a.original_name, ' ')
+    FROM attachments a WHERE a.note_id = n.id
+  ), '')`;
 
 export interface CreateNoteInput {
   title?: string | null;
@@ -95,16 +109,32 @@ export function getResearchInbox(): InboxNote[] {
     .map(withAttachments);
 }
 
-export function listAllNotes(
-  filters: {
-    status?: NoteStatus;
-    kind?: NoteKind;
-    category?: NoteCategory;
-    person_id?: number;
-    has_attachment?: boolean;
-    q?: string;
-  } = {},
-): InboxNote[] {
+interface NoteFilters {
+  status?: NoteStatus;
+  kind?: NoteKind;
+  category?: NoteCategory;
+  person_id?: number;
+  has_attachment?: boolean;
+  /** Ranked search: words that begin with these. */
+  q?: string;
+  /** Every word, anywhere in the note, its people or its file names. */
+  contains?: string;
+  exclude?: number[];
+}
+
+/** SQLite only ignores case in ASCII, so other letters are tried in each case. */
+function likePatterns(word: string): string[] {
+  const lower = word.toLowerCase();
+  const upper = word.toUpperCase();
+  const [first = "", ...rest] = lower;
+  const capitalized = first.toUpperCase() + rest.join("");
+  const isAscii = [...word].every((char) => char.charCodeAt(0) < 128);
+  return (isAscii ? [lower] : [lower, upper, capitalized]).map(
+    (variant) => `%${variant.replace(/[\\%_]/g, "\\$&")}%`,
+  );
+}
+
+function noteConditions(filters: NoteFilters) {
   const fts = toFtsPrefixQuery(filters.q ?? "");
   const clauses: string[] = [];
   const params: (string | number)[] = [];
@@ -140,15 +170,46 @@ export function listAllNotes(
     );
     params.push(Number(filters.has_attachment));
   }
-  return getDb()
-    .query<InboxNote, (string | number)[]>(
-      `SELECT n.*, ${TAGGED_PEOPLE_SQL} FROM notes n
+  if (filters.exclude?.length) {
+    clauses.push("n.id NOT IN (SELECT value FROM json_each(?))");
+    params.push(JSON.stringify(filters.exclude));
+  }
+  const words = filters.contains?.split(/\s+/).filter(Boolean) ?? [];
+  if (words.length) {
+    const matches = words.map((word) => {
+      const patterns = likePatterns(word);
+      params.push(...patterns);
+      return `(${patterns.map(() => "text LIKE ? ESCAPE '\\'").join(" OR ")})`;
+    });
+    clauses.push(
+      `EXISTS (SELECT 1 FROM (SELECT ${NOTE_TEXT_SQL} AS text) WHERE ${matches.join(" AND ")})`,
+    );
+  }
+  const from = `FROM notes n
      ${fts ? "JOIN notes_fts ON n.id = notes_fts.rowid" : ""}
-     ${clauses.length ? `WHERE ${clauses.join(" AND ")}` : ""}
-     ORDER BY ${fts ? "bm25(notes_fts)," : ""} n.created_at DESC, n.id DESC`,
+     ${clauses.length ? `WHERE ${clauses.join(" AND ")}` : ""}`;
+  const order = `${fts ? "bm25(notes_fts)," : ""} n.created_at DESC, n.id DESC`;
+  return { from, order, params };
+}
+
+export function pageNotes(
+  filters: NoteFilters,
+  { limit, offset }: { limit: number; offset: number },
+): Page<InboxNote> {
+  const db = getDb();
+  const { from, order, params } = noteConditions(filters);
+  const items = db
+    .query<InboxNote, (string | number)[]>(
+      `SELECT n.*, ${TAGGED_PEOPLE_SQL} ${from} ORDER BY ${order} LIMIT ? OFFSET ?`,
     )
-    .all(...params)
+    .all(...params, limit, offset)
     .map(withAttachments);
+  const count = db
+    .query<{ total: number }, (string | number)[]>(
+      `SELECT COUNT(*) AS total ${from}`,
+    )
+    .get(...params);
+  return { items, total: count?.total ?? 0 };
 }
 
 const EXCERPT_CHARS = 300;
@@ -206,7 +267,7 @@ export function requireNote(id: number): InboxNote {
 
 export function searchNotes(query: string): InboxNote[] {
   return toFtsPrefixQuery(query)
-    ? listAllNotes({ q: query })
+    ? pageNotes({ q: query }, { limit: -1, offset: 0 }).items // -1 is no limit
     : getResearchInbox();
 }
 

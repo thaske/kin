@@ -1,13 +1,17 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { formatDate } from "../../shared/dates";
 import { ALIAS_TYPES } from "../../shared/peopleSearch";
-import type { FactConfidence, FactWithNotes } from "../../shared/types";
+import type {
+  FactConfidence,
+  FactWithNotes,
+  InboxNote,
+} from "../../shared/types";
 import { api } from "../api";
 import { INLINE_ERROR } from "../lib/queryClient";
-import { cn } from "../lib/utils";
 import { DateInput } from "./DateInput";
 import { FormActions } from "./FormActions";
+import { NotePicker } from "./NotePicker";
 import { PersonPicker } from "./PersonSearch";
 import { Dialog, ErrorAlert, Field, Input, Select } from "./ui/primitives";
 
@@ -34,7 +38,7 @@ interface FactFormProps {
   /** Suggested people, preselected when there is just one. */
   suggestedPersonIds?: number[];
   /** A note to link the new fact to. */
-  noteId?: number;
+  note?: InboxNote;
   onAdded?: () => void;
 }
 
@@ -58,7 +62,7 @@ function FactForm({
   fact,
   personId,
   suggestedPersonIds = [],
-  noteId,
+  note,
   onAdded,
 }: FactFormProps) {
   const [person, setPerson] = useState<number[]>(
@@ -71,13 +75,7 @@ function FactForm({
   const [confidence, setConfidence] = useState<FactConfidence>(
     fact?.confidence ?? "unverified",
   );
-  const [noteIds, setNoteIds] = useState<number[]>(noteId ? [noteId] : []);
-
-  const { data: notes = [] } = useQuery({
-    queryKey: ["notes"],
-    queryFn: () => api.listNotes(),
-    enabled: !fact,
-  });
+  const [notes, setNotes] = useState<InboxNote[]>(note ? [note] : []);
 
   const mutation = useMutation({
     meta: INLINE_ERROR,
@@ -91,7 +89,10 @@ function FactForm({
       };
       return fact
         ? api.updateFact(fact.id, input)
-        : api.addFact(personId ?? person[0], { ...input, note_ids: noteIds });
+        : api.addFact(personId ?? person[0], {
+            ...input,
+            note_ids: notes.map((n) => n.id),
+          });
     },
     onSuccess: () => {
       onClose();
@@ -161,35 +162,9 @@ function FactForm({
         </Field>
       </div>
 
-      {!fact && notes.length > 0 ? (
+      {!fact ? (
         <Field label="Supporting notes" group>
-          <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pt-1">
-            {notes.map((n) => {
-              const active = noteIds.includes(n.id);
-              return (
-                <button
-                  key={n.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() =>
-                    setNoteIds(
-                      active
-                        ? noteIds.filter((id) => id !== n.id)
-                        : [...noteIds, n.id],
-                    )
-                  }
-                  className={cn(
-                    "max-w-[220px] cursor-pointer truncate rounded-full border px-2.5 py-1 text-xs transition-colors",
-                    active
-                      ? "border-leaf bg-leaf-wash text-leaf-dark font-medium"
-                      : "border-line-strong bg-surface text-ink-muted hover:bg-page dark:hover:bg-hover",
-                  )}
-                >
-                  {n.title || `Note #${n.id}`}
-                </button>
-              );
-            })}
-          </div>
+          <NotePicker multiple value={notes} onChange={setNotes} />
         </Field>
       ) : null}
 

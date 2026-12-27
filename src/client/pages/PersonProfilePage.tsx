@@ -23,12 +23,14 @@ import { FactDialog } from "../components/FactDialog";
 import { HintCard } from "../components/HintCard";
 import { NoteDialog } from "../components/NoteDialog";
 import { PersonFormDialog } from "../components/PersonForm";
+import { LoadMore } from "../components/ui/LoadMore";
 import {
   Avatar,
   Button,
   LinkedText,
   LoadError,
 } from "../components/ui/primitives";
+import { useLazyItems } from "../lib/lazyList";
 import { cn, fullName, isPendingHint } from "../lib/utils";
 import { ProfileFamilyColumn } from "./profile/ProfileFamilyColumn";
 import { ProfileSourcesColumn } from "./profile/ProfileSourcesColumn";
@@ -239,12 +241,13 @@ function HintList({
   hints: FactWithNotes[];
   person: Person;
 }) {
+  const { items, more } = useLazyItems(hints);
   if (hints.length === 0) {
     return <p className="text-sm text-ink-subtle">No pending hints.</p>;
   }
   return (
     <div className="divide-y divide-line-soft">
-      {hints.map((hint) => (
+      {items.map((hint) => (
         <HintCard
           key={hint.id}
           factId={hint.id}
@@ -254,6 +257,7 @@ function HintList({
           flat
         />
       ))}
+      <LoadMore more={more} />
     </div>
   );
 }

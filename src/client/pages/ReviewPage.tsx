@@ -1,23 +1,24 @@
-import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { HintCard } from "../components/HintCard";
+import { LoadMore } from "../components/ui/LoadMore";
 import { LoadError } from "../components/ui/primitives";
+import { usePagedList } from "../lib/lazyList";
 
 export function ReviewPage() {
-  const { data, isPending, error, refetch } = useQuery({
-    queryKey: ["review"],
-    queryFn: api.getReview,
+  const { items, page, isPending, error, refetch, more } = usePagedList({
+    queryKey: ["review", "list"],
+    fetchPage: api.getReview,
+    idOf: (item) => item.fact_id,
   });
-  const items = data?.items ?? [];
 
   return (
     <>
       <div className="border-b border-line bg-page">
         <h1 className="mx-auto flex max-w-4xl items-center gap-2.5 px-4 py-6 text-2xl font-bold tracking-tight text-ink sm:px-6">
           Hints
-          {items.length > 0 ? (
+          {page?.total ? (
             <span className="text-sm font-normal tracking-normal tabular-nums text-ink-subtle">
-              {items.length}
+              {page.total}
             </span>
           ) : null}
         </h1>
@@ -28,7 +29,7 @@ export function ReviewPage() {
           <p className="py-12 text-center text-sm text-ink-subtle">
             Loading hints...
           </p>
-        ) : !data ? (
+        ) : error && !page ? (
           <LoadError error={error} onRetry={refetch} />
         ) : items.length === 0 ? (
           <p className="py-12 text-center text-sm text-ink-muted">
@@ -47,6 +48,7 @@ export function ReviewPage() {
                 flat
               />
             ))}
+            <LoadMore more={more} />
           </div>
         )}
       </main>

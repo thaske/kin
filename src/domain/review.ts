@@ -1,5 +1,5 @@
 import { getDb } from "../db/database";
-import type { Fact, Note, PendingReviewItem } from "../shared/types";
+import type { Fact, Note, Page, PendingReviewItem } from "../shared/types";
 import { addNote } from "./notes";
 import { requirePerson, updatePerson } from "./people";
 import { cleanText } from "./validation";
@@ -7,10 +7,12 @@ import { cleanText } from "./validation";
 type PendingFact = Omit<PendingReviewItem, "notes">;
 type LinkedNote = PendingReviewItem["notes"][number] & { fact_id: number };
 
-export function getPendingReview(): PendingReviewItem[] {
+export function getPendingReview(
+  { limit, offset } = { limit: -1, offset: 0 }, // SQLite: -1 is no limit
+): PendingReviewItem[] {
   const db = getDb();
   const facts = db
-    .query<PendingFact, []>(
+    .query<PendingFact, [number, number]>(
       `SELECT f.id AS fact_id, f.person_id, p.slug AS person_slug,
               TRIM(p.first_name || ' ' || COALESCE(p.last_name, '')) AS person_name,
               p.birth_date, p.death_date,
@@ -18,19 +20,18 @@ export function getPendingReview(): PendingReviewItem[] {
        FROM facts f
        JOIN people p ON p.id = f.person_id
        WHERE f.created_by = 'agent' AND f.confidence = 'proposed'
-       ORDER BY f.id DESC`,
+       ORDER BY f.id DESC LIMIT ? OFFSET ?`,
     )
-    .all();
+    .all(limit, offset);
   const notes = db
-    .query<LinkedNote, []>(
+    .query<LinkedNote, [string]>(
       `SELECT fn.fact_id, n.id, n.title, n.body, n.source
        FROM fact_notes fn
-       JOIN facts f ON f.id = fn.fact_id
        JOIN notes n ON n.id = fn.note_id
-       WHERE f.created_by = 'agent' AND f.confidence = 'proposed'
+       WHERE fn.fact_id IN (SELECT value FROM json_each(?))
        ORDER BY n.id DESC`,
     )
-    .all();
+    .all(JSON.stringify(facts.map((fact) => fact.fact_id)));
 
   const notesByFact = Map.groupBy(notes, (note) => note.fact_id);
   return facts.map((fact) => ({
@@ -39,6 +40,13 @@ export function getPendingReview(): PendingReviewItem[] {
       ({ id, title, body, source }) => ({ id, title, body, source }),
     ),
   }));
+}
+
+export function pagePendingReview(page: {
+  limit: number;
+  offset: number;
+}): Page<PendingReviewItem> {
+  return { items: getPendingReview(page), total: getPendingReviewCount() };
 }
 
 export function getPendingReviewCount(): number {

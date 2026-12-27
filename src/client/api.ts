@@ -7,10 +7,12 @@ import type {
   NoteCategory,
   NoteKind,
   NoteStatus,
+  Page,
   ParentChildType,
   Partnership,
   PartnershipType,
   PendingReviewItem,
+  PeopleSort,
   Person,
   PersonProfile,
   PersonSummary,
@@ -61,6 +63,37 @@ export interface RelativeInput {
   same_parents?: boolean;
 }
 
+export interface PageQuery {
+  limit?: number;
+  offset?: number;
+}
+
+export interface PeopleQuery {
+  q?: string;
+  sort?: PeopleSort;
+  ids?: number[];
+  exclude?: number[];
+}
+
+/** Empty values mean no filter. */
+export interface NoteQuery {
+  status?: NoteStatus | "";
+  kind?: NoteKind | "";
+  category?: NoteCategory | "";
+  has_attachment?: true;
+  contains?: string;
+  exclude?: number[];
+}
+
+function toParams(query: object): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) {
+    const text = String(value ?? "").trim();
+    if (text) params.set(name, text);
+  }
+  return params;
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -104,7 +137,11 @@ function jsonRequest<T>(
 export const api = {
   getTree: () => request<TreeData>("/api/tree"),
 
-  listPeople: () => request<PersonSummary[]>("/api/people"),
+  listPeople: (query: PeopleQuery & PageQuery, signal?: AbortSignal) =>
+    request<Page<PersonSummary> & { everyone: number }>(
+      `/api/people?${toParams(query)}`,
+      { signal },
+    ),
 
   getPerson: (key: string | number) =>
     request<PersonProfile>(`/api/people/${encodeURIComponent(key)}`),
@@ -186,7 +223,10 @@ export const api = {
       note_id: noteId,
     }),
 
-  listNotes: () => request<InboxNote[]>("/api/notes"),
+  listNotes: (query: NoteQuery & PageQuery, signal?: AbortSignal) =>
+    request<Page<InboxNote>>(`/api/notes?${toParams(query)}`, { signal }),
+
+  getNote: (id: number) => request<InboxNote>(`/api/notes/${id}`),
 
   createNote: (data: FormData) =>
     request<Note>("/api/notes", { method: "POST", body: data }),
@@ -216,8 +256,10 @@ export const api = {
   deleteNote: (noteId: number) =>
     jsonRequest<Ok>(`/api/notes/${noteId}`, "DELETE"),
 
-  getReview: () =>
-    request<{ items: PendingReviewItem[]; count: number }>("/api/review"),
+  getReview: (query: PageQuery, signal?: AbortSignal) =>
+    request<Page<PendingReviewItem>>(`/api/review?${toParams(query)}`, {
+      signal,
+    }),
 
   getReviewCount: () => request<{ count: number }>("/api/review/count"),
 
