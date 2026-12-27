@@ -166,9 +166,6 @@ export const api = {
   linkNoteToRelationship: (input: RelationshipNoteInput) =>
     jsonRequest<Ok>("/api/relationship-notes", "POST", input),
 
-  unlinkRelationshipNote: (linkId: number) =>
-    jsonRequest<Ok>(`/api/relationship-notes/${linkId}`, "DELETE"),
-
   addParent: (childId: number, parentId: number, type: ParentChildType) =>
     jsonRequest<Ok>(`/api/people/${childId}/parents`, "POST", {
       parent_id: parentId,

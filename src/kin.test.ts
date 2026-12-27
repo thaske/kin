@@ -2303,15 +2303,12 @@ describe("relatives", () => {
     domain.addParentChild(parent.id, kid.id);
     expect(domain.getPersonProfile(kid.id)?.parents[0].evidence).toEqual([]);
     const { relationshipNoteForUndo } = await import(
-      "./client/pages/profile/RelationshipSources"
+      "./client/pages/profile/ProfileFamilyColumn"
     );
     const relative = profile?.parents[0];
     const citation = relative?.evidence?.[0];
     if (!relative || !citation) throw new Error("Missing original citation");
-    const undo = relationshipNoteForUndo(
-      { personId: kid.id, relative, relation: "parent" },
-      citation,
-    );
+    const undo = relationshipNoteForUndo(kid.id, relative, "parent", citation);
     expect((await link(undo)).status).toBe(201);
     expect(domain.getPersonProfile(kid.id)?.parents[0].evidence).toMatchObject([
       { id: note.id, explanation: "May be adoptive" },
@@ -2320,7 +2317,7 @@ describe("relatives", () => {
     expect(domain.getPersonProfile(kid.id)?.parents[0].evidence).toEqual([]);
   });
 
-  test("family profile shows direct sibling evidence; the forms start from the usual answers", async () => {
+  test("family profile leaves evidence to the notes; the forms start from the usual answers", async () => {
     const { createElement: el } = await import("react");
     const { renderToStaticMarkup } = await import("react-dom/server");
     const { MemoryRouter } = await import("react-router-dom");
@@ -2371,10 +2368,8 @@ describe("relatives", () => {
       el(ProfileFamilyColumn, { profile, onAddRelative: () => {} }),
     );
     expect(family).toContain("direct link");
-    expect(family).toContain("Link evidence for Sibling");
-    expect(family).toContain("Family register");
-    expect(family).toContain("Register.pdf");
-    expect(family).toContain("No parents named");
+    expect(family).not.toContain("Family register");
+    expect(family).not.toContain("No parents named");
     const dialog = (relation: "child" | "sibling") =>
       render(el(AddRelativeDialog, { profile, relation, onClose: () => {} }));
     expect(dialog("sibling")).toContain("New person");

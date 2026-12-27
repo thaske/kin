@@ -4,7 +4,7 @@ A simple family tree app with full MCP support
 
 ## Notes and imports
 
-Use Notes to search sources, memories, research and stories. Link a note to a relationship as its evidence, and explain what it shows. Direct sibling links do not imply shared parents. To link notes in Markdown, use `[Read the note](/inbox?note=42)` with the local note ID. Link to profiles with `[Name](/people/stored-slug)` using the saved slug from the profile URL. Slugs stay fixed when a name changes. Namesakes get a birth year or a numeric suffix. Existing numeric links still work.
+Use Notes to search sources, memories, research and stories. Tag a note with people to show it in their Sources & Notes. Agents can also cite a note for a relationship and explain what it shows. Direct sibling links do not imply shared parents. To link notes in Markdown, use `[Read the note](/inbox?note=42)` with the local note ID. Link to profiles with `[Name](/people/stored-slug)` using the saved slug from the profile URL. Slugs stay fixed when a name changes. Namesakes get a birth year or a numeric suffix. Existing numeric links still work.
 
 For MCP file imports, set `KIN_IMPORT_DIR` to an **absolute path to a dedicated staging directory**, not your home directory. Only put files intended for import there. Restart the MCP server after changing its environment.
 

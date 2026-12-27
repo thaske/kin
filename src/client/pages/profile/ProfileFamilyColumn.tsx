@@ -8,27 +8,37 @@ import type {
   PersonProfile,
   RelatedPerson,
   RelationKind,
+  RelationshipEvidence,
+  RelationshipNoteInput,
 } from "../../../shared/types";
 import { api } from "../../api";
 import { AddButton, Avatar, Remarks } from "../../components/ui/primitives";
 import { useUndoableRemoval } from "../../lib/useUndoableRemoval";
 import { formatLifespan, fullName } from "../../lib/utils";
 import { ProfileSection } from "./ProfileSection";
-import {
-  RelationshipSources,
-  relationshipNoteForUndo,
-} from "./RelationshipSources";
+
+/** Unlinking a relative drops the notes cited for the link, so undo puts them back. */
+export function relationshipNoteForUndo(
+  personId: number,
+  relative: RelatedPerson,
+  relation: RelationKind,
+  note: RelationshipEvidence,
+): RelationshipNoteInput {
+  return {
+    person_id: personId,
+    relative_id: relative.id,
+    relation,
+    note_id: note.id,
+    explanation: note.explanation,
+  };
+}
 
 function FamilyMemberRow({
-  personId,
-  kind,
   person,
   relation,
   subtitle,
   onRemove,
 }: {
-  personId: number;
-  kind: RelationKind;
   person: RelatedPerson;
   /** Said only when it adds something, such as "adopted". */
   relation?: string;
@@ -41,41 +51,32 @@ function FamilyMemberRow({
     person.link_created_by === "agent" ? "linked by agent" : null,
   ];
   return (
-    <>
-      <div className="group -mx-2 flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-hover">
-        <Link
-          to={`/people/${person.slug}`}
-          className="flex items-center gap-2.5 min-w-0 flex-1"
-        >
-          <Avatar person={person} size="sm" />
-          <div className="min-w-0 flex-1">
-            <div className="text-sm font-medium text-ink truncate group-hover:text-leaf">
-              {fullName(person)}
-            </div>
-            <Remarks items={remarks} />
+    <div className="group -mx-2 flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-hover">
+      <Link
+        to={`/people/${person.slug}`}
+        className="flex items-center gap-2.5 min-w-0 flex-1"
+      >
+        <Avatar person={person} size="sm" />
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-medium text-ink truncate group-hover:text-leaf">
+            {fullName(person)}
           </div>
-        </Link>
+          <Remarks items={remarks} />
+        </div>
+      </Link>
 
-        {onRemove ? (
-          <button
-            type="button"
-            onClick={onRemove}
-            className="rounded p-1 text-ink-faint reveal-on-hover hover:bg-danger-wash hover:text-danger cursor-pointer"
-            title="Remove relationship"
-            aria-label={`Remove relationship with ${fullName(person)}`}
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        ) : null}
-      </div>
       {onRemove ? (
-        <RelationshipSources
-          personId={personId}
-          relative={person}
-          relation={kind}
-        />
+        <button
+          type="button"
+          onClick={onRemove}
+          className="rounded p-1 text-ink-faint reveal-on-hover hover:bg-danger-wash hover:text-danger cursor-pointer"
+          title="Remove relationship"
+          aria-label={`Remove relationship with ${fullName(person)}`}
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -127,7 +128,7 @@ export function ProfileFamilyColumn({
       await restore();
       for (const note of relative.evidence ?? []) {
         await api.linkNoteToRelationship(
-          relationshipNoteForUndo({ personId, relative, relation }, note),
+          relationshipNoteForUndo(personId, relative, relation, note),
         );
       }
     };
@@ -186,8 +187,6 @@ export function ProfileFamilyColumn({
             <FamilyMemberRow
               key={p.id}
               person={p}
-              personId={personId}
-              kind="parent"
               relation={p.relation_type}
               onRemove={() => removeParent(p)}
             />
@@ -203,8 +202,6 @@ export function ProfileFamilyColumn({
             <FamilyMemberRow
               key={s.id}
               person={s}
-              personId={personId}
-              kind="sibling"
               relation={s.link_created_by ? "direct link" : "shared parent"}
               onRemove={s.link_created_by ? () => removeSibling(s) : undefined}
             />
@@ -222,8 +219,6 @@ export function ProfileFamilyColumn({
               <FamilyMemberRow
                 key={p.id}
                 person={p}
-                personId={personId}
-                kind="partner"
                 relation={marriedOn ? undefined : p.relation_type}
                 subtitle={
                   p.start_date
@@ -249,8 +244,6 @@ export function ProfileFamilyColumn({
             <FamilyMemberRow
               key={c.id}
               person={c}
-              personId={personId}
-              kind="child"
               relation={c.relation_type}
               onRemove={() => removeChild(c)}
             />
