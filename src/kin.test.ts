@@ -298,6 +298,40 @@ const SAMPLE_GEDCOM = `0 HEAD
 2 PLAC New York, NY
 0 TRLR`;
 
+describe("live updates", () => {
+  test("announces writes from the API and from other processes", async () => {
+    const res = await app.request("/api/events");
+    expect(res.headers.get("content-type")).toBe("text/event-stream");
+    const reader = (res.body as ReadableStream<Uint8Array>).getReader();
+    const nextChunk = async () =>
+      new TextDecoder().decode((await reader.read()).value);
+    expect(await nextChunk()).toBe(": ping\n\n");
+
+    const failed = await app.request("/api/people", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    expect(failed.status).toBe(400);
+    const created = await app.request("/api/people", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ first_name: "Livia" }),
+    });
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: number };
+    expect(await nextChunk()).toContain("event: change");
+
+    // A second connection stands in for the MCP server's process.
+    const other = new Database(join(tempDir, "family.db"));
+    other.run("DELETE FROM people WHERE id = ?", [id]);
+    other.close();
+    expect(await nextChunk()).toContain("event: change");
+
+    await reader.cancel();
+  });
+});
+
 describe("GEDCOM import", () => {
   test("normalizes English, Italian, slash, range, and qualified dates", () => {
     expect(parseGedcomDate("4 Feb 2004").iso).toBe("2004-02-04");

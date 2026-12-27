@@ -42,6 +42,7 @@ import {
 import { getTreeData } from "../../domain/tree";
 import { createBackup } from "../../storage/backup";
 import { deleteUpload, saveUpload } from "../../storage/uploads";
+import { notifyChange, openEventStream } from "../events";
 import { handleApiError, readBody, readFile } from "../http";
 import {
   addChildSchema,
@@ -313,6 +314,12 @@ export function createApiRoutes(): Hono {
   const api = new Hono();
   api.onError(handleApiError);
 
+  api.use(async (c, next) => {
+    await next();
+    if (c.req.method !== "GET" && c.res.ok) notifyChange();
+  });
+
+  api.get("/events", () => openEventStream());
   api.get("/tree", (c) => c.json(getTreeData()));
   registerPeopleApi(api);
   registerSelfApi(api);
