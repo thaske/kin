@@ -438,13 +438,15 @@ function ProfileContent({ profile }: { profile: PersonProfile }) {
               />
             </div>
             {/* Follows the reader down the timeline while a fact is selected;
-                the key puts each fact's sources back at the top. */}
+                the key puts each fact's sources back at the top.
+                The right padding holds the add button's overhang, which would
+                otherwise make the panel scroll sideways. */}
             <div
               key={selectedFact?.id ?? "all"}
               className={cn(
                 "lg:col-span-4",
                 selectedFact &&
-                  "max-lg:hidden lg:sticky lg:top-20 lg:max-h-[calc(100dvh-10rem)] lg:overflow-y-auto",
+                  "max-lg:hidden lg:sticky lg:top-20 lg:-mr-2 lg:max-h-[calc(100dvh-10rem)] lg:overflow-y-auto lg:pr-2",
               )}
             >
               <ProfileSourcesColumn
