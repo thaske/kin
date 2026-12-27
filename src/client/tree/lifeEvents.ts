@@ -85,7 +85,7 @@ function related(person: RelatedPerson): LifeEvent["person"] {
 
 function factAndMarriageEvents(profile: PersonProfile): EventDraft[] {
   const { person, partners } = profile;
-  const spouses = partners.filter((p) => p.relation_type === "married");
+  const spouses = partners.filter((p) => p.relation_type !== "partner");
   const toldByFacts = new Set<number>();
   const personDates: Record<string, string | null> = {
     birth: person.birth_date,
@@ -116,13 +116,26 @@ function factAndMarriageEvents(profile: PersonProfile): EventDraft[] {
     events.push({
       key: `partner-${partner.partnership_id ?? partner.id}`,
       type: "marriage",
-      title: partner.relation_type === "married" ? "Married" : "Partner of",
+      title: partner.relation_type === "partner" ? "Partner of" : "Married",
       person: related(partner),
       date: partner.start_date,
       details: [],
     });
   }
   return events;
+}
+
+function divorceEvents(partners: RelatedPerson[]): EventDraft[] {
+  return partners
+    .filter((p) => p.relation_type === "divorced" && p.end_date)
+    .map((p) => ({
+      key: `divorce-${p.partnership_id ?? p.id}`,
+      type: "divorce",
+      title: "Divorced",
+      person: related(p),
+      date: p.end_date ?? null,
+      details: [],
+    }));
 }
 
 const CHILD_WORDS: Record<string, string> = { male: "Son", female: "Daughter" };
@@ -187,6 +200,7 @@ export function buildLifeStory(profile: PersonProfile): {
   const events = [
     ...told,
     ...vitalEvents(profile, told),
+    ...divorceEvents(profile.partners),
     ...childEvents(profile.children),
   ]
     .map((event) => ({ event, key: sortKey(event) }))

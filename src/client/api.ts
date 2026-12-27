@@ -10,6 +10,7 @@ import type {
   Page,
   ParentChildType,
   Partnership,
+  PartnershipDetails,
   PartnershipType,
   PendingReviewItem,
   PeopleSort,
@@ -172,6 +173,17 @@ export const api = {
       type,
     }),
 
+  changeParentType: (
+    childId: number,
+    parentId: number,
+    expected: ParentChildType,
+    type: ParentChildType,
+  ) =>
+    jsonRequest<Ok>(`/api/people/${childId}/parents/${parentId}`, "PATCH", {
+      expected,
+      type,
+    }),
+
   removeParent: (childId: number, parentId: number) =>
     jsonRequest<Ok>(`/api/people/${childId}/parents/${parentId}`, "DELETE"),
 
@@ -197,6 +209,18 @@ export const api = {
       start_date: startDate || null,
       end_date: endDate || null,
     }),
+
+  updatePartner: (
+    personId: number,
+    partnershipId: number,
+    expected: PartnershipDetails,
+    next: PartnershipDetails,
+  ) =>
+    jsonRequest<Partnership>(
+      `/api/people/${personId}/partners/${partnershipId}`,
+      "PATCH",
+      { expected, ...next },
+    ),
 
   removePartner: (personId: number, partnershipId: number) =>
     jsonRequest<Ok>(

@@ -4,6 +4,7 @@ import type {
   ParentChildEdge,
   ParentChildType,
   Partnership,
+  PartnershipDetails,
   PartnershipType,
   RelatedPerson,
   RelationKind,
@@ -29,6 +30,7 @@ const VALID_PC_TYPES = new Set<ParentChildType>([
 const VALID_PARTNERSHIP_TYPES = new Set<PartnershipType>([
   "married",
   "partner",
+  "divorced",
 ]);
 
 export function getParentsOf(personId: number): RelatedPerson[] {
@@ -139,7 +141,7 @@ export function isAncestorOf(ancestorId: number, personId: number): boolean {
 
 /**
  * Biological unless told otherwise. An existing link keeps its type unless a
- * known one is given, and an agent can never replace it.
+ * known one is given, and adding a relative never replaces an existing type for an agent.
  */
 export function addParentChild(
   parentId: number,
@@ -185,6 +187,73 @@ export function addParentChild(
       createdBy,
       type !== undefined && type !== "unspecified",
     );
+}
+
+/** Compare and update only the type: preserve link authorship, dates and evidence. */
+export function changeParentType(
+  parentId: number,
+  childId: number,
+  expected: ParentChildType,
+  type: ParentChildType,
+) {
+  assertOneOf(type, VALID_PC_TYPES, "parent_child type");
+  const edge = getDb()
+    .query<ParentChildEdge, [ParentChildType, number, number, ParentChildType]>(
+      "UPDATE parent_child SET type = ? WHERE parent_id = ? AND child_id = ? AND type = ? RETURNING *",
+    )
+    .get(type, parentId, childId, expected);
+  if (!edge)
+    throw new Error(
+      `Missing or stale parent link #${parentId} → #${childId}. Read the profile again.`,
+    );
+  return edge;
+}
+
+export function changePartnershipType(
+  first: number,
+  second: number,
+  expected: PartnershipType,
+  type: PartnershipType,
+) {
+  assertOneOf(type, VALID_PARTNERSHIP_TYPES, "partnership type");
+  const edge = getDb()
+    .query<Partnership, [PartnershipType, number, number, PartnershipType]>(
+      "UPDATE partnerships SET type = ? WHERE person_a_id = ? AND person_b_id = ? AND type = ? RETURNING *",
+    )
+    .get(type, Math.min(first, second), Math.max(first, second), expected);
+  if (!edge)
+    throw new Error(
+      `Missing or stale partnership #${first} / #${second}. Read the profile again.`,
+    );
+  return edge;
+}
+
+/** The user's edit of a partnership. Like the others, it keeps authorship and evidence. */
+export function updatePartnership(
+  id: number,
+  expected: PartnershipDetails,
+  next: PartnershipDetails,
+): Partnership {
+  assertOneOf(next.type, VALID_PARTNERSHIP_TYPES, "partnership type");
+  const edge = getDb()
+    .query<Partnership, (string | number | null)[]>(
+      `UPDATE partnerships SET type = ?, start_date = ?, end_date = ?
+       WHERE id = ? AND type = ? AND start_date IS ? AND end_date IS ? RETURNING *`,
+    )
+    .get(
+      next.type,
+      parsePartialDate(next.start_date, "start_date"),
+      parsePartialDate(next.end_date, "end_date"),
+      id,
+      expected.type,
+      expected.start_date,
+      expected.end_date,
+    );
+  if (!edge)
+    throw new Error(
+      "This partnership was changed or removed in the meantime. Reload and try again.",
+    );
+  return edge;
 }
 
 export function removeParentChild(parentId: number, childId: number): void {

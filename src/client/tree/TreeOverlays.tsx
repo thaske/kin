@@ -45,11 +45,27 @@ export function TreeStatusTray({
             </div>
             <div className="flex items-center gap-2">
               <span className="h-0.5 w-6 border-t-2 border-dashed border-ink-subtle inline-block" />
-              <span>Adoptive / step</span>
+              <span>Unspecified, adoptive or step</span>
             </div>
             <div className="flex items-center gap-2">
               <span className="h-0.5 w-6 bg-union inline-block" />
-              <span>Married / partner</span>
+              <span>Married</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="h-0.5 w-6 border-t-2 border-dashed border-union inline-block" />
+              <span>Partner</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <svg
+                viewBox="0 0 24 10"
+                className="h-2.5 w-6 stroke-union"
+                strokeWidth={2}
+                aria-hidden="true"
+              >
+                <path d="M0 5H24" />
+                <path d="M8 10L12 0M12 10L16 0" strokeWidth={1.5} />
+              </svg>
+              <span>Divorced</span>
             </div>
             <div className="flex items-center gap-2">
               <Leaf className="h-3.5 w-3.5 text-leaf" />

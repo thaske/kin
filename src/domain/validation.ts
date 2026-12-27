@@ -55,7 +55,7 @@ export function fillBlanks<T extends object>(
   }
   if (taken.length > 0) {
     throw new Error(
-      `Nothing was saved: ${taken.join("; ")}. Agents can only fill in blanks. Suggest a different birth or death date with propose_fact, and tell the user about anything else.`,
+      `Nothing was saved: ${taken.join("; ")}. Use expected for owner-approved profile corrections, update_relationship for link types, or propose_fact for date corrections.`,
     );
   }
   return changes;

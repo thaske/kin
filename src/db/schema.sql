@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS partnerships (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   person_a_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
   person_b_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
-  type TEXT DEFAULT 'married' CHECK (type IN ('married', 'partner')),
+  type TEXT DEFAULT 'married' CHECK (type IN ('married', 'partner', 'divorced')),
   start_date TEXT,
   end_date TEXT,
   created_by TEXT DEFAULT 'user' CHECK (created_by IN ('user', 'agent')),

@@ -250,6 +250,24 @@ function writePerson(
   writeFamilyLinks(out, person.id, families);
 }
 
+function writePartnership(out: GedcomWriter, partnership: Partnership): void {
+  if (partnership.type === "partner") {
+    out.add(1, "EVEN");
+    out.add(2, "TYPE", PARTNERSHIP_EVENT);
+  } else {
+    out.add(1, "MARR", partnership.start_date ? null : "Y");
+  }
+  out.addDate(2, partnership.start_date);
+  if (partnership.type === "divorced") {
+    out.add(1, "DIV", partnership.end_date ? null : "Y");
+    out.addDate(2, partnership.end_date);
+  } else if (partnership.end_date) {
+    out.add(1, "EVEN");
+    out.add(2, "TYPE", PARTNERSHIP_END_EVENT);
+    out.addDate(2, partnership.end_date);
+  }
+}
+
 function writeFamily(
   out: GedcomWriter,
   family: Family,
@@ -267,20 +285,7 @@ function writeFamily(
   }
   for (const child of family.children) out.add(1, "CHIL", xrefs.get(child.id));
 
-  const { partnership } = family;
-  if (!partnership) return;
-  if (partnership.type === "married") {
-    out.add(1, "MARR", partnership.start_date ? null : "Y");
-  } else {
-    out.add(1, "EVEN");
-    out.add(2, "TYPE", PARTNERSHIP_EVENT);
-  }
-  out.addDate(2, partnership.start_date);
-  if (partnership.end_date) {
-    out.add(1, "EVEN");
-    out.add(2, "TYPE", PARTNERSHIP_END_EVENT);
-    out.addDate(2, partnership.end_date);
-  }
+  if (family.partnership) writePartnership(out, family.partnership);
 }
 
 export function exportGedcom(): string {

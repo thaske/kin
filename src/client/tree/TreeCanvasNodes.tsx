@@ -242,7 +242,7 @@ export function TreeEdgesSvg({
               y2={bar.y}
               stroke="var(--color-union)"
               strokeWidth={widths.couple}
-              strokeDasharray={bar.type === "married" ? undefined : "5 4"}
+              strokeDasharray={bar.type === "partner" ? "5 4" : undefined}
             />
             <circle
               cx={bar.midX}
@@ -252,6 +252,19 @@ export function TreeEdgesSvg({
               stroke="var(--color-union)"
               strokeWidth={widths.bus}
             />
+            {bar.type === "divorced" ? (
+              // Two strokes across the line, as family charts mark a divorce.
+              <path
+                d={[-2, 2]
+                  .map((dx) => {
+                    const x = (bar.midX + widths.ringRadius + bar.x2) / 2 + dx;
+                    return `M ${x - 2} ${bar.y + 5} L ${x + 2} ${bar.y - 5}`;
+                  })
+                  .join(" ")}
+                stroke="var(--color-union)"
+                strokeWidth={widths.bus}
+              />
+            ) : null}
           </g>
         );
       })}

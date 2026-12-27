@@ -1,7 +1,14 @@
 import { Database } from "bun:sqlite";
-import { linkSync, lstatSync, mkdirSync, readdirSync } from "node:fs";
+import {
+  createWriteStream,
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+} from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { pipeline } from "node:stream/promises";
 import { ensureDataDirs, getDb, UPLOADS_DIR } from "../db/database";
 
 function stageSnapshot(dir: string): void {
@@ -32,6 +39,23 @@ function stageSnapshot(dir: string): void {
         throw new Error(`Cannot back up missing upload: ${path}`);
     }
   }).immediate();
+}
+
+/** Keep agent backups outside served uploads, with no caller-selected path. */
+export async function savePrivateBackup() {
+  ensureDataDirs();
+  const dir = await mkdtemp(join(dirname(UPLOADS_DIR), "kin-backup-"));
+  const path = join(dir, "kin.tar.gz");
+  try {
+    await pipeline(
+      await createBackup(),
+      createWriteStream(path, { flags: "wx", mode: 0o600 }),
+    );
+    return { path, bytes: Bun.file(path).size };
+  } catch (error) {
+    await rm(dir, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 export async function createBackup(

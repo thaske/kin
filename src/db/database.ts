@@ -130,6 +130,31 @@ function runMigrations(db: Database): void {
       `ALTER TABLE partnerships ADD COLUMN created_by TEXT DEFAULT 'user' CHECK (created_by IN ('user', 'agent'));`,
     );
   }
+  allowDivorced(db);
+}
+
+/** SQLite cannot alter a CHECK constraint in place, so the table is rebuilt. */
+function allowDivorced(db: Database): void {
+  const table = db
+    .query<{ sql: string }, []>(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'partnerships'",
+    )
+    .get();
+  if (!table?.sql.includes("IN ('married', 'partner')")) return;
+  db.exec(`CREATE TABLE partnerships_new (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      person_a_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+      person_b_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+      type TEXT DEFAULT 'married' CHECK (type IN ('married', 'partner', 'divorced')),
+      start_date TEXT,
+      end_date TEXT,
+      created_by TEXT DEFAULT 'user' CHECK (created_by IN ('user', 'agent')),
+      CHECK (person_a_id < person_b_id)
+    );
+    INSERT INTO partnerships_new (id, person_a_id, person_b_id, type, start_date, end_date, created_by)
+      SELECT id, person_a_id, person_b_id, type, start_date, end_date, created_by FROM partnerships;
+    DROP TABLE partnerships;
+    ALTER TABLE partnerships_new RENAME TO partnerships;`);
 }
 
 export function getDb(): Database {
@@ -140,7 +165,9 @@ export function getDb(): Database {
   db.exec("PRAGMA journal_mode = WAL;");
   db.exec("PRAGMA synchronous = NORMAL;");
   db.exec("PRAGMA busy_timeout = 5000;");
-  db.exec("PRAGMA foreign_keys = ON;");
+  // Off while migrating: dropping a rebuilt table would otherwise delete the
+  // evidence linked to its rows. It cannot be changed inside the transaction.
+  db.exec("PRAGMA foreign_keys = OFF;");
 
   const schemaPath = join(import.meta.dir, "schema.sql");
   const schemaSql = readFileSync(schemaPath, "utf8");
@@ -155,6 +182,7 @@ export function getDb(): Database {
       db.exec("INSERT INTO notes_fts(notes_fts) VALUES('rebuild')");
     backfillSlugs(db);
   }).immediate();
+  db.exec("PRAGMA foreign_keys = ON;");
 
   dbInstance = db;
   return db;

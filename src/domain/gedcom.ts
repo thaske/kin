@@ -846,6 +846,38 @@ class GedcomImporter {
     }
   }
 
+  private importPartnership(
+    fam: GedNode,
+    husbId: number,
+    wifeId: number,
+    marrDate: ParsedGedcomDate,
+  ): void {
+    const div = firstChild(fam, "DIV");
+    // Some programs write "N" to say there was no divorce.
+    const divorced = div !== undefined && div.value.trim() !== "N";
+    const divDate = this.parseDate(
+      divorced ? firstChild(div, "DATE")?.value : undefined,
+      `Family ${fam.xref ?? ""} divorce`,
+    );
+    this.summary.partnerships++;
+    if (this.dryRun) return;
+
+    const partneredOn = familyEventDate(fam, PARTNERSHIP_EVENT);
+    let type: PartnershipType = "married";
+    if (divorced) type = "divorced";
+    else if (!firstChild(fam, "MARR") && partneredOn !== undefined)
+      type = "partner";
+    addPartnership(
+      husbId,
+      wifeId,
+      type,
+      partneredOn ?? personDate(marrDate),
+      personDate(divDate) ??
+        familyEventDate(fam, PARTNERSHIP_END_EVENT) ??
+        null,
+    );
+  }
+
   importFamily(fam: GedNode): void {
     const husbXref = firstChild(fam, "HUSB")?.value.trim();
     const wifeXref = firstChild(fam, "WIFE")?.value.trim();
@@ -858,19 +890,7 @@ class GedcomImporter {
         firstChild(marr, "DATE")?.value,
         `Family ${fam.xref ?? ""} marriage`,
       );
-      this.summary.partnerships++;
-      if (!this.dryRun) {
-        const partneredOn = familyEventDate(fam, PARTNERSHIP_EVENT);
-        const type: PartnershipType =
-          !marr && partneredOn !== undefined ? "partner" : "married";
-        addPartnership(
-          husbId,
-          wifeId,
-          type,
-          partneredOn ?? personDate(marrDate),
-          familyEventDate(fam, PARTNERSHIP_END_EVENT) ?? null,
-        );
-      }
+      this.importPartnership(fam, husbId, wifeId, marrDate);
       this.importFamilyMarriage(marr, husbId, wifeId, marrDate);
     }
 

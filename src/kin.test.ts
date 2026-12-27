@@ -1,6 +1,13 @@
 import { Database } from "bun:sqlite";
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -1839,6 +1846,26 @@ describe("person inspector", () => {
     expect(titles(dated)).toEqual(["Married Ben", "Marriage", "Married Cy"]);
   });
 
+  test("tells a divorce after the marriage it ended", () => {
+    const { dated } = buildLifeStory(
+      profile({
+        partners: [
+          relative("Ben", "divorced", {
+            start_date: "1925",
+            end_date: "1931-04",
+          }),
+          relative("Cy", "divorced", { start_date: "1940" }),
+        ],
+        facts: [fact("marriage", "Rome", { date: "1925" })],
+      }),
+    );
+    expect(titles(dated)).toEqual([
+      "Married Ben",
+      "Divorced Ben",
+      "Married Cy",
+    ]);
+  });
+
   test("shows a place that the value repeats only once", () => {
     const details = (value: string, place: string | null) =>
       buildLifeStory(profile({ facts: [fact("residence", value, { place })] }))
@@ -2065,6 +2092,11 @@ describe("relationship to me", () => {
     const widowed = describeIn(genders, family, ended, { 2: "1990" });
     expect(widowed(2)).toBe("wife");
     expect(widowed(3)).toBe("mother-in-law");
+    const divorced = describeIn(genders, family, [
+      [1, 2, { type: "divorced" }],
+    ]);
+    expect(divorced(2)).toBe("former wife");
+    expect(divorced(3)).toBe("former wife's mother");
   });
 
   test("is stored once, and forgotten with the person", async () => {
@@ -2249,6 +2281,86 @@ describe("relatives", () => {
     domain.addParentChild(mum.id, half.id, "step");
     expect((await add({ person_id: half.id })).status).toBe(201);
     expect(types(half.id)).toEqual({ Mum: "step", Dad: "adoptive" });
+  });
+
+  test("editing a parent type preserves evidence and rejects stale changes", async () => {
+    const parent = domain.createPerson({ first_name: "Parent" });
+    const child = domain.createPerson({ first_name: "Child" });
+    domain.addParentChild(parent.id, child.id, "unspecified", "agent");
+    const note = domain.addNote({ body: "Family account", kind: "lead" });
+    await postJson("/api/relationship-notes", {
+      person_id: child.id,
+      relative_id: parent.id,
+      relation: "parent",
+      note_id: note.id,
+    });
+    const edit = (expected: string, type: string) =>
+      app.request(`/api/people/${child.id}/parents/${parent.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ expected, type }),
+      });
+    expect((await edit("unspecified", "biological")).ok).toBe(true);
+    expect((await edit("unspecified", "step")).ok).toBe(false);
+    expect((await edit("biological", "invalid")).ok).toBe(false);
+    expect(domain.getPersonProfile(parent.id)?.children[0]).toMatchObject({
+      relation_type: "biological",
+      link_created_by: "agent",
+      evidence: [{ id: note.id }],
+    });
+    expect((await edit("biological", "unspecified")).ok).toBe(true);
+    expect(domain.getPersonProfile(child.id)?.parents[0]).toMatchObject({
+      relation_type: "unspecified",
+      evidence: [{ id: note.id }],
+    });
+  });
+
+  test("editing a partnership changes its type and dates, keeps evidence and rejects stale changes", async () => {
+    const a = domain.createPerson({ first_name: "A" });
+    const b = domain.createPerson({ first_name: "B" });
+    const { id } = domain.addPartnership(
+      a.id,
+      b.id,
+      "partner",
+      "1950",
+      null,
+      "agent",
+    );
+    const note = domain.addNote({ body: "Divorce decree" });
+    domain.linkNoteToRelationship({
+      person_id: a.id,
+      relative_id: b.id,
+      relation: "partner",
+      note_id: note.id,
+    });
+    const before = { type: "partner", start_date: "1950", end_date: null };
+    const edit = (expected: object, next: object) =>
+      app.request(`/api/people/${b.id}/partners/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ expected, ...next }),
+      });
+    const after = { type: "married", start_date: "", end_date: "June 1972" };
+    expect((await edit(before, { ...after, end_date: "someday" })).ok).toBe(
+      false,
+    );
+    expect((await edit(before, { ...after, type: "invalid" })).ok).toBe(false);
+    expect((await edit(before, after)).ok).toBe(true);
+    expect((await edit(before, after)).ok).toBe(false);
+    const married = { type: "married", start_date: null, end_date: "1972-06" };
+    expect((await edit(married, { ...married, type: "divorced" })).ok).toBe(
+      true,
+    );
+    expect(domain.getPersonProfile(a.id)?.partners).toMatchObject([
+      {
+        partnership_id: id,
+        relation_type: "divorced",
+        start_date: null,
+        end_date: "1972-06",
+        link_created_by: "agent",
+        evidence: [{ id: note.id }],
+      },
+    ]);
   });
 
   test("relationship evidence belongs to existing links, appears from either side and cascades on removal", async () => {
@@ -2844,6 +2956,39 @@ describe("GEDCOM export", () => {
     expect(domain.getParentsOf(kid.id)[0].relation_type).toBe("step");
   });
 
+  test("round-trips divorces, with and without dates", () => {
+    const pair = (name: string, start?: string, end?: string) => {
+      const [a, b] = ["Pa", "Ma"].map((p) =>
+        domain.createPerson({ first_name: `${name} ${p}` }),
+      );
+      domain.addPartnership(a.id, b.id, "divorced", start, end);
+    };
+    pair("Dated", "1946-05-18", "about 1972");
+    pair("Undated");
+    const text = domain.exportGedcom();
+    expect(text).toContain("1 DIV\n2 DATE ABT 1972");
+    expect(text).toContain("1 MARR Y\n1 DIV Y");
+    const partnersAfter = (gedcom: string, name: string) => {
+      domain.importGedcom(gedcom, { mode: "replace" });
+      const person = domain.listPeople().find((p) => p.first_name === name);
+      return domain.getPartnersOf(person?.id ?? 0);
+    };
+    expect(partnersAfter(text, "Dated Pa")).toMatchObject([
+      {
+        relation_type: "divorced",
+        start_date: "1946-05-18",
+        end_date: "1972~",
+      },
+    ]);
+    expect(partnersAfter(text, "Undated Pa")).toMatchObject([
+      { relation_type: "divorced", start_date: null, end_date: null },
+    ]);
+    const denied = text.replaceAll("1 DIV Y", "1 DIV N");
+    expect(partnersAfter(denied, "Undated Pa")).toMatchObject([
+      { relation_type: "married" },
+    ]);
+  });
+
   test("round-trips people, families, dates and long notes", () => {
     const longBody = `${"word ".repeat(120)}end\nsecond line`;
     const pa = domain.createPerson({
@@ -3093,7 +3238,136 @@ describe("MCP server", () => {
     ]);
   });
 
-  test("agents fill blanks, and corrections wait for approval", async () => {
+  test("MCP profile corrections guard each field and batches roll back on stale data", async () => {
+    const { call, fail } = await connect();
+    const one = domain.createPerson({
+      first_name: "June",
+      last_name: "Stone",
+      birth_date: "1900",
+    });
+    const two = domain.createPerson({ first_name: "May" });
+    const edit = {
+      person_id: one.id,
+      last_name: "Stowe",
+      expected: { last_name: "Stone" },
+    };
+    const other = {
+      person_id: two.id,
+      last_name: "Stowe",
+      expected: { last_name: null },
+    };
+    await fail("update_person", { ...edit, first_name: "Jane" });
+    await fail("update_person", { ...edit, last_name: " " });
+    await fail("update_person", {
+      person_id: one.id,
+      birth_date: "1901",
+      expected: { birth_date: "1900" },
+    });
+    await fail("bulk_update_people", {
+      updates: [edit, { ...other, expected: { last_name: "Old" } }],
+    });
+    expect(domain.getPersonById(one.id)?.last_name).toBe("Stone");
+    const result = await call("bulk_update_people", { updates: [edit, other] });
+    expect(result.map((p: { last_name: string }) => p.last_name)).toEqual([
+      "Stowe",
+      "Stowe",
+    ]);
+    await fail("update_person", { ...edit, bio: "Do not save" });
+    expect(domain.getPersonById(one.id)?.bio).toBeNull();
+    expect(
+      await call("update_person", {
+        person_id: one.id,
+        first_name: "Jane",
+        expected: { first_name: "June" },
+      }),
+    ).toMatchObject({ first_name: "Jane", slug: one.slug });
+  });
+
+  test("MCP link corrections preserve evidence and ownership and never insert links", async () => {
+    const { call, fail } = await connect();
+    const a = domain.createPerson({ first_name: "A" });
+    const b = domain.createPerson({ first_name: "B" });
+    const child = domain.createPerson({ first_name: "C" });
+    domain.addParentChild(a.id, child.id, "unspecified", "agent");
+    const partnership = domain.addPartnership(
+      a.id,
+      b.id,
+      "partner",
+      "1900",
+      "1910",
+    );
+    const link = { person_id: child.id, relative_id: a.id, relation: "parent" };
+    const note = domain.addNote({ body: "Family record" });
+    await call("link_note_to_relationship", {
+      ...link,
+      note_id: note.id,
+      explanation: "Recorded parent",
+    });
+    const parent = {
+      ...link,
+      parent_type: "biological",
+      expected: { parent_type: "unspecified" },
+    };
+    const partners = {
+      person_id: b.id,
+      relative_id: a.id,
+      relation: "partner",
+      partnership_type: "married",
+      expected: { partnership_type: "partner" },
+    };
+    await fail("update_relationship", { ...link, parent_type: "biological" });
+    await fail("update_relationship", {
+      ...parent,
+      partnership_type: "married",
+    });
+    await fail("bulk_update_relationships", {
+      updates: [parent, { ...parent, relative_id: b.id }],
+    });
+    expect(domain.getParentsOf(child.id)).toMatchObject([
+      { id: a.id, relation_type: "unspecified" },
+    ]);
+    await call("bulk_update_relationships", { updates: [parent, partners] });
+    await fail("update_relationship", parent);
+    await fail("update_relationship", partners);
+    expect(domain.getPartnersOf(a.id)).toMatchObject([
+      {
+        partnership_id: partnership.id,
+        relation_type: "married",
+        start_date: "1900",
+        end_date: "1910",
+        link_created_by: "user",
+      },
+    ]);
+    expect(domain.getPersonProfile(child.id)?.parents).toMatchObject([
+      {
+        relation_type: "biological",
+        link_created_by: "agent",
+        evidence: [{ id: note.id, explanation: "Recorded parent" }],
+      },
+    ]);
+    await call("update_relationship", {
+      person_id: a.id,
+      relative_id: child.id,
+      relation: "child",
+      parent_type: "adoptive",
+      expected: { parent_type: "biological" },
+    });
+    expect(domain.getParentsOf(child.id)[0].relation_type).toBe("adoptive");
+  });
+
+  test("MCP saves private backups outside uploads", async () => {
+    const { call } = await connect();
+    const { path, bytes } = await call("create_backup");
+    expect(path.startsWith(join(tempDir, "kin-backup-"))).toBe(true);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(bytes).toBeGreaterThan(0);
+    const tar = Bun.spawnSync(["tar", "-tzf", path]);
+    expect(tar.exitCode).toBe(0);
+    expect(tar.stdout.toString()).toContain("family.db");
+    expect(tar.stdout.toString()).toContain("uploads/");
+  });
+
+  test("agents fill blanks, and date corrections wait for approval", async () => {
     const { call, fail } = await connect();
     const person = domain.createPerson({
       first_name: "Mcp Ann",
@@ -3351,6 +3625,70 @@ test("parent migration keeps known types, authors and evidence across restarts",
         expect.objectContaining({ note_id: 1, explanation: "Old register" }),
       ],
       unused: [],
+      errors: [],
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("allowing divorced keeps existing partnerships and their evidence", () => {
+  const dir = mkdtempSync(join(tmpdir(), "kin-divorced-migration-"));
+  try {
+    const schema = readFileSync(
+      join(import.meta.dir, "db/schema.sql"),
+      "utf8",
+    ).replace(", 'divorced')", ")");
+    expect(schema).toContain("IN ('married', 'partner'))");
+    const old = new Database(join(dir, "family.db"), { create: true });
+    old.exec(schema);
+    old.exec(`
+      INSERT INTO people (id, slug, first_name) VALUES (1, 'a', 'A'), (2, 'b', 'B');
+      INSERT INTO partnerships VALUES (7, 1, 2, 'married', '1950', '1972', 'agent');
+      INSERT INTO notes (id, body) VALUES (1, 'Decree');
+      INSERT INTO relationship_notes (partnership_id, note_id, explanation) VALUES (7, 1, 'Page 2');
+    `);
+    old.close();
+    const run = (code: string) =>
+      JSON.parse(
+        Bun.spawnSync(
+          [
+            process.execPath,
+            "-e",
+            `const { getDb } = await import(${JSON.stringify(join(import.meta.dir, "db/database.ts"))});
+             const db = getDb();
+             ${code}
+             console.log(JSON.stringify({
+               partnerships: db.query("SELECT * FROM partnerships").all(),
+               evidence: db.query("SELECT partnership_id, explanation FROM relationship_notes").all(),
+               errors: db.query("PRAGMA foreign_key_check").all(),
+             }));`,
+          ],
+          { env: { ...process.env, KIN_DATA_DIR: dir } },
+        ).stdout.toString(),
+      );
+    const kept = {
+      id: 7,
+      person_a_id: 1,
+      person_b_id: 2,
+      type: "married",
+      start_date: "1950",
+      end_date: "1972",
+      created_by: "agent",
+    };
+    const evidence = [{ partnership_id: 7, explanation: "Page 2" }];
+    expect(run("")).toEqual({ partnerships: [kept], evidence, errors: [] });
+    expect(
+      run("db.exec(\"UPDATE partnerships SET type = 'divorced'\");"),
+    ).toEqual({
+      partnerships: [{ ...kept, type: "divorced" }],
+      evidence,
+      errors: [],
+    });
+    // Foreign keys are enforced again once the migration is done.
+    expect(run('db.exec("DELETE FROM partnerships");')).toEqual({
+      partnerships: [],
+      evidence: [],
       errors: [],
     });
   } finally {

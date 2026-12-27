@@ -29,6 +29,7 @@ import {
   Sheet,
 } from "../components/ui/primitives";
 import { formatLifespan, fullName, isPendingHint } from "../lib/utils";
+import { InspectorFamily } from "./InspectorFamily";
 import {
   InspectorGaps,
   InspectorHints,
@@ -343,6 +344,7 @@ function InspectorBody({
           notes={profile.notes}
           person={profile.person}
         />
+        <InspectorFamily profile={profile} onOpenPerson={onSelectPerson} />
         <InspectorLife
           story={buildLifeStory(profile)}
           onAddFact={() => setDialog({ kind: "fact" })}

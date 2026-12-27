@@ -18,7 +18,7 @@ import { useLazyItems } from "../lib/lazyList";
 import { cn } from "../lib/utils";
 import type { LifeEvent, ProfileGap } from "./lifeEvents";
 
-function Section({
+export function Section({
   title,
   action,
   children,

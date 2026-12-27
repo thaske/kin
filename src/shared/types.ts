@@ -1,7 +1,7 @@
 export type CreatedBy = "user" | "agent";
 export type ParentChildType =
   "unspecified" | "biological" | "adoptive" | "step";
-export type PartnershipType = "married" | "partner";
+export type PartnershipType = "married" | "partner" | "divorced";
 export const NOTE_CATEGORIES = [
   "source",
   "memory",
@@ -143,6 +143,11 @@ export interface Partnership {
   end_date: string | null;
   created_by: CreatedBy;
 }
+
+export type PartnershipDetails = Pick<
+  Partnership,
+  "type" | "start_date" | "end_date"
+>;
 
 export interface TreeData {
   people: TreePerson[];

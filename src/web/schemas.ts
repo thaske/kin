@@ -6,7 +6,7 @@ const text = z.string().nullish();
 export const idSchema = z.coerce.number().int().positive();
 
 const parentType = z.enum(["unspecified", "biological", "adoptive", "step"]);
-const partnershipType = z.enum(["married", "partner"]);
+const partnershipType = z.enum(["married", "partner", "divorced"]);
 const confidence = z.enum(["proposed", "unverified", "likely", "verified"]);
 const noteCategory = z.enum(NOTE_CATEGORIES);
 const noteKind = z.enum(["hearsay", "lead", "evidence"]);
@@ -48,6 +48,20 @@ export const relationshipNoteSchema = z.object({
   relation: z.enum(["parent", "child", "partner", "sibling"]),
   note_id: idSchema,
   explanation: text,
+});
+
+export const changeParentTypeSchema = z.object({
+  expected: parentType,
+  type: parentType,
+});
+
+const partnershipDetails = z.object({
+  type: partnershipType,
+  start_date: z.string().nullable(),
+  end_date: z.string().nullable(),
+});
+export const updatePartnershipSchema = partnershipDetails.extend({
+  expected: partnershipDetails,
 });
 
 export const addParentSchema = z.object({

@@ -15,12 +15,14 @@ import {
 } from "./domain/notes";
 import {
   createPerson,
-  fillPersonDetails,
+  editPersonDetails,
   listPeople,
   requirePerson,
 } from "./domain/people";
 import { getPersonProfile } from "./domain/profile";
 import {
+  changeParentType,
+  changePartnershipType,
   linkNoteToRelationship,
   removeAgentLink,
 } from "./domain/relationships";
@@ -28,6 +30,7 @@ import { addRelative } from "./domain/relatives";
 import { getPendingReview, withdrawProposedFact } from "./domain/review";
 import { getTreeData } from "./domain/tree";
 import { NOTE_CATEGORIES } from "./shared/types";
+import { savePrivateBackup } from "./storage/backup";
 import {
   readImportFile,
   resolveUploadPath,
@@ -39,7 +42,8 @@ const INSTRUCTIONS = `Kin is the user's family tree and genealogy research.
 - Search with list_people before adding someone, so nobody is added twice.
 - People and links you add go live at once, marked as made by an agent. Add them only when the evidence supports it; otherwise write a note.
 - Cite existing relationships with link_note_to_relationship. Parents are biological unless you give another parent_type; use unspecified when the source leaves it unclear. Never infer parents from sibling links.
-- You can fill in blanks but not replace existing details. Suggest a different birth or death date with propose_fact, using type "birth" or "death".
+- Fill blanks normally. Only correct names, gender, bio or relationship types at the user's explicit request. Read the profile first and pass exact previous values in expected. If stale, stop and reassess. Use create_backup before bulk edits.
+- Suggest a different birth or death date with propose_fact, using type "birth" or "death".
 - Facts wait for the user to approve them. Link all supporting notes using note_ids.
 - Move a note to "researching" or "processed" with update_note as you work through it.
 - Only the user can approve facts, delete people or notes, and import trees. Use attach_file only at their request, from their configured import directory.
@@ -58,6 +62,94 @@ const details = {
   gender: z.enum(["male", "female", "other"]).nullish(),
 };
 const newPerson = z.object({ first_name: z.string().min(1), ...details });
+
+const parentType = z.enum(["unspecified", "biological", "adoptive", "step"]);
+const partnershipType = z.enum(["married", "partner", "divorced"]);
+const personEdit = z
+  .object({
+    person_id: id,
+    ...details,
+    first_name: z.string().trim().min(1).optional(),
+    expected: z
+      .object({
+        first_name: z.string().optional(),
+        last_name: text,
+        gender: details.gender,
+        bio: text,
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
+const linkTypes = z
+  .object({
+    parent_type: parentType.optional(),
+    partnership_type: partnershipType.optional(),
+  })
+  .strict();
+const relationshipEdit = linkTypes.extend({
+  person_id: id,
+  relative_id: id,
+  relation: z
+    .enum(["parent", "child", "partner"])
+    .describe("What the relative is to the person"),
+  expected: linkTypes,
+});
+
+function editPerson({
+  person_id,
+  expected,
+  ...input
+}: z.infer<typeof personEdit>) {
+  return editPersonDetails(person_id, input, expected);
+}
+
+function editRelationship(edit: z.infer<typeof relationshipEdit>) {
+  const {
+    person_id,
+    relative_id,
+    relation,
+    expected,
+    parent_type,
+    partnership_type,
+  } = edit;
+  if (relation === "partner") {
+    if (
+      !partnership_type ||
+      !expected.partnership_type ||
+      parent_type ||
+      expected.parent_type
+    )
+      throw new Error(
+        "Supply only partnership_type and expected.partnership_type for partners.",
+      );
+    return changePartnershipType(
+      person_id,
+      relative_id,
+      expected.partnership_type,
+      partnership_type,
+    );
+  }
+  if (
+    !parent_type ||
+    !expected.parent_type ||
+    partnership_type ||
+    expected.partnership_type
+  )
+    throw new Error(
+      "Supply only parent_type and expected.parent_type for parents or children.",
+    );
+  const parent = relation === "parent" ? relative_id : person_id;
+  const child = relation === "child" ? relative_id : person_id;
+  return changeParentType(parent, child, expected.parent_type, parent_type);
+}
+
+function applyEdits<T, R>(updates: T[], edit: (input: T) => R) {
+  return getDb()
+    .transaction(() => updates.map(edit))
+    .immediate();
+}
 
 type ToolContent =
   | { type: "text"; text: string }
@@ -414,9 +506,39 @@ export function createMcpServer(): McpServer {
 
   registerTypedTool(
     "update_person",
-    "Fill in a person's missing details. Fails without saving anything if one of them already has a different value.",
-    z.object({ person_id: id, ...details }),
-    ({ person_id, ...input }) => fillPersonDetails(person_id, input),
+    "Fill blanks or correct names, gender or bio with owner approval. Supply exact current values in expected for each replacement. Null or blank does not clear fields. Propose date corrections with propose_fact.",
+    personEdit,
+    (edit) => applyEdits([edit], editPerson)[0],
+  );
+
+  registerTypedTool(
+    "update_relationship",
+    "Change an existing link in place with owner approval. Give parent_type for parent/child or partnership_type for partner, and the same key in expected with its current value.",
+    relationshipEdit,
+    (edit) => applyEdits([edit], editRelationship)[0],
+  );
+
+  registerTypedTool(
+    "bulk_update_people",
+    "Apply 1–100 update_person edits atomically. Back up first. Each replacement needs its previous value in expected.",
+    z.object({ updates: z.array(personEdit).min(1).max(100) }).strict(),
+    ({ updates }) => applyEdits(updates, editPerson),
+  );
+
+  registerTypedTool(
+    "bulk_update_relationships",
+    "Apply 1–100 update_relationship edits atomically. Back up first. Each edit requires the previous type in expected.",
+    z.object({ updates: z.array(relationshipEdit).min(1).max(100) }).strict(),
+    ({ updates }) => applyEdits(updates, editRelationship),
+  );
+
+  server.registerTool(
+    "create_backup",
+    {
+      description:
+        "Save a private local archive of Kin's database and uploads before bulk changes. Returns the path and byte count.",
+    },
+    toolHandler(() => savePrivateBackup()),
   );
 
   registerTypedTool(
@@ -429,8 +551,7 @@ export function createMcpServer(): McpServer {
         .describe("What the relative is to the person"),
       relative_id: id.optional().describe("Someone already in the tree"),
       new_person: newPerson.optional(),
-      parent_type: z
-        .enum(["unspecified", "biological", "adoptive", "step"])
+      parent_type: parentType
         .optional()
         .describe(
           "For a parent or child; biological by default. Use unspecified when the source leaves it unclear.",
@@ -444,10 +565,11 @@ export function createMcpServer(): McpServer {
         .describe(
           "For a sibling: link them to all of the person's parents instead of directly. Only when the evidence says they share them.",
         ),
-      partnership_type: z
-        .enum(["married", "partner"])
+      partnership_type: partnershipType
         .optional()
-        .describe("For a partner; married by default"),
+        .describe(
+          "For a partner; married by default. For divorced, end_date is the date of the divorce.",
+        ),
       start_date: date,
       end_date: date,
     }),

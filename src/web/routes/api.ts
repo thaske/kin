@@ -32,11 +32,13 @@ import { getPersonProfile } from "../../domain/profile";
 import {
   addParentChild,
   addPartnership,
+  changeParentType,
   linkNoteToRelationship,
   removeParentChild,
   removePartnership,
   removeSibling,
   unlinkRelationshipNote,
+  updatePartnership,
 } from "../../domain/relationships";
 import { addRelative } from "../../domain/relatives";
 import {
@@ -63,6 +65,7 @@ import {
   addPartnerSchema,
   addRelativeSchema,
   approveSchema,
+  changeParentTypeSchema,
   createPersonSchema,
   idSchema,
   importSchema,
@@ -76,6 +79,7 @@ import {
   tagPersonSchema,
   updateFactSchema,
   updateNoteSchema,
+  updatePartnershipSchema,
   updatePersonSchema,
 } from "../schemas";
 
@@ -195,6 +199,12 @@ function registerRelationshipsApi(api: Hono): void {
     return c.json({ ok: true }, 201);
   });
 
+  api.patch("/people/:id/parents/:parentId", async (c) => {
+    const { expected, type } = changeParentTypeSchema.parse(await c.req.json());
+    changeParentType(idParam(c, "parentId"), idParam(c), expected, type);
+    return c.json({ ok: true });
+  });
+
   api.delete("/people/:id/parents/:parentId", (c) => {
     removeParentChild(idParam(c, "parentId"), idParam(c));
     return c.json({ ok: true });
@@ -221,6 +231,15 @@ function registerRelationshipsApi(api: Hono): void {
       input.end_date,
     );
     return c.json(partnership, 201);
+  });
+
+  api.patch("/people/:id/partners/:partnershipId", async (c) => {
+    const { expected, ...next } = updatePartnershipSchema.parse(
+      await c.req.json(),
+    );
+    return c.json(
+      updatePartnership(idParam(c, "partnershipId"), expected, next),
+    );
   });
 
   api.delete("/people/:id/partners/:partnershipId", (c) => {

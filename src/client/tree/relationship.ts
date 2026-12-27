@@ -125,8 +125,12 @@ function createBloodLineFinder(graph: TreeGraph) {
 
 const lineLength = (line: BloodLine) => line.up + line.down;
 
-/** An end date in the year one of them died is widowhood, not a separation. */
+/**
+ * Divorced, or ended by its date. An end date in the year one of them died is
+ * widowhood, not a separation.
+ */
 function hasSeparated(graph: TreeGraph, partnership: Partnership): boolean {
+  if (partnership.type === "divorced") return true;
   const year = partnership.end_date?.slice(0, 4);
   if (!year) return false;
   return ![partnership.person_a_id, partnership.person_b_id].some((id) =>
@@ -169,9 +173,9 @@ function marriageName(
   if (everyday) return everyday;
 
   const spouse =
-    link.partnership.type === "married"
-      ? pickName(HUSBAND, link.spouse.gender)
-      : "partner";
+    link.partnership.type === "partner"
+      ? "partner"
+      : pickName(HUSBAND, link.spouse.gender);
   const chain = [separated ? `former ${spouse}` : spouse];
   if (lineLength(link.near) > 0) {
     chain.unshift(bloodName(link.near, link.relative.gender));

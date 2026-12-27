@@ -15,6 +15,11 @@ import { DateInput } from "./DateInput";
 import { FormActions } from "./FormActions";
 import { GenderSelect } from "./PersonForm";
 import { PersonPicker } from "./PersonSearch";
+import {
+  PARTNERSHIP_DATE_LABELS,
+  ParentTypeOptions,
+  PartnershipTypeOptions,
+} from "./RelationshipTypes";
 import { Dialog, ErrorAlert, Field, Input, Select } from "./ui/primitives";
 
 const TITLES: Record<RelationKind, string> = {
@@ -59,6 +64,47 @@ export function AddRelativeDialog({
   );
 }
 
+function PartnershipFields({
+  type,
+  onTypeChange,
+  startDate,
+  onStartDateChange,
+  endDate,
+  onEndDateChange,
+}: {
+  type: PartnershipType;
+  onTypeChange: (type: PartnershipType) => void;
+  startDate: string;
+  onStartDateChange: (date: string) => void;
+  endDate: string;
+  onEndDateChange: (date: string) => void;
+}) {
+  const labels = PARTNERSHIP_DATE_LABELS[type];
+  const divorced = type === "divorced";
+  return (
+    <div className="grid grid-cols-2 gap-2.5">
+      <div className={divorced ? "col-span-2" : undefined}>
+        <Field label="Relationship">
+          <Select
+            value={type}
+            onChange={(e) => onTypeChange(e.target.value as PartnershipType)}
+          >
+            <PartnershipTypeOptions />
+          </Select>
+        </Field>
+      </div>
+      <Field label={labels.start}>
+        <DateInput value={startDate} onChange={onStartDateChange} />
+      </Field>
+      {divorced ? (
+        <Field label={labels.end}>
+          <DateInput value={endDate} onChange={onEndDateChange} />
+        </Field>
+      ) : null}
+    </div>
+  );
+}
+
 function AddRelativeForm({
   profile,
   relation,
@@ -83,6 +129,7 @@ function AddRelativeForm({
   const [parentType, setParentType] = useState<ParentChildType>("biological");
   const [partnerType, setPartnerType] = useState<PartnershipType>("married");
   const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [otherParentId, setOtherParentId] = useState("");
   const [sameParents, setSameParents] = useState(parents.length > 0);
 
@@ -116,7 +163,11 @@ function AddRelativeForm({
             parent_type: parentType,
             other_parent_id: Number(otherParentId) || undefined,
           },
-          partner: { partnership_type: partnerType, start_date: startDate },
+          partner: {
+            partnership_type: partnerType,
+            start_date: startDate,
+            end_date: partnerType === "divorced" ? endDate : undefined,
+          },
           sibling: { same_parents: sameParents },
         }[relation],
       }),
@@ -193,22 +244,14 @@ function AddRelativeForm({
       )}
 
       {relation === "partner" ? (
-        <div className="grid grid-cols-2 gap-2.5">
-          <Field label="Relationship">
-            <Select
-              value={partnerType}
-              onChange={(e) =>
-                setPartnerType(e.target.value as PartnershipType)
-              }
-            >
-              <option value="married">Married</option>
-              <option value="partner">Partner</option>
-            </Select>
-          </Field>
-          <Field label={partnerType === "married" ? "Married on" : "Since"}>
-            <DateInput value={startDate} onChange={setStartDate} />
-          </Field>
-        </div>
+        <PartnershipFields
+          type={partnerType}
+          onTypeChange={setPartnerType}
+          startDate={startDate}
+          onStartDateChange={setStartDate}
+          endDate={endDate}
+          onEndDateChange={setEndDate}
+        />
       ) : null}
 
       {relation === "child" && partners.length > 0 ? (
@@ -233,10 +276,7 @@ function AddRelativeForm({
             value={parentType}
             onChange={(e) => setParentType(e.target.value as ParentChildType)}
           >
-            <option value="biological">Biological</option>
-            <option value="adoptive">Adoptive</option>
-            <option value="step">Step</option>
-            <option value="unspecified">Unspecified</option>
+            <ParentTypeOptions />
           </Select>
         </Field>
       ) : (

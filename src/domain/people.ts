@@ -251,19 +251,44 @@ export function updatePerson(id: number, input: UpdatePersonInput): Person {
   return updated;
 }
 
-/** Lets an agent add missing details without replacing existing ones. */
-export function fillPersonDetails(
+type AgentDetails = Omit<UpdatePersonInput, "photo_path">;
+type ExpectedDetails = Omit<AgentDetails, "birth_date" | "death_date">;
+
+/** Called inside the MCP write transaction. Dates still go through review. */
+export function editPersonDetails(
   id: number,
-  input: Omit<UpdatePersonInput, "first_name" | "photo_path">,
+  input: AgentDetails,
+  expected: ExpectedDetails = {},
 ): Person {
-  const changes = fillBlanks<Person>(requirePerson(id), {
+  const existing = requirePerson(id);
+  const proposed = {
+    first_name:
+      input.first_name === undefined
+        ? undefined
+        : requireText(input.first_name, "first_name"),
     last_name: cleanText(input.last_name),
     birth_date: parsePartialDate(input.birth_date, "birth_date"),
     death_date: parsePartialDate(input.death_date, "death_date"),
     bio: cleanText(input.bio),
     gender: parseGender(input.gender),
+  };
+  const corrections: AgentDetails = {};
+  for (const key of Object.keys(expected) as (keyof ExpectedDetails)[]) {
+    const value = proposed[key];
+    if (value == null)
+      throw new Error(`Supply a nonempty replacement for ${key}.`);
+    if (existing[key] !== expected[key]) {
+      throw new Error(
+        `Stale ${key} for person #${id}. Read the profile again.`,
+      );
+    }
+    corrections[key] = value;
+    delete proposed[key];
+  }
+  return updatePerson(id, {
+    ...fillBlanks<Person>(existing, proposed),
+    ...corrections,
   });
-  return updatePerson(id, changes);
 }
 
 export function deletePerson(id: number): void {
