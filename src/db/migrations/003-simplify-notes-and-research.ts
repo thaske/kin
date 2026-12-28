@@ -77,9 +77,11 @@ export function simplifyNotesAndResearch(db: Database): void {
   }
 
   // Remaining research notes have attachments or citations: keep them as sources.
+  // Drop v_person_profile before rebuilding facts; schema.sql recreates it right after migrate().
   db.exec(`
     UPDATE notes SET category = 'source' WHERE category = 'research';
 
+    DROP VIEW IF EXISTS v_person_profile;
     DROP TRIGGER IF EXISTS notes_ai;
     DROP TRIGGER IF EXISTS notes_ad;
     DROP TRIGGER IF EXISTS notes_au;
