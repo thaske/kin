@@ -17,7 +17,6 @@ import {
 } from "./validation";
 
 const VALID_CONFIDENCES = new Set<FactConfidence>([
-  "proposed",
   "unverified",
   "likely",
   "verified",
@@ -31,15 +30,6 @@ export interface CreateFactInput {
   place?: string | null;
   confidence?: FactConfidence;
   created_by?: CreatedBy;
-  note_ids?: number[];
-}
-
-export interface ProposeFactInput {
-  person_id: number;
-  type: string;
-  value: string;
-  date?: string | null;
-  place?: string | null;
   note_ids?: number[];
 }
 
@@ -185,19 +175,6 @@ export function updateFact(factId: number, input: UpdateFactInput): Fact {
     );
   if (!updated) throw new Error(`Failed to update fact #${factId}.`);
   return updated;
-}
-
-export function proposeFact(input: ProposeFactInput): Fact {
-  return addFact({
-    person_id: input.person_id,
-    type: input.type,
-    value: input.value,
-    date: input.date,
-    place: input.place,
-    confidence: "proposed",
-    created_by: "agent",
-    note_ids: input.note_ids,
-  });
 }
 
 export function linkFactToNote(factId: number, noteId: number): void {

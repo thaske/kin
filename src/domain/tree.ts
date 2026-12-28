@@ -15,8 +15,7 @@ export function getTreeData(): TreeData {
          p.photo_path,
          p.gender,
          (SELECT COUNT(*) FROM facts f WHERE f.person_id = p.id) AS fact_count,
-         (SELECT COUNT(*) FROM note_people np WHERE np.person_id = p.id) AS note_count,
-         (SELECT COUNT(*) FROM facts f WHERE f.person_id = p.id AND f.created_by = 'agent' AND f.confidence = 'proposed') AS pending_hint_count
+         (SELECT COUNT(*) FROM note_people np WHERE np.person_id = p.id) AS note_count
        FROM people p
        ORDER BY COALESCE(p.last_name, ''), p.first_name, p.id`,
     )

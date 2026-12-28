@@ -3,6 +3,7 @@ import { listFactsForPerson } from "./facts";
 import { listNotesForPerson } from "./notes";
 import { getPersonById } from "./people";
 import { getRelativesWithEvidence } from "./relationships";
+import { listResearchBriefsForPerson } from "./research";
 
 export function getPersonProfile(personId: number): PersonProfile | null {
   const person = getPersonById(personId);
@@ -16,5 +17,6 @@ export function getPersonProfile(personId: number): PersonProfile | null {
     siblings: getRelativesWithEvidence(personId, "sibling"),
     facts: listFactsForPerson(personId),
     notes: listNotesForPerson(personId),
+    research_briefs: listResearchBriefsForPerson(personId),
   };
 }

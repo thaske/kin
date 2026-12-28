@@ -225,10 +225,7 @@ function writePerson(
     out.add(1, "SEX", { male: "M", female: "F", other: "X" }[person.gender]);
   }
 
-  // Proposed facts are unreviewed suggestions, so they stay in Kin.
-  const facts = listFactsForPerson(person.id).filter(
-    (f) => f.confidence !== "proposed",
-  );
+  const facts = listFactsForPerson(person.id);
   const birth = facts.find((f) => f.type === "birth");
   const death = facts.find((f) => f.type === "death");
   writeVital(out, "BIRT", person.birth_date, birth);

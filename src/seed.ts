@@ -1,8 +1,9 @@
 import { getDb } from "./db/database";
-import { addFact, proposeFact } from "./domain/facts";
+import { addFact } from "./domain/facts";
 import { addNote } from "./domain/notes";
 import { createPerson } from "./domain/people";
 import { addParentChild, addPartnership } from "./domain/relationships";
+import { saveResearchBrief } from "./domain/research";
 
 export function runSeed(): void {
   const db = getDb();
@@ -86,13 +87,12 @@ export function runSeed(): void {
   addParentChild(conrad.id, dexter.id, "biological");
   addParentChild(noreen.id, dexter.id, "biological");
 
-  // 3 messy notes
+  // 3 archive notes + 1 living research brief
   const note1 = addNote({
     title: "Aunt Cora's memory about Edmund's shipyard job",
     body: "Cora thinks Grandpa Edmund worked at the Westinghouse plant in East Pittsburgh right after the war, maybe around 1947, before moving to a smaller machine shop in Braddock. She also mentioned he might have had an older brother who stayed in Erie.",
     source: "Phone call with Aunt Cora (2025-11)",
     category: "memory",
-    status: "inbox",
     person_ids: [edmund.id, cora.id],
   });
 
@@ -101,7 +101,6 @@ export function runSeed(): void {
     body: "Found Wanda Tarnicki, age 15, living at 418 Fillmore Ave, Buffalo, NY with parents Casimir and Zofia Tarnicki. Occupation listed as student, completed 2 years of high school.",
     source: "1940 US Federal Census, ED 64-312",
     category: "source",
-    status: "researching",
     person_ids: [wanda.id],
   });
 
@@ -110,11 +109,16 @@ export function runSeed(): void {
     body: "Pittsburgh Press clipping dated May 20, 1946: 'Miss Wanda Tarnicki of Buffalo wed Mr. Edmund Marlowski at St. Stanislaus Church on Saturday morning. The couple will reside in Lawrenceville.'",
     source: "Pittsburgh Press clipping (Cora's attic box)",
     category: "source",
-    status: "inbox",
     person_ids: [edmund.id, wanda.id],
   });
 
-  // 3 verified / unverified user facts
+  saveResearchBrief({
+    title: "Edmund Marlowski — open questions",
+    body: "- Check Erie 1930/1940 census for an older brother mentioned by Aunt Cora.\n- Confirm exact years at Westinghouse Electric in East Pittsburgh.",
+    person_ids: [edmund.id],
+  });
+
+  // Facts
   addFact({
     person_id: wanda.id,
     type: "residence",
@@ -147,26 +151,27 @@ export function runSeed(): void {
     created_by: "user",
   });
 
-  // 2 agent-proposed facts in the review queue
-  proposeFact({
+  addFact({
     person_id: edmund.id,
     type: "employer",
     value: "Westinghouse Electric (East Pittsburgh plant)",
     date: "1947",
     place: "East Pittsburgh, PA",
+    confidence: "unverified",
+    created_by: "agent",
     note_ids: [note1.id],
   });
 
-  proposeFact({
+  addFact({
     person_id: wanda.id,
     type: "residence",
     value: "Lawrenceville neighborhood",
     date: "1946",
     place: "Pittsburgh, PA",
+    confidence: "likely",
+    created_by: "agent",
     note_ids: [note3.id],
   });
 
-  console.log(
-    "Seed complete: 7 people, 3 notes, 3 user facts, 2 agent-proposed facts.",
-  );
+  console.log("Seed complete: 7 people, 3 notes, 1 research brief, 5 facts.");
 }

@@ -1,13 +1,7 @@
 import { Pencil } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatDate } from "../../shared/dates";
-import type {
-  FactWithNotes,
-  Note,
-  Person,
-  PersonProfile,
-} from "../../shared/types";
-import { HintCard } from "../components/HintCard";
+import type { FactWithNotes, PersonProfile } from "../../shared/types";
 import { LoadMore } from "../components/ui/LoadMore";
 import { AddButton, LinkedText } from "../components/ui/primitives";
 import { useLazyItems } from "../lib/lazyList";
@@ -34,42 +28,12 @@ export function Section({
   );
 }
 
-export function InspectorHints({
-  hints,
-  notes,
-  person,
-}: {
-  hints: FactWithNotes[];
-  notes: Note[];
-  person: Person;
-}) {
-  const { items, more } = useLazyItems(hints);
-  if (hints.length === 0) return null;
-  const noteById = new Map(notes.map((note) => [note.id, note]));
-  return (
-    <Section title={hints.length === 1 ? "1 hint" : `${hints.length} hints`}>
-      <div className="space-y-2.5">
-        {items.map((hint) => (
-          <HintCard
-            key={hint.id}
-            factId={hint.id}
-            fact={hint}
-            notes={hint.notes.map((note) => noteById.get(note.id) ?? note)}
-            vitals={person}
-          />
-        ))}
-        <LoadMore more={more} />
-      </div>
-    </Section>
-  );
-}
-
 /** Quiet facts about a fact: age at the time, doubt, and backing notes. */
 function eventRemarks({ age, fact }: LifeEvent): string {
   const sources = fact?.notes.length ?? 0;
   return [
     age !== null ? `age ${age}` : null,
-    fact && fact.confidence !== "verified" ? fact.confidence : null,
+    fact && fact.confidence === "unverified" ? fact.confidence : null,
     sources > 0 ? `${sources} source${sources === 1 ? "" : "s"}` : null,
   ]
     .filter(Boolean)

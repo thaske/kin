@@ -5,7 +5,6 @@ import { queryClient } from "./lib/queryClient";
 import { InboxPage } from "./pages/InboxPage";
 import { PeoplePage } from "./pages/PeoplePage";
 import { PersonProfilePage } from "./pages/PersonProfilePage";
-import { ReviewPage } from "./pages/ReviewPage";
 import { TreePage } from "./pages/TreePage";
 
 export function App() {
@@ -19,7 +18,6 @@ export function App() {
             <Route path="/people" element={<PeoplePage />} />
             <Route path="/people/:slug" element={<PersonProfilePage />} />
             <Route path="/inbox" element={<InboxPage />} />
-            <Route path="/review" element={<ReviewPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

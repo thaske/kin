@@ -1,7 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { GitFork, Inbox, Leaf, Search, Users } from "lucide-react";
+import { GitFork, Inbox, Search, Users } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
-import { api } from "../api";
 import { cn } from "../lib/utils";
 
 const NAV_ITEMS = [
@@ -23,21 +21,7 @@ const NAV_ITEMS = [
     icon: Inbox,
     match: (p: string) => p.startsWith("/inbox"),
   },
-  {
-    to: "/review",
-    label: "Hints",
-    icon: Leaf,
-    match: (p: string) => p.startsWith("/review"),
-  },
 ];
-
-function usePendingReviewCount(): number {
-  const { data } = useQuery({
-    queryKey: ["review", "count"],
-    queryFn: api.getReviewCount,
-  });
-  return data?.count ?? 0;
-}
 
 const ICON_BUTTON =
   "flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center text-ink-subtle transition-colors hover:bg-hover hover:text-ink";
@@ -68,7 +52,6 @@ export function FloatingNavPill({
   onOpenSearch: () => void;
 }) {
   const { pathname } = useLocation();
-  const pendingCount = usePendingReviewCount();
 
   return (
     <div className="fixed left-4 top-4 z-30 max-md:right-4 flex items-center gap-1.5 rounded-2xl border border-line-strong bg-surface/92 backdrop-blur-md p-1.5 shadow-lg">
@@ -86,7 +69,6 @@ export function FloatingNavPill({
       <nav className="flex items-center gap-0.5 max-md:flex-1">
         {NAV_ITEMS.map(({ to, label, icon: Icon, match }) => {
           const active = match(pathname);
-          const isReview = to === "/review";
           return (
             <Link
               key={to}
@@ -100,18 +82,6 @@ export function FloatingNavPill({
             >
               <Icon className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">{label}</span>
-              {isReview && pendingCount > 0 ? (
-                <span
-                  className={cn(
-                    "rounded-full px-1.5 py-0.2 text-[10px] font-semibold",
-                    active
-                      ? "bg-white/20 text-white"
-                      : "bg-leaf-wash text-leaf-dark",
-                  )}
-                >
-                  {pendingCount}
-                </span>
-              ) : null}
             </Link>
           );
         })}
@@ -126,7 +96,6 @@ export function FloatingNavPill({
 
 export function TopNavBar({ onOpenSearch }: { onOpenSearch: () => void }) {
   const { pathname } = useLocation();
-  const pendingCount = usePendingReviewCount();
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-panel">
@@ -144,7 +113,6 @@ export function TopNavBar({ onOpenSearch }: { onOpenSearch: () => void }) {
           <nav className="order-last flex w-full justify-between gap-1 md:order-none md:w-auto">
             {NAV_ITEMS.map(({ to, label, icon: Icon, match }) => {
               const active = match(pathname);
-              const isReview = to === "/review";
               return (
                 <Link
                   key={to}
@@ -158,11 +126,6 @@ export function TopNavBar({ onOpenSearch }: { onOpenSearch: () => void }) {
                 >
                   <Icon className="hidden h-4 w-4 sm:block" />
                   <span>{label}</span>
-                  {isReview && pendingCount > 0 ? (
-                    <span className="rounded-full bg-leaf-fill px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                      {pendingCount}
-                    </span>
-                  ) : null}
                 </Link>
               );
             })}

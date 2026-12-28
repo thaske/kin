@@ -55,10 +55,25 @@ CREATE TABLE IF NOT EXISTS notes (
   title TEXT,
   body TEXT NOT NULL,
   source TEXT,
-  category TEXT CHECK (category IN ('source', 'memory', 'research')),
-  status TEXT DEFAULT 'inbox' CHECK (status IN ('inbox', 'researching', 'processed', 'disproved')),
+  category TEXT CHECK (category IN ('source', 'memory')),
+  created_by TEXT NOT NULL DEFAULT 'user' CHECK (created_by IN ('user', 'agent')),
   created_at TEXT DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS research_briefs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  updated_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS research_brief_people (
+  brief_id INTEGER NOT NULL REFERENCES research_briefs(id) ON DELETE CASCADE,
+  person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  PRIMARY KEY (brief_id, person_id)
+);
+CREATE INDEX IF NOT EXISTS idx_research_brief_people_person_id ON research_brief_people(person_id);
+CREATE INDEX IF NOT EXISTS idx_research_briefs_updated ON research_briefs(updated_at DESC, id DESC);
 
 CREATE TABLE IF NOT EXISTS attachments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -76,7 +91,7 @@ CREATE TABLE IF NOT EXISTS facts (
   value TEXT NOT NULL,
   date TEXT,
   place TEXT,
-  confidence TEXT DEFAULT 'unverified' CHECK (confidence IN ('proposed', 'unverified', 'likely', 'verified')),
+  confidence TEXT DEFAULT 'unverified' CHECK (confidence IN ('unverified', 'likely', 'verified')),
   created_by TEXT DEFAULT 'user' CHECK (created_by IN ('user', 'agent'))
 );
 
@@ -115,14 +130,11 @@ CREATE TABLE IF NOT EXISTS fact_notes (
 
 -- Secondary indexes for foreign-key lookups and hot queries
 CREATE INDEX IF NOT EXISTS idx_facts_person_id ON facts(person_id);
-CREATE INDEX IF NOT EXISTS idx_facts_pending_review ON facts(id)
-  WHERE created_by = 'agent' AND confidence = 'proposed';
 CREATE INDEX IF NOT EXISTS idx_note_people_person_id ON note_people(person_id);
 CREATE INDEX IF NOT EXISTS idx_parent_child_child_id ON parent_child(child_id);
 CREATE INDEX IF NOT EXISTS idx_partnerships_person_a ON partnerships(person_a_id);
 CREATE INDEX IF NOT EXISTS idx_partnerships_person_b ON partnerships(person_b_id);
 CREATE INDEX IF NOT EXISTS idx_notes_created ON notes(created_at DESC, id DESC);
-CREATE INDEX IF NOT EXISTS idx_notes_status_created ON notes(status, created_at DESC, id DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_people_slug ON people(slug);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_people_external_id ON people(external_id)
   WHERE external_id IS NOT NULL;
@@ -151,6 +163,31 @@ CREATE TRIGGER IF NOT EXISTS notes_au AFTER UPDATE ON notes BEGIN
   VALUES ('delete', old.id, old.title, old.body, old.source);
   INSERT INTO notes_fts(rowid, title, body, source)
   VALUES (new.id, new.title, new.body, new.source);
+END;
+
+-- FTS5 virtual table for full-text search over research briefs
+CREATE VIRTUAL TABLE IF NOT EXISTS research_briefs_fts USING fts5(
+  title,
+  body,
+  content='research_briefs',
+  content_rowid='id'
+);
+
+CREATE TRIGGER IF NOT EXISTS research_briefs_ai AFTER INSERT ON research_briefs BEGIN
+  INSERT INTO research_briefs_fts(rowid, title, body)
+  VALUES (new.id, new.title, new.body);
+END;
+
+CREATE TRIGGER IF NOT EXISTS research_briefs_ad AFTER DELETE ON research_briefs BEGIN
+  INSERT INTO research_briefs_fts(research_briefs_fts, rowid, title, body)
+  VALUES ('delete', old.id, old.title, old.body);
+END;
+
+CREATE TRIGGER IF NOT EXISTS research_briefs_au AFTER UPDATE ON research_briefs BEGIN
+  INSERT INTO research_briefs_fts(research_briefs_fts, rowid, title, body)
+  VALUES ('delete', old.id, old.title, old.body);
+  INSERT INTO research_briefs_fts(rowid, title, body)
+  VALUES (new.id, new.title, new.body);
 END;
 
 -- Views

@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { ChevronRight, Link2, Link2Off, Pencil } from "lucide-react";
 import type { ReactNode } from "react";
-import type { FactWithNotes, Note } from "../../../shared/types";
+import type { FactWithNotes, Note, ResearchBrief } from "../../../shared/types";
 import { api } from "../../api";
 import { NoteAttachments } from "../../components/NoteAttachments";
 import { NoteBody } from "../../components/NoteBody";
@@ -115,10 +115,12 @@ function SourceNote({
   note,
   onEdit,
   action,
+  showCategory = false,
 }: {
   note: Note;
   onEdit: () => void;
   action?: ReactNode;
+  showCategory?: boolean;
 }) {
   return (
     <article className="group py-2">
@@ -126,7 +128,7 @@ function SourceNote({
         <h3 className="min-w-0 flex-1 text-sm font-medium text-ink leading-snug text-pretty [overflow-wrap:anywhere]">
           {noteTitle(note)}
         </h3>
-        <CategoryOrActions category={note.category}>
+        <CategoryOrActions category={showCategory ? note.category : null}>
           <EditNoteButton onEdit={onEdit} />
           {action}
         </CategoryOrActions>
@@ -223,6 +225,7 @@ function FactSources({
             <SourceNote
               key={note.id}
               note={note}
+              showCategory
               onEdit={() => onEditNote(note)}
               action={unlinkButton(note)}
             />
@@ -268,35 +271,119 @@ function FactSources({
   );
 }
 
-function AllSources({
+function NoteGroup({
+  heading,
   notes,
   onEditNote,
 }: {
+  heading?: string;
   notes: Note[];
   onEditNote: (note: Note) => void;
 }) {
   const { items, more } = useLazyItems(notes);
-  if (notes.length === 0) {
-    return <p className="text-xs text-ink-subtle">No linked notes.</p>;
-  }
+  if (notes.length === 0) return null;
   return (
-    <div className="space-y-2">
-      {items.map((note) => (
-        <SourceNote key={note.id} note={note} onEdit={() => onEditNote(note)} />
-      ))}
-      <LoadMore more={more} />
+    <div>
+      {heading ? (
+        <h3 className="mb-1 text-xs font-semibold text-ink-subtle">
+          {heading}
+        </h3>
+      ) : null}
+      <div className="space-y-1">
+        {items.map((note) => (
+          <SourceNote
+            key={note.id}
+            note={note}
+            onEdit={() => onEditNote(note)}
+          />
+        ))}
+        <LoadMore more={more} />
+      </div>
+    </div>
+  );
+}
+
+function ResearchDisclosure({ briefs }: { briefs: ResearchBrief[] }) {
+  if (briefs.length === 0) return null;
+  return (
+    <details className="group/research pt-3 border-t border-line-soft">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 py-1 text-xs font-medium leading-5 text-ink-subtle hover:text-ink [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="h-3 w-3 shrink-0 text-ink-faint transition-transform group-open/research:rotate-90" />
+        Research ({briefs.length})
+      </summary>
+      <div className="mt-2 space-y-3 pl-4.5">
+        {briefs.map((brief) => (
+          <details key={brief.id} className="group/brief">
+            <summary className="flex cursor-pointer list-none items-start gap-1.5 py-0.5 text-xs font-medium leading-5 text-ink-muted hover:text-ink group-open/brief:text-ink [&::-webkit-details-marker]:hidden">
+              <ChevronRight className="mt-1 h-3 w-3 shrink-0 text-ink-faint transition-transform group-open/brief:rotate-90" />
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                {brief.title}
+              </span>
+            </summary>
+            <div className="pt-1.5 pb-2 pl-4.5 text-xs leading-relaxed text-ink-soft">
+              <NoteBody text={brief.body} />
+            </div>
+          </details>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function AllSources({
+  notes,
+  researchBriefs,
+  citedNoteIds,
+  onEditNote,
+}: {
+  notes: Note[];
+  researchBriefs: ResearchBrief[];
+  citedNoteIds?: Set<number>;
+  onEditNote: (note: Note) => void;
+}) {
+  if (notes.length === 0 && researchBriefs.length === 0) {
+    return <p className="text-xs text-ink-subtle">No notes yet.</p>;
+  }
+
+  const memories = notes.filter((n) => n.category === "memory");
+  const sources = notes
+    .filter((n) => n.category !== "memory")
+    .sort((a, b) => {
+      const aCited = citedNoteIds?.has(a.id) ? 1 : 0;
+      const bCited = citedNoteIds?.has(b.id) ? 1 : 0;
+      return bCited - aCited;
+    });
+  const showHeadings = memories.length > 0 && sources.length > 0;
+
+  return (
+    <div className="space-y-5">
+      <NoteGroup
+        heading={showHeadings ? "Memories" : undefined}
+        notes={memories}
+        onEditNote={onEditNote}
+      />
+      <NoteGroup
+        heading={showHeadings ? "Sources" : undefined}
+        notes={sources}
+        onEditNote={onEditNote}
+      />
+      <ResearchDisclosure briefs={researchBriefs} />
     </div>
   );
 }
 
 export function ProfileSourcesColumn({
   notes,
+  researchBriefs = [],
+  citedNoteIds,
   selectedFact,
   inline = false,
   onAddNote,
   onEditNote,
 }: {
   notes: Note[];
+  researchBriefs?: ResearchBrief[];
+  citedNoteIds?: Set<number>;
   selectedFact: FactWithNotes | null;
   /** Shown inside the timeline, so the other notes start closed. */
   inline?: boolean;
@@ -308,7 +395,7 @@ export function ProfileSourcesColumn({
       title={
         selectedFact
           ? `Sources for ${formatFactType(selectedFact.type)}`
-          : `Sources & Notes (${notes.length})`
+          : `Memories & Sources (${notes.length})`
       }
       action={<AddButton label="Add note" onClick={onAddNote} />}
     >
@@ -320,7 +407,12 @@ export function ProfileSourcesColumn({
           onEditNote={onEditNote}
         />
       ) : (
-        <AllSources notes={notes} onEditNote={onEditNote} />
+        <AllSources
+          notes={notes}
+          researchBriefs={researchBriefs}
+          citedNoteIds={citedNoteIds}
+          onEditNote={onEditNote}
+        />
       )}
     </ProfileSection>
   );

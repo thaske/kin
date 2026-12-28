@@ -11,7 +11,6 @@ import type {
   GedcomImportResult,
   GedcomImportSummary,
   NoteCategory,
-  NoteStatus,
   ParentChildType,
   PartnershipType,
 } from "../shared/types";
@@ -19,6 +18,7 @@ import { addFact, linkFactToNote } from "./facts";
 import { addNote, linkNoteToPerson } from "./notes";
 import { createPerson, getPersonByExternalId, updatePerson } from "./people";
 import { addParentChild, addPartnership, isAncestorOf } from "./relationships";
+import { saveResearchBrief } from "./research";
 
 export interface GedcomImportOptions {
   mode?: GedcomImportMode;
@@ -243,8 +243,10 @@ function clearDatabaseTables(): void {
   getDb().exec(`
     DELETE FROM fact_notes;
     DELETE FROM note_people;
+    DELETE FROM research_brief_people;
     DELETE FROM facts;
     DELETE FROM notes;
+    DELETE FROM research_briefs;
     DELETE FROM partnerships;
     DELETE FROM parent_child;
     DELETE FROM people;
@@ -350,7 +352,6 @@ class GedcomImporter {
     body: string;
     source: string | null;
     category: NoteCategory;
-    status: NoteStatus;
     personIds: number[];
   }): number {
     const key = `${input.title ?? ""}|${input.body}|${input.source ?? ""}`;
@@ -372,7 +373,6 @@ class GedcomImporter {
       body: input.body,
       source: input.source,
       category: input.category,
-      status: input.status,
       person_ids: input.personIds.filter((id) => id > 0),
     });
     this.noteCache.set(key, note.id);
@@ -447,7 +447,6 @@ class GedcomImporter {
       body: bodyParts.join("\n") || `Cited source: ${src.title}`,
       source: src.author ? `${src.author} — ${src.title}` : src.title,
       category: "source",
-      status: "processed",
       personIds: [personId],
     });
   }
@@ -607,14 +606,13 @@ class GedcomImporter {
         place ? `Place: ${place}` : null,
         noteText || evType,
       ].filter(Boolean);
-      this.ensureNote({
-        title: evType,
-        body: bodyParts.join("\n"),
-        source: "Ancestry GEDCOM",
-        category: "research",
-        status: "researching",
-        personIds: [personId],
-      });
+      if (!this.dryRun) {
+        saveResearchBrief({
+          title: evType,
+          body: bodyParts.join("\n"),
+          person_ids: [personId].filter((id) => id > 0),
+        });
+      }
       return;
     }
 
@@ -643,17 +641,13 @@ class GedcomImporter {
   ): void {
     const body = getText(child);
     if (!body) return;
-    const isProvisional = /provisional|not proven|unresolved|working/i.test(
-      body,
-    );
-    this.ensureNote({
-      title: `Research notes — ${personName}`,
-      body,
-      source: "Ancestry GEDCOM",
-      category: "research",
-      status: isProvisional ? "researching" : "processed",
-      personIds: [personId],
-    });
+    if (!this.dryRun) {
+      saveResearchBrief({
+        title: `Research notes — ${personName}`,
+        body,
+        person_ids: [personId].filter((id) => id > 0),
+      });
+    }
   }
 
   private importWebLinkTag(child: GedNode, personId: number): void {
@@ -664,7 +658,6 @@ class GedcomImporter {
       body: urlOrNote,
       source: "Ancestry GEDCOM web link",
       category: "source",
-      status: "processed",
       personIds: [personId],
     });
   }
@@ -804,7 +797,6 @@ class GedcomImporter {
           body: marrNote,
           source: "Ancestry GEDCOM",
           category: "source",
-          status: "processed",
           personIds: [husbId, wifeId],
         }),
       );

@@ -2,10 +2,9 @@ export type CreatedBy = "user" | "agent";
 export type ParentChildType =
   "unspecified" | "biological" | "adoptive" | "step";
 export type PartnershipType = "married" | "partner" | "divorced";
-export const NOTE_CATEGORIES = ["source", "memory", "research"] as const;
+export const NOTE_CATEGORIES = ["source", "memory"] as const;
 export type NoteCategory = (typeof NOTE_CATEGORIES)[number];
-export type NoteStatus = "inbox" | "researching" | "processed" | "disproved";
-export type FactConfidence = "proposed" | "unverified" | "likely" | "verified";
+export type FactConfidence = "unverified" | "likely" | "verified";
 export type Gender = "male" | "female" | "other";
 
 export interface Person {
@@ -92,12 +91,21 @@ export interface Note {
   source: string | null;
   category: NoteCategory | null;
   attachments: Attachment[];
-  status: NoteStatus;
+  created_by: CreatedBy;
   created_at: string;
 }
 
 export interface InboxNote extends Note {
   tagged_people: string | null;
+  tagged_person_ids?: string | null;
+}
+
+export interface ResearchBrief {
+  id: number;
+  title: string;
+  body: string;
+  updated_at: string;
+  tagged_people?: string | null;
   tagged_person_ids?: string | null;
 }
 
@@ -109,6 +117,7 @@ export interface PersonProfile {
   siblings: RelatedPerson[];
   facts: FactWithNotes[];
   notes: Note[];
+  research_briefs: ResearchBrief[];
 }
 
 export interface TreePerson {
@@ -121,7 +130,6 @@ export interface TreePerson {
   gender: Gender | null;
   fact_count: number;
   note_count: number;
-  pending_hint_count: number;
 }
 
 export interface ParentChildEdge {
@@ -171,22 +179,6 @@ export interface GedcomImportResult {
   dry_run: boolean;
   summary: GedcomImportSummary;
   warnings: string[];
-}
-
-export interface PendingReviewItem {
-  fact_id: number;
-  person_id: number;
-  person_name: string;
-  person_slug: string;
-  birth_date: string | null;
-  death_date: string | null;
-  type: string;
-  value: string;
-  date: string | null;
-  place: string | null;
-  confidence: FactConfidence;
-  created_by: CreatedBy;
-  notes: Array<Pick<Note, "id" | "title" | "body" | "source">>;
 }
 
 export type RelationKind = "parent" | "child" | "partner" | "sibling";
