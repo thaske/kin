@@ -54,42 +54,42 @@ export function FloatingNavPill({
   const { pathname } = useLocation();
 
   return (
-    <div className="fixed left-4 top-4 z-30 max-md:right-4 flex items-center gap-1.5 rounded-2xl border border-line-strong bg-surface/92 backdrop-blur-md p-1.5 shadow-lg">
+    <div className="fixed top-4 z-30 flex items-center gap-1.5 rounded-2xl border border-line-strong bg-surface/92 p-1.5 shadow-lg backdrop-blur-md max-sm:left-1/2 max-sm:-translate-x-1/2 sm:left-4">
       <Link
         to="/"
         aria-label="kin"
-        className="flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-leaf-dark hover:bg-hover transition-colors"
+        className="flex shrink-0 items-center gap-1.5 rounded-xl px-2 py-1.5 text-leaf-dark transition-colors hover:bg-hover sm:px-2.5"
       >
-        <span className="max-[380px]:hidden text-lg font-bold leading-none tracking-tight">
+        <span className="text-lg font-bold leading-none tracking-tight">
           kin
         </span>
       </Link>
 
-      <div className="h-5 w-px bg-line mx-0.5" />
+      <div className="mx-0.5 h-5 w-px bg-line" />
 
-      <nav className="flex items-center gap-0.5 max-md:flex-1">
+      <nav aria-label="Primary" className="flex items-center gap-0.5">
         {NAV_ITEMS.map(({ to, label, icon: Icon, match }) => {
           const active = match(pathname);
           return (
             <Link
               key={to}
               to={to}
-              aria-label={label}
+              aria-current={active ? "page" : undefined}
               className={cn(
-                "flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors max-md:flex-1",
+                "flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors",
                 active
                   ? "bg-leaf-fill text-white shadow-2xs"
                   : "text-ink-muted hover:bg-hover hover:text-ink",
               )}
             >
-              <Icon className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{label}</span>
+              <Icon className="hidden h-3.5 w-3.5 sm:block" />
+              <span>{label}</span>
             </Link>
           );
         })}
       </nav>
 
-      <div className="h-5 w-px bg-line mx-0.5" />
+      <div className="mx-0.5 h-5 w-px bg-line" />
 
       <SearchButton onClick={onOpenSearch} className="rounded-xl" />
     </div>
@@ -101,26 +101,30 @@ export function TopNavBar({ onOpenSearch }: { onOpenSearch: () => void }) {
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-panel">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-y-1 px-3 py-2 sm:px-6 md:h-14 md:flex-nowrap md:py-0">
-        <div className="contents md:flex md:items-center md:gap-5">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-4 sm:px-6">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-5">
           <Link
             to="/"
-            className="flex items-center gap-1.5 text-leaf-dark hover:opacity-90"
+            className="flex shrink-0 items-center text-leaf-dark hover:opacity-90"
           >
             <span className="text-xl font-bold leading-none tracking-tight">
               kin
             </span>
           </Link>
 
-          <nav className="order-last flex w-full justify-between gap-1 md:order-none md:w-auto">
+          <nav
+            aria-label="Primary"
+            className="flex items-center gap-0.5 sm:gap-1"
+          >
             {NAV_ITEMS.map(({ to, label, icon: Icon, match }) => {
               const active = match(pathname);
               return (
                 <Link
                   key={to}
                   to={to}
+                  aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex items-center gap-1.5 rounded-lg px-2 py-2 text-sm font-medium transition-colors md:px-3 md:py-1.5",
+                    "flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors sm:px-3",
                     active
                       ? "bg-leaf-wash text-leaf-dark"
                       : "text-ink-muted hover:bg-hover hover:text-ink",
