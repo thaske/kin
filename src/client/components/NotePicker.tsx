@@ -1,11 +1,12 @@
-import { X } from "lucide-react";
-import { type KeyboardEvent, useState } from "react";
+import { Plus, X } from "lucide-react";
+import { type KeyboardEvent, useId, useRef, useState } from "react";
 import type { InboxNote } from "../../shared/types";
 import { api } from "../api";
 import { usePagedList } from "../lib/lazyList";
 import { notePreview } from "../lib/notePreview";
+import { cn } from "../lib/utils";
 import { LoadMore } from "./ui/LoadMore";
-import { Input } from "./ui/primitives";
+import { Button, Input } from "./ui/primitives";
 
 const titleOf = (note: InboxNote) =>
   note.title || notePreview(note.body).slice(0, 80) || `Note #${note.id}`;
@@ -22,12 +23,29 @@ export function NotePicker({
   multiple?: boolean;
   excludeIds?: number[];
 }) {
+  const [adding, setAdding] = useState(false);
+  const addButton = useRef<HTMLButtonElement>(null);
+
+  function stopAdding() {
+    setAdding(false);
+    addButton.current?.focus();
+  }
+
+  function handleKeyDown(e: KeyboardEvent) {
+    if (!adding || e.key !== "Escape") return;
+    // Close only the search, not a dialog around it.
+    e.preventDefault();
+    e.stopPropagation();
+    stopAdding();
+  }
+
   return (
-    <div className="space-y-1.5">
-      {value.length > 0 ? (
-        <ul className="flex flex-wrap gap-1.5 pt-1">
+    // biome-ignore lint/a11y/noStaticElementInteractions: catches Escape from the search box inside
+    <div className="space-y-1.5" onKeyDown={handleKeyDown}>
+      {value.length > 0 || multiple ? (
+        <div className="flex flex-wrap items-center gap-1.5">
           {value.map((note) => (
-            <li
+            <span
               key={note.id}
               className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-leaf-wash py-1 pl-2.5 pr-1.5 text-xs font-medium text-leaf-dark"
             >
@@ -40,28 +58,65 @@ export function NotePicker({
               >
                 <X className="h-3 w-3" />
               </button>
-            </li>
+            </span>
           ))}
-        </ul>
+          {multiple ? (
+            <Button
+              ref={addButton}
+              variant="ghost"
+              size="sm"
+              className="rounded-full first:-ml-3"
+              aria-expanded={adding}
+              onClick={() => setAdding(!adding)}
+            >
+              {adding ? (
+                <X className="h-3.5 w-3.5" />
+              ) : (
+                <Plus className="h-3.5 w-3.5" />
+              )}
+              {adding ? "Cancel" : "Add note"}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
-      {multiple || value.length === 0 ? (
+      {(multiple ? adding : value.length === 0) ? (
         <NoteSearch
+          autoFocus={multiple}
           excludeIds={[...excludeIds, ...value.map((note) => note.id)]}
-          onPick={(note) => onChange(multiple ? [...value, note] : [note])}
+          onPick={(note) => {
+            onChange(multiple ? [...value, note] : [note]);
+            if (multiple) stopAdding();
+          }}
         />
       ) : null}
     </div>
   );
 }
 
+function emptyMessage(
+  contains: string,
+  isPending: boolean,
+  error: Error | null,
+) {
+  if (error) return error.message;
+  if (isPending) return "Loading notes...";
+  return contains
+    ? `No notes match "${contains}".`
+    : "No notes to choose from.";
+}
+
 function NoteSearch({
   excludeIds,
   onPick,
+  autoFocus = false,
 }: {
   excludeIds: number[];
   onPick: (note: InboxNote) => void;
+  autoFocus?: boolean;
 }) {
+  const listId = useId();
   const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
   const contains = query.trim();
   const { items, isPending, error, more } = usePagedList({
     queryKey: ["notes", "picker", contains, excludeIds],
@@ -71,39 +126,72 @@ function NoteSearch({
   });
   // The last results stay up while the next ones load.
   const notes = items.filter((note) => !excludeIds.includes(note.id));
+  const active = Math.min(activeIndex, Math.max(notes.length - 1, 0));
+
+  function moveActive(step: number) {
+    if (notes.length === 0) return;
+    setActiveIndex((active + step + notes.length) % notes.length);
+  }
 
   function handleKeyDown(e: KeyboardEvent) {
-    // Never submit the surrounding form from the search box.
-    if (e.key === "Enter") e.preventDefault();
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      moveActive(e.key === "ArrowDown" ? 1 : -1);
+    } else if (e.key === "Enter") {
+      // Never submit the surrounding form from the search box.
+      e.preventDefault();
+      if (notes[active]) onPick(notes[active]);
+    }
   }
 
   return (
-    <>
+    <div className="space-y-1.5">
       <Input
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={handleKeyDown}
+        role="combobox"
         aria-label="Search notes"
+        aria-expanded={notes.length > 0}
+        aria-controls={listId}
+        aria-activedescendant={
+          notes[active] ? `${listId}-${notes[active].id}` : undefined
+        }
+        autoComplete="off"
+        autoFocus={autoFocus}
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setActiveIndex(0);
+        }}
+        onKeyDown={handleKeyDown}
         placeholder="Search notes..."
       />
       {notes.length === 0 ? (
         <p className="px-1 py-2 text-xs text-ink-subtle">
-          {error
-            ? error.message
-            : isPending
-              ? "Loading notes..."
-              : contains
-                ? `No notes match "${contains}".`
-                : "No notes to choose from."}
+          {emptyMessage(contains, isPending, error)}
         </p>
       ) : (
-        <div key={contains} className="max-h-36 overflow-y-auto">
-          {notes.map((note) => (
+        <div
+          key={contains}
+          id={listId}
+          role="listbox"
+          className="max-h-40 space-y-0.5 overflow-y-auto rounded-lg border border-line bg-surface p-1"
+        >
+          {notes.map((note, index) => (
             <button
               key={note.id}
+              id={`${listId}-${note.id}`}
               type="button"
+              role="option"
+              aria-selected={index === active}
+              tabIndex={-1}
+              onMouseMove={() => setActiveIndex(index)}
               onClick={() => onPick(note)}
-              className="block w-full cursor-pointer truncate rounded-md px-2 py-1.5 text-left text-xs text-ink-soft transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-leaf"
+              className={cn(
+                "block w-full cursor-pointer truncate rounded-md px-2 py-1.5 text-left text-xs transition-colors",
+                index === active
+                  ? "bg-leaf-wash text-ink"
+                  : "text-ink-soft hover:bg-hover hover:text-ink",
+              )}
             >
               {titleOf(note)}
             </button>
@@ -111,6 +199,6 @@ function NoteSearch({
           <LoadMore more={more} />
         </div>
       )}
-    </>
+    </div>
   );
 }

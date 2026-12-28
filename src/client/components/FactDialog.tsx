@@ -9,18 +9,21 @@ import type {
 } from "../../shared/types";
 import { api } from "../api";
 import { INLINE_ERROR } from "../lib/queryClient";
+import { formatFactType } from "../lib/utils";
 import { DateInput } from "./DateInput";
 import { FormActions } from "./FormActions";
 import { NotePicker } from "./NotePicker";
 import { PersonPicker } from "./PersonSearch";
 import { Dialog, ErrorAlert, Field, Input, Select } from "./ui/primitives";
 
+const CUSTOM_TYPE = "__custom__";
+
 const FACT_TYPE_PRESETS = [
-  "birth",
   "residence",
   "occupation",
   "employer",
   "education",
+  "birth",
   "marriage",
   "military",
   "immigration",
@@ -28,6 +31,14 @@ const FACT_TYPE_PRESETS = [
   "burial",
   ...ALIAS_TYPES,
 ];
+
+function isPresetType(value: string): boolean {
+  return FACT_TYPE_PRESETS.includes(value);
+}
+
+function factTypeLabel(value: string): string {
+  return value === "aka" ? "AKA" : formatFactType(value);
+}
 
 interface FactFormProps {
   onClose: () => void;
@@ -69,6 +80,9 @@ function FactForm({
     suggestedPersonIds.length === 1 ? suggestedPersonIds : [],
   );
   const [type, setType] = useState(fact?.type ?? "residence");
+  const [customType, setCustomType] = useState(
+    Boolean(fact && !isPresetType(fact.type)),
+  );
   const [value, setValue] = useState(fact?.value ?? "");
   const [date, setDate] = useState(formatDate(fact?.date));
   const [place, setPlace] = useState(fact?.place ?? "");
@@ -116,34 +130,39 @@ function FactForm({
         </Field>
       ) : null}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <Field label="Type *">
+      <Field label="Type *">
+        <Select
+          value={customType ? CUSTOM_TYPE : type}
+          onChange={(e) => {
+            const next = e.target.value;
+            if (next === CUSTOM_TYPE) {
+              setCustomType(true);
+              if (isPresetType(type)) setType("");
+            } else {
+              setCustomType(false);
+              setType(next);
+            }
+          }}
+        >
+          {FACT_TYPE_PRESETS.map((preset) => (
+            <option key={preset} value={preset}>
+              {factTypeLabel(preset)}
+            </option>
+          ))}
+          <option value={CUSTOM_TYPE}>Other...</option>
+        </Select>
+      </Field>
+
+      {customType ? (
+        <Field label="Custom type *">
           <Input
             required
-            list="fact-type-presets"
+            autoFocus
             value={type}
             onChange={(e) => setType(e.target.value)}
           />
         </Field>
-        <Field label="Confidence">
-          <Select
-            value={confidence}
-            onChange={(e) => setConfidence(e.target.value as FactConfidence)}
-          >
-            <option value="verified">Verified</option>
-            <option value="likely">Likely</option>
-            <option value="unverified">Unverified</option>
-            {fact?.confidence === "proposed" ? (
-              <option value="proposed">Proposed</option>
-            ) : null}
-          </Select>
-        </Field>
-      </div>
-      <datalist id="fact-type-presets">
-        {FACT_TYPE_PRESETS.map((preset) => (
-          <option key={preset} value={preset} />
-        ))}
-      </datalist>
+      ) : null}
 
       <Field label="Description *">
         <Input
@@ -153,14 +172,27 @@ function FactForm({
         />
       </Field>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <Field label="Date">
-          <DateInput value={date} onChange={setDate} />
-        </Field>
-        <Field label="Place">
-          <Input value={place} onChange={(e) => setPlace(e.target.value)} />
-        </Field>
-      </div>
+      <Field label="Date">
+        <DateInput value={date} onChange={setDate} />
+      </Field>
+
+      <Field label="Place">
+        <Input value={place} onChange={(e) => setPlace(e.target.value)} />
+      </Field>
+
+      <Field label="Confidence">
+        <Select
+          value={confidence}
+          onChange={(e) => setConfidence(e.target.value as FactConfidence)}
+        >
+          <option value="verified">Verified</option>
+          <option value="likely">Likely</option>
+          <option value="unverified">Unverified</option>
+          {fact?.confidence === "proposed" ? (
+            <option value="proposed">Proposed</option>
+          ) : null}
+        </Select>
+      </Field>
 
       {!fact ? (
         <Field label="Supporting notes" group>

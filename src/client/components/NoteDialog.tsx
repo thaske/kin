@@ -85,24 +85,20 @@ function NoteForm({ onClose, note, defaultPersonId }: NoteFormProps) {
         />
       </Field>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <Field label="Source">
-          <Input value={source} onChange={(e) => setSource(e.target.value)} />
-        </Field>
-        <Field label="Type">
-          <Select
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-          >
-            <option value="">None</option>
-            {NOTE_CATEGORIES.map((value) => (
-              <option key={value} value={value}>
-                {value[0].toUpperCase() + value.slice(1)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </div>
+      <Field label="Source">
+        <Input value={source} onChange={(e) => setSource(e.target.value)} />
+      </Field>
+
+      <Field label="Type">
+        <Select value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option value="">None</option>
+          {NOTE_CATEGORIES.map((value) => (
+            <option key={value} value={value}>
+              {value[0].toUpperCase() + value.slice(1)}
+            </option>
+          ))}
+        </Select>
+      </Field>
 
       <Field
         label={note ? "Add attachments" : "Attachments"}
