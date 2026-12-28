@@ -5,23 +5,27 @@ import type { FactWithNotes, Note } from "../../../shared/types";
 import { api } from "../../api";
 import { NoteAttachments } from "../../components/NoteAttachments";
 import { NoteBody } from "../../components/NoteBody";
-import { NoteDetails } from "../../components/NoteDetails";
+import { NoteCategoryLabel, NoteDetails } from "../../components/NoteDetails";
 import { LoadMore } from "../../components/ui/LoadMore";
 import { AddButton } from "../../components/ui/primitives";
+import { ShowMore } from "../../components/ui/ShowMore";
 import { useLazyItems } from "../../lib/lazyList";
 import { useUndoableRemoval } from "../../lib/useUndoableRemoval";
-import { formatFactType } from "../../lib/utils";
+import { cn, formatFactType } from "../../lib/utils";
 import { ProfileSection } from "./ProfileSection";
 
 const noteTitle = (note: Pick<Note, "id" | "title">) =>
   note.title || `Note #${note.id}`;
+
+const actionClass =
+  "shrink-0 cursor-pointer rounded p-1 text-ink-faint hover:bg-surface";
 
 function EditNoteButton({ onEdit }: { onEdit: () => void }) {
   return (
     <button
       type="button"
       onClick={onEdit}
-      className="shrink-0 rounded p-1 text-ink-faint reveal-on-hover hover:bg-surface hover:text-leaf cursor-pointer"
+      className={cn(actionClass, "hover:text-leaf")}
       title="Edit note"
     >
       <Pencil className="h-3 w-3" />
@@ -29,12 +33,28 @@ function EditNoteButton({ onEdit }: { onEdit: () => void }) {
   );
 }
 
-function NoteContent({ note }: { note: Note }) {
+function NoteContent({
+  note,
+  full = false,
+}: {
+  note: Note;
+  /** Shows the whole text, where the note was already opened by hand. */
+  full?: boolean;
+}) {
+  const textClass = "text-xs leading-relaxed text-ink-soft";
   return (
     <>
       <NoteDetails note={note} />
-      <div className="mt-1.5 text-xs leading-relaxed text-ink-soft line-clamp-4">
-        <NoteBody text={note.body} />
+      <div className="mt-1.5">
+        {full ? (
+          <div className={textClass}>
+            <NoteBody text={note.body} />
+          </div>
+        ) : (
+          <ShowMore key={note.body} clamp="line-clamp-4" className={textClass}>
+            <NoteBody text={note.body} />
+          </ShowMore>
+        )}
       </div>
       <NoteAttachments note={note} />
     </>
@@ -55,11 +75,39 @@ function UnlinkButton({
       type="button"
       onClick={onUnlink}
       aria-label={`Unlink "${title}" from ${factLabel}`}
-      className="inline-flex shrink-0 items-center gap-1 text-xs font-medium leading-5 text-ink-subtle hover:text-ink hover:underline cursor-pointer"
+      title={`Unlink from ${factLabel}`}
+      className={cn(actionClass, "hover:text-ink")}
     >
       <Link2Off className="h-3 w-3" />
-      Unlink
     </button>
+  );
+}
+
+/** The note's type, trading places with the note's actions on hover. */
+function CategoryOrActions({
+  category,
+  children,
+}: {
+  category?: Note["category"];
+  children: ReactNode;
+}) {
+  return (
+    <div className="relative ml-1 flex shrink-0 items-center gap-1">
+      {category ? (
+        <span className="hide-on-hover text-xs leading-5">
+          <NoteCategoryLabel category={category} />
+        </span>
+      ) : null}
+      <div
+        className={cn(
+          "reveal-on-hover -mr-1 flex",
+          category &&
+            "[@media(hover:hover)]:absolute [@media(hover:hover)]:right-0",
+        )}
+      >
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -75,15 +123,15 @@ function SourceNote({
   return (
     <article className="group py-2">
       <div className="flex items-start justify-between gap-2">
-        <h3 className="min-w-0 flex-1 text-sm font-medium text-ink leading-snug [overflow-wrap:anywhere]">
+        <h3 className="min-w-0 flex-1 text-sm font-medium text-ink leading-snug text-pretty [overflow-wrap:anywhere]">
           {noteTitle(note)}
         </h3>
-        <div className="flex shrink-0 items-start gap-1">
+        <CategoryOrActions category={note.category}>
           <EditNoteButton onEdit={onEdit} />
           {action}
-        </div>
+        </CategoryOrActions>
       </div>
-      <NoteContent note={note} />
+      <NoteContent note={{ ...note, category: null }} />
     </article>
   );
 }
@@ -110,10 +158,12 @@ function UnlinkedNote({
           </span>
         </summary>
         <div className="pb-3 pl-4.5">
-          <NoteContent note={note} />
+          <NoteContent note={note} full />
         </div>
       </details>
-      <EditNoteButton onEdit={onEdit} />
+      <div className="reveal-on-hover">
+        <EditNoteButton onEdit={onEdit} />
+      </div>
       <button
         type="button"
         onClick={onLink}
@@ -180,12 +230,14 @@ function FactSources({
           {citedOnly.map((note) => (
             <div
               key={note.id}
-              className="flex items-start justify-between gap-2 py-2"
+              className="group flex items-start justify-between gap-2 py-2"
             >
               <h3 className="min-w-0 text-sm font-medium text-ink leading-snug [overflow-wrap:anywhere]">
                 {noteTitle(note)}
               </h3>
-              {unlinkButton(note)}
+              <CategoryOrActions category={note.category}>
+                {unlinkButton(note)}
+              </CategoryOrActions>
             </div>
           ))}
         </div>

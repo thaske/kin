@@ -3,7 +3,6 @@ import { Camera, GitFork, Pencil, Trash2 } from "lucide-react";
 import {
   type ChangeEvent,
   type CSSProperties,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -36,6 +35,7 @@ import {
   LinkedText,
   LoadError,
 } from "../components/ui/primitives";
+import { ShowMore } from "../components/ui/ShowMore";
 import { useLazyItems } from "../lib/lazyList";
 import { cn, fullName, isPendingHint } from "../lib/utils";
 import { describeRelationship } from "../tree/relationship";
@@ -67,41 +67,14 @@ function HeroRelationship({ personId }: { personId: number }) {
 }
 
 function ProfileBio({ bio }: { bio: string }) {
-  const [expanded, setExpanded] = useState(false);
-  const [truncated, setTruncated] = useState(false);
-  const textRef = useRef<HTMLParagraphElement>(null);
-
-  useEffect(() => {
-    const el = textRef.current;
-    if (!el || expanded) return;
-    const check = () => setTruncated(el.scrollHeight > el.clientHeight + 1);
-    check();
-    const observer = new ResizeObserver(check);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [expanded]);
-
   return (
     <div className="mt-4 max-w-3xl">
-      <p
-        ref={textRef}
-        className={cn(
-          "text-sm leading-relaxed text-ink-soft whitespace-pre-wrap [overflow-wrap:anywhere]",
-          !expanded && "line-clamp-3",
-        )}
+      <ShowMore
+        clamp="line-clamp-3"
+        className="text-sm leading-relaxed text-ink-soft whitespace-pre-wrap [overflow-wrap:anywhere]"
       >
         <LinkedText text={bio} />
-      </p>
-      {truncated || expanded ? (
-        <button
-          type="button"
-          onClick={() => setExpanded((open) => !open)}
-          aria-expanded={expanded}
-          className="mt-1 cursor-pointer text-xs font-medium text-leaf hover:underline"
-        >
-          {expanded ? "Show less" : "Show more"}
-        </button>
-      ) : null}
+      </ShowMore>
     </div>
   );
 }
