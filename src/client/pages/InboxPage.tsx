@@ -1,6 +1,8 @@
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import {
+  ArrowUpDown,
   FilePlus2,
+  ListFilter,
   Paperclip,
   Pencil,
   Plus,
@@ -48,6 +50,7 @@ import {
 } from "../components/ui/primitives";
 import { type MoreItems, usePagedList } from "../lib/lazyList";
 import { INLINE_ERROR } from "../lib/queryClient";
+import { groupByBucket, timeBucket } from "../lib/timeBuckets";
 import { cn, fullName, sourceBeyondTitle } from "../lib/utils";
 
 type NotesTab = "memory" | "source" | "research";
@@ -59,47 +62,6 @@ const TABS: { value: NotesTab; label: string }[] = [
   { value: "source", label: "Sources" },
   { value: "research", label: "Research" },
 ];
-
-const MONTH_FORMAT = new Intl.DateTimeFormat(undefined, {
-  month: "long",
-  year: "numeric",
-});
-
-function parseTimestamp(raw: string): Date {
-  return new Date(`${raw.replace(" ", "T")}Z`);
-}
-
-/** Human bucket for a timestamp, for quiet headings in date-sorted lists. */
-function timeBucket(raw: string, now = new Date()): string {
-  const date = parseTimestamp(raw);
-  if (Number.isNaN(date.getTime())) return "Earlier";
-  const startOfToday = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate(),
-  );
-  if (date >= startOfToday) return "Today";
-  const weekAgo = new Date(startOfToday);
-  weekAgo.setDate(weekAgo.getDate() - 6);
-  if (date >= weekAgo) return "This week";
-  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-  if (date >= startOfMonth) return "This month";
-  return MONTH_FORMAT.format(date);
-}
-
-function groupByBucket<T>(
-  items: T[],
-  getLabel: (item: T) => string,
-): { label: string; items: T[] }[] {
-  const groups: { label: string; items: T[] }[] = [];
-  for (const item of items) {
-    const label = getLabel(item);
-    const last = groups.at(-1);
-    if (last?.label === label) last.items.push(item);
-    else groups.push({ label, items: [item] });
-  }
-  return groups;
-}
 
 function parsePositiveInt(raw: string | null): number | null {
   const n = Number(raw);
@@ -526,7 +488,10 @@ function NoteList({
   return (
     <div className="-mx-2.5 max-h-[72vh] overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1 lg:pb-10">
       {groups.map((group) => (
-        <section key={group.label} className="mt-5 first:mt-0">
+        <section
+          key={`${group.label}-${group.items[0]?.id ?? "empty"}`}
+          className="mt-5 first:mt-0"
+        >
           {group.label ? <TimeGroupHeader label={group.label} /> : null}
           <div className="space-y-1">
             {group.items.map((note) => {
@@ -607,7 +572,10 @@ function ResearchList({
   return (
     <div className="-mx-2.5 max-h-[72vh] overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1 lg:pb-10">
       {groups.map((group) => (
-        <section key={group.label} className="mt-5 first:mt-0">
+        <section
+          key={`${group.label}-${group.items[0]?.id ?? "empty"}`}
+          className="mt-5 first:mt-0"
+        >
           {group.label ? <TimeGroupHeader label={group.label} /> : null}
           <div className="space-y-1">
             {group.items.map((brief) => {
@@ -814,6 +782,7 @@ function ListToolbar({
             options={filterOptions}
             onChange={onFilterChange}
             label={filterLabel}
+            icon={<ListFilter className="h-3.5 w-3.5" />}
             size="sm"
             active={filterValue !== "all"}
           />
@@ -822,6 +791,7 @@ function ListToolbar({
             options={sortOptions}
             onChange={onSortChange}
             label={sortLabel}
+            icon={<ArrowUpDown className="h-3.5 w-3.5" />}
             size="sm"
           />
         </div>
@@ -916,12 +886,13 @@ function NotesTabView({
     query.trim() || personId !== null || statusFilter !== "all",
   );
 
-  const { items, page, isPending, error, refetch, more } = usePagedList({
-    queryKey: ["notes", "list", filters],
-    fetchPage: (range, signal) =>
-      api.listNotes({ ...filters, ...range }, signal),
-    idOf: (note) => note.id,
-  });
+  const { items, page, isPending, isPlaceholderData, error, refetch, more } =
+    usePagedList({
+      queryKey: ["notes", "list", filters],
+      fetchPage: (range, signal) =>
+        api.listNotes({ ...filters, ...range }, signal),
+      idOf: (note) => note.id,
+    });
 
   const {
     error: selectionError,
@@ -974,7 +945,7 @@ function NotesTabView({
           notes={items}
           more={more}
           selectedId={selectedNote?.id ?? null}
-          grouped={sort !== "title"}
+          grouped={sort !== "title" && !isPlaceholderData}
           emptyMessage={emptyNotesMessage(tab, narrowed)}
           onSelect={setSelectedId}
           onAddNote={onAddNote}
@@ -1114,12 +1085,13 @@ function ResearchTabView({
     trimmed || personId !== null || statusFilter !== "all",
   );
 
-  const { items, page, isPending, error, refetch, more } = usePagedList({
-    queryKey: ["research-briefs", "list", filters],
-    fetchPage: (range, signal) =>
-      api.listResearchBriefs({ ...filters, ...range }, signal),
-    idOf: (brief) => brief.id,
-  });
+  const { items, page, isPending, isPlaceholderData, error, refetch, more } =
+    usePagedList({
+      queryKey: ["research-briefs", "list", filters],
+      fetchPage: (range, signal) =>
+        api.listResearchBriefs({ ...filters, ...range }, signal),
+      idOf: (brief) => brief.id,
+    });
 
   const selectedBrief =
     items.find((b) => b.id === selectedBriefId) ?? items[0] ?? null;
@@ -1171,7 +1143,7 @@ function ResearchTabView({
           briefs={items}
           more={more}
           selectedId={selectedBrief?.id ?? null}
-          grouped={sort !== "title"}
+          grouped={sort !== "title" && !isPlaceholderData}
           narrowed={narrowed}
           onSelect={setSelectedBriefId}
           onAddBrief={onAddBrief}

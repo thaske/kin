@@ -101,8 +101,8 @@ export function addSibling(
   requirePerson(personId);
   requirePerson(siblingId);
   getDb()
-    .query(`INSERT INTO siblings (person_a_id, person_b_id, created_by)
-    VALUES (?, ?, ?) ON CONFLICT(person_a_id, person_b_id) DO NOTHING`)
+    .query(`INSERT INTO siblings (person_a_id, person_b_id, created_by, created_at)
+    VALUES (?, ?, ?, datetime('now')) ON CONFLICT(person_a_id, person_b_id) DO NOTHING`)
     .run(
       Math.min(personId, siblingId),
       Math.max(personId, siblingId),
@@ -175,8 +175,8 @@ export function addParentChild(
 
   getDb()
     .query(
-      `INSERT INTO parent_child (parent_id, child_id, type, created_by)
-       VALUES (?, ?, ?, ?)
+      `INSERT INTO parent_child (parent_id, child_id, type, created_by, created_at)
+       VALUES (?, ?, ?, ?, datetime('now'))
        ON CONFLICT(parent_id, child_id) DO UPDATE SET type = excluded.type, created_by = excluded.created_by
        WHERE ?`,
     )
@@ -319,8 +319,8 @@ export function addPartnership(
       Partnership,
       [number, number, PartnershipType, string | null, string | null, CreatedBy]
     >(
-      `INSERT INTO partnerships (person_a_id, person_b_id, type, start_date, end_date, created_by)
-       VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO partnerships (person_a_id, person_b_id, type, start_date, end_date, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
        RETURNING *`,
     )
     .get(personAId, personBId, type, cleanStart, cleanEnd, createdBy);

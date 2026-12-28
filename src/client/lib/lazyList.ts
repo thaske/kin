@@ -56,6 +56,7 @@ export function usePagedList<T, P extends Page<T> = Page<T>>({
     /** The latest page, for its totals. */
     page: pages.at(-1),
     isPending: query.isPending,
+    isPlaceholderData: query.isPlaceholderData,
     error: query.error,
     refetch: query.refetch,
     more,

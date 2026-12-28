@@ -290,8 +290,8 @@ export function addNote(
         Note,
         [string | null, string, string | null, NoteCategory | null, CreatedBy]
       >(
-        `INSERT INTO notes (title, body, source, category, created_by)
-         VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO notes (title, body, source, category, created_by, updated_at)
+         VALUES (?, ?, ?, ?, ?, datetime('now'))
          RETURNING *`,
       )
       .get(
@@ -334,7 +334,7 @@ export function updateNote(
     const next = { ...requireNote(noteId), ...input };
     getDb()
       .query(
-        `UPDATE notes SET title = ?, body = ?, source = ?, category = ? WHERE id = ?`,
+        `UPDATE notes SET title = ?, body = ?, source = ?, category = ?, updated_at = datetime('now') WHERE id = ?`,
       )
       .run(
         cleanText(next.title),

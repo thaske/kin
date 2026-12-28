@@ -12,7 +12,9 @@ CREATE TABLE IF NOT EXISTS people (
   photo_path TEXT,
   gender TEXT CHECK (gender IN ('male', 'female', 'other') OR gender IS NULL),
   external_id TEXT,
-  created_by TEXT DEFAULT 'user' CHECK (created_by IN ('user', 'agent'))
+  created_by TEXT DEFAULT 'user' CHECK (created_by IN ('user', 'agent')),
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now'))
 );
 
 CREATE TABLE IF NOT EXISTS parent_child (
@@ -20,6 +22,7 @@ CREATE TABLE IF NOT EXISTS parent_child (
   child_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
   type TEXT DEFAULT 'biological' CHECK (type IN ('unspecified', 'biological', 'adoptive', 'step')),
   created_by TEXT DEFAULT 'user' CHECK (created_by IN ('user', 'agent')),
+  created_at TEXT DEFAULT (datetime('now')),
   PRIMARY KEY (parent_id, child_id),
   CHECK (parent_id != child_id)
 );
@@ -28,6 +31,7 @@ CREATE TABLE IF NOT EXISTS siblings (
   person_a_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
   person_b_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
   created_by TEXT NOT NULL DEFAULT 'user' CHECK (created_by IN ('user', 'agent')),
+  created_at TEXT DEFAULT (datetime('now')),
   PRIMARY KEY (person_a_id, person_b_id),
   CHECK (person_a_id < person_b_id)
 );
@@ -41,6 +45,7 @@ CREATE TABLE IF NOT EXISTS partnerships (
   start_date TEXT,
   end_date TEXT,
   created_by TEXT DEFAULT 'user' CHECK (created_by IN ('user', 'agent')),
+  created_at TEXT DEFAULT (datetime('now')),
   CHECK (person_a_id < person_b_id)
 );
 
@@ -57,7 +62,8 @@ CREATE TABLE IF NOT EXISTS notes (
   source TEXT,
   category TEXT CHECK (category IN ('source', 'memory')),
   created_by TEXT NOT NULL DEFAULT 'user' CHECK (created_by IN ('user', 'agent')),
-  created_at TEXT DEFAULT (datetime('now'))
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now'))
 );
 
 CREATE TABLE IF NOT EXISTS research_briefs (
@@ -92,7 +98,8 @@ CREATE TABLE IF NOT EXISTS facts (
   date TEXT,
   place TEXT,
   confidence TEXT DEFAULT 'unverified' CHECK (confidence IN ('unverified', 'likely', 'verified')),
-  created_by TEXT DEFAULT 'user' CHECK (created_by IN ('user', 'agent'))
+  created_by TEXT DEFAULT 'user' CHECK (created_by IN ('user', 'agent')),
+  created_at TEXT DEFAULT (datetime('now'))
 );
 
 CREATE TABLE IF NOT EXISTS note_people (
@@ -204,6 +211,8 @@ SELECT
   p.gender,
   p.external_id,
   p.created_by,
+  p.created_at,
+  p.updated_at,
   (SELECT COUNT(*) FROM facts f WHERE f.person_id = p.id) AS fact_count,
   (SELECT COUNT(*) FROM note_people np WHERE np.person_id = p.id) AS note_count
 FROM people p;

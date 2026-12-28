@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { mergeNoteKinds } from "./002-merge-note-kinds";
 import { simplifyNotesAndResearch } from "./003-simplify-notes-and-research";
+import { addTimestamps } from "./004-add-timestamps";
 
 /**
  * How to change tables that people already have. schema.sql describes a new
@@ -15,6 +16,7 @@ const MIGRATIONS: Array<(db: Database) => void> = [
   () => {}, // 1: retired pre-v0.1.0 unversioned schema upgrades
   mergeNoteKinds,
   simplifyNotesAndResearch,
+  addTimestamps,
 ];
 
 function readVersion(db: Database): number {

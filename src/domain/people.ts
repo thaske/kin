@@ -87,7 +87,12 @@ const PEOPLE_ORDER: Record<
     b.fact_count + b.note_count - (a.fact_count + a.note_count) ||
     b.note_count - a.note_count ||
     compare(nameOf(a).trim(), nameOf(b).trim()),
-  recent: (a, b) => b.id - a.id,
+  recent: (a, b) => {
+    const aTime = a.created_at ?? "";
+    const bTime = b.created_at ?? "";
+    if (aTime !== bTime) return bTime.localeCompare(aTime);
+    return b.id - a.id;
+  },
 };
 
 const PEOPLE_FILTER: Record<PeopleFilter, (person: PersonSummary) => boolean> =
@@ -201,8 +206,8 @@ export function createPerson(input: CreatePersonInput): Person {
             string,
           ]
         >(
-          `INSERT INTO people (first_name, last_name, birth_date, death_date, bio, photo_path, gender, external_id, created_by, slug)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO people (first_name, last_name, birth_date, death_date, bio, photo_path, gender, external_id, created_by, slug, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
        RETURNING *`,
         )
         .get(
@@ -266,7 +271,7 @@ export function updatePerson(id: number, input: UpdatePersonInput): Person {
       ]
     >(
       `UPDATE people
-       SET first_name = ?, last_name = ?, birth_date = ?, death_date = ?, bio = ?, photo_path = ?, gender = ?
+       SET first_name = ?, last_name = ?, birth_date = ?, death_date = ?, bio = ?, photo_path = ?, gender = ?, updated_at = datetime('now')
        WHERE id = ?
        RETURNING *`,
     )

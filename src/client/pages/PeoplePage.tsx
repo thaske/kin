@@ -1,7 +1,9 @@
 import {
   Archive,
+  ArrowUpDown,
   Download,
   GitFork,
+  ListFilter,
   Search,
   Upload,
   UserPlus,
@@ -24,6 +26,7 @@ import {
   LoadError,
 } from "../components/ui/primitives";
 import { usePagedList } from "../lib/lazyList";
+import { groupByBucket, timeBucket } from "../lib/timeBuckets";
 import { cn, formatLifespan, fullName } from "../lib/utils";
 
 /** Splits people already sorted by name into runs sharing a first letter. */
@@ -130,27 +133,44 @@ function groupBySurname(people: PersonSummary[]) {
   return groups;
 }
 
+type PeopleGrouping = "initial" | "surname" | "recent" | "none";
+
+function buildPeopleGroups(
+  people: PersonSummary[],
+  grouping: PeopleGrouping,
+): { label: string; people: PersonSummary[] }[] {
+  if (grouping === "initial") {
+    return groupByInitial(people).map((g) => ({
+      label: g.initial,
+      people: g.people,
+    }));
+  }
+  if (grouping === "surname") {
+    return groupBySurname(people).map((g) => ({
+      label: g.surname,
+      people: g.people,
+    }));
+  }
+  if (grouping === "recent") {
+    const now = new Date();
+    return groupByBucket(people, (p) => timeBucket(p.created_at, now)).map(
+      (g) => ({ label: g.label, people: g.items }),
+    );
+  }
+  return [{ label: "", people }];
+}
+
 function PeopleTable({
   people,
   grouping,
 }: {
   people: PersonSummary[];
-  /** How to group consecutive rows: by first letter, by surname, or flat. */
-  grouping: "initial" | "surname" | "none";
+  /** How to group consecutive rows: by first letter, surname, recency, or flat. */
+  grouping: PeopleGrouping;
 }) {
   const byInitial = grouping === "initial";
-  const bySurname = grouping === "surname";
-  const groups = byInitial
-    ? groupByInitial(people).map((g) => ({
-        label: g.initial,
-        people: g.people,
-      }))
-    : bySurname
-      ? groupBySurname(people).map((g) => ({
-          label: g.surname,
-          people: g.people,
-        }))
-      : [{ label: "", people }];
+  const hasSectionHeader = grouping === "surname" || grouping === "recent";
+  const groups = buildPeopleGroups(people, grouping);
 
   return (
     <table className="mt-4 w-full border-separate border-spacing-0 text-left">
@@ -178,15 +198,15 @@ function PeopleTable({
       </thead>
       {groups.map((group) => (
         <tbody
-          key={group.label}
-          className="before:block before:h-4 before:content-[''] first-of-type:before:hidden"
+          key={`${grouping}-${group.label}-${group.people[0]?.id ?? "empty"}`}
+          className="before:block before:h-5 before:content-[''] first-of-type:before:hidden"
         >
-          {bySurname ? (
+          {hasSectionHeader ? (
             <tr>
               <th
                 colSpan={5}
                 scope="colgroup"
-                className="px-2 pb-1 pt-1 text-xs font-semibold text-ink-subtle"
+                className="border-b border-line-soft px-2 pb-1.5 pt-1 text-xs font-semibold tracking-wide text-ink-muted"
               >
                 {group.label}
               </th>
@@ -250,6 +270,7 @@ function FilterSelect({
       options={FILTER_OPTIONS}
       onChange={onChange}
       label="Filter people"
+      icon={<ListFilter className="h-3.5 w-3.5" />}
       align="right"
       active={filter !== ""}
     />
@@ -266,6 +287,7 @@ function SortSelect({
   /** Search results come closest match first instead. */
   searching: boolean;
 }) {
+  const icon = <ArrowUpDown className="h-3.5 w-3.5" />;
   if (searching) {
     return (
       <Dropdown
@@ -273,7 +295,7 @@ function SortSelect({
         options={SEARCH_SORT_OPTIONS}
         onChange={() => {}}
         label="Sort people"
-        prefix="Sort:"
+        icon={icon}
         align="right"
         disabled
       />
@@ -285,7 +307,7 @@ function SortSelect({
       options={SORT_OPTIONS}
       onChange={onChange}
       label="Sort people"
-      prefix="Sort:"
+      icon={icon}
       align="right"
     />
   );
@@ -305,10 +327,12 @@ function parsePeopleParams(params: URLSearchParams) {
 function peopleGrouping(
   sort: PeopleSort,
   searching: boolean,
-): "initial" | "surname" | "none" {
-  if (searching) return "none";
+  isPlaceholderData: boolean,
+): PeopleGrouping {
+  if (searching || isPlaceholderData) return "none";
   if (sort === "name") return "initial";
   if (sort === "surname") return "surname";
+  if (sort === "recent") return "recent";
   return "none";
 }
 
@@ -368,6 +392,7 @@ export function PeoplePage() {
     items: people,
     page,
     isPending,
+    isPlaceholderData,
     error,
     refetch,
     more,
@@ -429,8 +454,8 @@ export function PeoplePage() {
       </div>
 
       <main className="mx-auto max-w-4xl px-4 pt-5 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="relative min-w-0 flex-1 sm:max-w-72">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative w-full sm:min-w-44 sm:max-w-72 sm:flex-1">
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-faint" />
             <Input
               value={query}
@@ -440,7 +465,12 @@ export function PeoplePage() {
               className="pl-9"
             />
           </div>
-          <div className="flex items-center gap-1">
+          <div
+            className={cn(
+              "flex flex-wrap items-center gap-1 sm:ml-0 sm:shrink-0",
+              !filter && "-ml-2.5",
+            )}
+          >
             <FilterSelect
               filter={filter}
               onChange={(next) => updateParam("filter", next || null)}
@@ -472,7 +502,7 @@ export function PeoplePage() {
           <>
             <PeopleTable
               people={people}
-              grouping={peopleGrouping(sort, searching)}
+              grouping={peopleGrouping(sort, searching, isPlaceholderData)}
             />
             <LoadMore more={more} />
           </>

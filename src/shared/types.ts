@@ -19,6 +19,8 @@ export interface Person {
   gender: Gender | null;
   external_id: string | null;
   created_by: CreatedBy;
+  created_at?: string | null;
+  updated_at?: string | null;
 }
 
 /** One stretch of a longer list, with how many the whole list holds. */
@@ -70,6 +72,7 @@ export interface Fact {
   place: string | null;
   confidence: FactConfidence;
   created_by: CreatedBy;
+  created_at?: string | null;
 }
 
 export interface FactWithNotes extends Fact {
@@ -96,6 +99,7 @@ export interface Note {
   attachments: Attachment[];
   created_by: CreatedBy;
   created_at: string;
+  updated_at?: string | null;
 }
 
 export interface InboxNote extends Note {
@@ -140,6 +144,7 @@ export interface ParentChildEdge {
   child_id: number;
   type: ParentChildType;
   created_by: CreatedBy;
+  created_at?: string | null;
 }
 
 export interface Partnership {
@@ -150,6 +155,7 @@ export interface Partnership {
   start_date: string | null;
   end_date: string | null;
   created_by: CreatedBy;
+  created_at?: string | null;
 }
 
 export type PartnershipDetails = Pick<

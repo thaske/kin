@@ -1,6 +1,7 @@
 import { Check, ChevronDown, X } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
   useEffect,
   useId,
   useRef,
@@ -19,8 +20,8 @@ interface DropdownProps<T extends string> {
   onChange: (value: T) => void;
   /** Accessible name and mobile sheet heading. */
   label: string;
-  /** Quiet prefix shown in the closed trigger, e.g. "Sort". */
-  prefix?: string;
+  /** Quiet leading icon shown in the closed trigger. */
+  icon?: ReactNode;
   align?: "left" | "right";
   size?: "sm" | "md";
   /** Highlights the trigger when a non-default filter is active. */
@@ -181,7 +182,7 @@ export function Dropdown<T extends string>({
   options,
   onChange,
   label,
-  prefix,
+  icon,
   align = "left",
   size = "md",
   active = false,
@@ -266,8 +267,13 @@ export function Dropdown<T extends string>({
               : "text-ink-muted hover:bg-hover hover:text-ink",
         )}
       >
-        {prefix ? (
-          <span className="font-normal text-ink-subtle">{prefix}</span>
+        {icon ? (
+          <span
+            aria-hidden="true"
+            className={cn("shrink-0", active ? "text-leaf" : "text-ink-subtle")}
+          >
+            {icon}
+          </span>
         ) : null}
         <span>{selected?.label ?? ""}</span>
         <ChevronDown

@@ -113,8 +113,8 @@ export function addFact(input: CreateFactInput): Fact {
           CreatedBy,
         ]
       >(
-        `INSERT INTO facts (person_id, type, value, date, place, confidence, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO facts (person_id, type, value, date, place, confidence, created_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
          RETURNING *`,
       )
       .get(
