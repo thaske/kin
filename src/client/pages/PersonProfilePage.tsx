@@ -278,8 +278,8 @@ function ProfileContent({ profile }: { profile: PersonProfile }) {
       />
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 pt-8 pb-12">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-x-12 gap-y-10 items-start">
-          <div className="lg:col-span-5">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-x-8 gap-y-10 items-start">
+          <div className="lg:col-span-4">
             <ProfileTimelineColumn
               person={profile.person}
               facts={profile.facts}
@@ -308,7 +308,7 @@ function ProfileContent({ profile }: { profile: PersonProfile }) {
           <div
             key={selectedFact?.id ?? "all"}
             className={cn(
-              "lg:col-span-4",
+              "lg:col-span-5",
               selectedFact &&
                 "max-lg:hidden lg:sticky lg:top-20 lg:-mr-2 lg:max-h-[calc(100dvh-10rem)] lg:overflow-y-auto lg:pr-2",
             )}

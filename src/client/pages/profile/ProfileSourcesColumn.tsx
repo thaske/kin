@@ -1,5 +1,14 @@
 import { useMutation } from "@tanstack/react-query";
-import { ChevronRight, Link2, Link2Off, Pencil, Search } from "lucide-react";
+import {
+  ArrowUpRight,
+  ChevronRight,
+  FileText,
+  Link2,
+  Link2Off,
+  Pencil,
+  Quote,
+  Search,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router-dom";
 import { foldText, searchWords } from "../../../shared/foldText";
@@ -26,6 +35,15 @@ function matchesWords(text: string, words: string[]): boolean {
 
 const noteTitle = (note: Pick<Note, "id" | "title">) =>
   note.title || `Note #${note.id}`;
+
+function noteHref(note: Pick<Note, "id" | "category">, personId?: number) {
+  const params = new URLSearchParams({
+    tab: note.category === "memory" ? "memory" : "source",
+    note: String(note.id),
+  });
+  if (personId) params.set("person", String(personId));
+  return `/inbox?${params}`;
+}
 
 const actionClass =
   "shrink-0 cursor-pointer rounded p-1 text-ink-faint hover:bg-surface";
@@ -121,29 +139,59 @@ function CategoryOrActions({
   );
 }
 
+function NoteRowIcon({ category }: { category?: Note["category"] }) {
+  const isMemory = category === "memory";
+  const Icon = isMemory ? Quote : FileText;
+  const color = isMemory
+    ? "text-union"
+    : category === "source"
+      ? "text-status-inbox"
+      : "text-ink-faint";
+  return (
+    <Icon
+      aria-hidden="true"
+      className={cn("mt-0.5 h-3.5 w-3.5 shrink-0", color)}
+    />
+  );
+}
+
 function SourceNote({
   note,
+  personId,
   onEdit,
   action,
-  showCategory = false,
+  showMemory = false,
 }: {
   note: Note;
+  personId?: number;
   onEdit: () => void;
   action?: ReactNode;
-  showCategory?: boolean;
+  showMemory?: boolean;
 }) {
   return (
-    <article className="group py-2">
+    <article className="group py-3.5 first:pt-1">
       <div className="flex items-start justify-between gap-2">
-        <h3 className="min-w-0 flex-1 text-sm font-medium text-ink leading-snug text-pretty [overflow-wrap:anywhere]">
-          {noteTitle(note)}
-        </h3>
-        <CategoryOrActions category={showCategory ? note.category : null}>
+        <div className="flex min-w-0 flex-1 items-start gap-2">
+          <NoteRowIcon category={note.category} />
+          <h3 className="min-w-0 flex-1 text-sm font-medium text-ink leading-snug text-pretty [overflow-wrap:anywhere]">
+            <Link
+              to={noteHref(note, personId)}
+              className="transition-colors hover:text-leaf hover:underline"
+            >
+              {noteTitle(note)}
+            </Link>
+          </h3>
+        </div>
+        <CategoryOrActions
+          category={showMemory && note.category === "memory" ? "memory" : null}
+        >
           <EditNoteButton onEdit={onEdit} />
           {action}
         </CategoryOrActions>
       </div>
-      <NoteContent note={{ ...note, category: null }} />
+      <div className="pl-5.5">
+        <NoteContent note={{ ...note, category: null }} />
+      </div>
     </article>
   );
 }
@@ -191,11 +239,13 @@ function UnlinkedNote({
 
 /** What backs the selected fact, then everything else it could be linked to. */
 function FactSources({
+  personId,
   notes,
   fact,
   inline,
   onEditNote,
 }: {
+  personId?: number;
   notes: Note[];
   fact: FactWithNotes;
   inline: boolean;
@@ -230,12 +280,13 @@ function FactSources({
   return (
     <>
       {fact.notes.length > 0 ? (
-        <div className="space-y-2">
+        <div className="divide-y divide-line-strong">
           {linked.map((note) => (
             <SourceNote
               key={note.id}
               note={note}
-              showCategory
+              personId={personId}
+              showMemory
               onEdit={() => onEditNote(note)}
               action={unlinkButton(note)}
             />
@@ -243,12 +294,22 @@ function FactSources({
           {citedOnly.map((note) => (
             <div
               key={note.id}
-              className="group flex items-start justify-between gap-2 py-2"
+              className="group flex items-start justify-between gap-2 py-3.5 first:pt-1"
             >
-              <h3 className="min-w-0 text-sm font-medium text-ink leading-snug [overflow-wrap:anywhere]">
-                {noteTitle(note)}
-              </h3>
-              <CategoryOrActions category={note.category}>
+              <div className="flex min-w-0 flex-1 items-start gap-2">
+                <NoteRowIcon category={note.category} />
+                <h3 className="min-w-0 flex-1 text-sm font-medium text-ink leading-snug [overflow-wrap:anywhere]">
+                  <Link
+                    to={noteHref(note)}
+                    className="transition-colors hover:text-leaf hover:underline"
+                  >
+                    {noteTitle(note)}
+                  </Link>
+                </h3>
+              </div>
+              <CategoryOrActions
+                category={note.category === "memory" ? "memory" : null}
+              >
                 {unlinkButton(note)}
               </CategoryOrActions>
             </div>
@@ -283,10 +344,12 @@ function FactSources({
 
 function NoteGroup({
   heading,
+  personId,
   notes,
   onEditNote,
 }: {
   heading?: string;
+  personId?: number;
   notes: Note[];
   onEditNote: (note: Note) => void;
 }) {
@@ -295,20 +358,21 @@ function NoteGroup({
   return (
     <div>
       {heading ? (
-        <h3 className="mb-1 text-xs font-semibold text-ink-subtle">
+        <h3 className="mb-2.5 text-xs font-semibold text-ink-subtle">
           {heading}
         </h3>
       ) : null}
-      <div className="space-y-1">
+      <div className="divide-y divide-line-strong">
         {items.map((note) => (
           <SourceNote
             key={note.id}
             note={note}
+            personId={personId}
             onEdit={() => onEditNote(note)}
           />
         ))}
-        <LoadMore more={more} />
       </div>
+      <LoadMore more={more} />
     </div>
   );
 }
@@ -326,7 +390,7 @@ function CompactNoteList({
   if (notes.length === 0) return null;
   return (
     <div>
-      <h3 className="mb-1 text-xs font-semibold text-ink-subtle">
+      <h3 className="mb-2.5 text-xs font-semibold text-ink-subtle">
         {heading} ({notes.length})
       </h3>
       <ul>
@@ -366,7 +430,7 @@ function ResearchDisclosure({
   return (
     <details
       open={defaultOpen || undefined}
-      className="group/research pt-3 border-t border-line-soft"
+      className="group/research pt-3 border-t border-line-strong"
     >
       <summary className="flex cursor-pointer list-none items-center gap-1.5 py-1 text-xs font-medium leading-5 text-ink-subtle hover:text-ink [&::-webkit-details-marker]:hidden">
         <ChevronRight className="h-3 w-3 shrink-0 text-ink-faint transition-transform group-open/research:rotate-90" />
@@ -426,38 +490,27 @@ function partitionSources(
 
 function SourcesFilterBar({
   query,
-  personId,
   onChange,
 }: {
   query: string;
-  personId?: number;
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="flex items-center gap-2">
-      <div className="relative min-w-0 flex-1">
-        <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-ink-faint" />
-        <Input
-          value={query}
-          onChange={(e) => onChange(e.target.value)}
-          aria-label="Filter notes and research"
-          placeholder="Filter notes & research..."
-          className="py-1.5 pl-8 text-xs"
-        />
-      </div>
-      {personId ? (
-        <Link
-          to={`/notes?tab=source&person=${personId}`}
-          className="shrink-0 text-xs font-medium text-leaf hover:underline"
-        >
-          Open in Notes
-        </Link>
-      ) : null}
+    <div className="relative">
+      <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-ink-faint" />
+      <Input
+        value={query}
+        onChange={(e) => onChange(e.target.value)}
+        aria-label="Filter notes and research"
+        placeholder="Filter notes & research..."
+        className="py-1.5 pl-8 text-xs"
+      />
     </div>
   );
 }
 
 function SourcesGroups({
+  personId,
   memories,
   citedSources,
   otherSources,
@@ -465,6 +518,7 @@ function SourcesGroups({
   filtering,
   onEditNote,
 }: {
+  personId?: number;
   memories: Note[];
   citedSources: Note[];
   otherSources: Note[];
@@ -481,14 +535,16 @@ function SourcesGroups({
   const showHeadings = groupCount > 1;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <NoteGroup
         heading={showHeadings ? "Memories" : undefined}
+        personId={personId}
         notes={memories}
         onEditNote={onEditNote}
       />
       <NoteGroup
         heading={showHeadings ? "Cited sources" : undefined}
+        personId={personId}
         notes={citedSources}
         onEditNote={onEditNote}
       />
@@ -501,6 +557,7 @@ function SourcesGroups({
       ) : (
         <NoteGroup
           heading={showHeadings ? "Sources" : undefined}
+          personId={personId}
           notes={otherSources}
           onEditNote={onEditNote}
         />
@@ -512,6 +569,12 @@ function SourcesGroups({
       />
     </div>
   );
+}
+
+function defaultNotesTab(notes: Note[], researchBriefs: ResearchBrief[]) {
+  if (notes.some((n) => n.category !== "memory")) return "source";
+  if (notes.some((n) => n.category === "memory")) return "memory";
+  return researchBriefs.length > 0 ? "research" : "source";
 }
 
 function AllSources({
@@ -544,13 +607,9 @@ function AllSources({
   } = partitionSources(notes, researchBriefs, citedNoteIds, searchWords(query));
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {totalCount > COMPACT_THRESHOLD ? (
-        <SourcesFilterBar
-          query={query}
-          personId={personId}
-          onChange={setQuery}
-        />
+        <SourcesFilterBar query={query} onChange={setQuery} />
       ) : null}
 
       {empty ? (
@@ -559,6 +618,7 @@ function AllSources({
         </p>
       ) : (
         <SourcesGroups
+          personId={personId}
           memories={memories}
           citedSources={citedSources}
           otherSources={otherSources}
@@ -591,6 +651,8 @@ export function ProfileSourcesColumn({
   onAddNote: () => void;
   onEditNote: (note: Note) => void;
 }) {
+  const showNotesLink =
+    !selectedFact && personId && notes.length + researchBriefs.length > 0;
   return (
     <ProfileSection
       title={
@@ -598,11 +660,25 @@ export function ProfileSourcesColumn({
           ? `Sources for ${formatFactType(selectedFact.type)}`
           : `Memories & Sources (${notes.length})`
       }
-      action={<AddButton label="Add note" onClick={onAddNote} />}
+      action={
+        <div className="flex shrink-0 items-center gap-2">
+          {showNotesLink ? (
+            <Link
+              to={`/inbox?tab=${defaultNotesTab(notes, researchBriefs)}&person=${personId}`}
+              className="inline-flex h-6 items-center gap-0.5 text-xs font-medium text-ink-subtle transition-colors hover:text-ink"
+            >
+              Notes
+              <ArrowUpRight className="h-3 w-3" />
+            </Link>
+          ) : null}
+          <AddButton label="Add note" onClick={onAddNote} />
+        </div>
+      }
     >
       {selectedFact ? (
         <FactSources
           inline={inline}
+          personId={personId}
           notes={notes}
           fact={selectedFact}
           onEditNote={onEditNote}
