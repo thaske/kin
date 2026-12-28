@@ -506,6 +506,7 @@ function NoteDetailPane({
   onEdit,
   onPromote,
   onDelete,
+  deleting,
 }: {
   note: InboxNote;
   backLabel: string;
@@ -514,18 +515,30 @@ function NoteDetailPane({
   onEdit: () => void;
   onPromote: () => void;
   onDelete: () => void;
+  deleting: boolean;
 }) {
   const source = sourceBeyondTitle(note);
   const added = new Date(`${note.created_at.replace(" ", "T")}Z`);
   const actions = (
     <>
-      <Button variant="outline" size="sm" onClick={onPromote}>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={onPromote}
+        disabled={deleting}
+      >
         <Sparkles className="h-3.5 w-3.5" />
         <span>
           Promote<span className="hidden sm:inline"> to Fact</span>
         </span>
       </Button>
-      <Button variant="ghost" size="icon" onClick={onEdit} title="Edit note">
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={onEdit}
+        disabled={deleting}
+        title="Edit note"
+      >
         <Pencil className="h-3.5 w-3.5" />
       </Button>
       <Button
@@ -535,6 +548,7 @@ function NoteDetailPane({
         onClick={() => {
           if (window.confirm("Delete this note?")) onDelete();
         }}
+        disabled={deleting}
         title="Delete note"
       >
         <Trash2 className="h-3.5 w-3.5" />
@@ -595,17 +609,25 @@ function ResearchDetailPane({
   onTagsChange,
   onEdit,
   onDelete,
+  deleting,
 }: {
   brief: ResearchBrief;
   onBack: () => void;
   onTagsChange: (personIds: number[]) => void;
   onEdit: () => void;
   onDelete: () => void;
+  deleting: boolean;
 }) {
   const updated = new Date(`${brief.updated_at.replace(" ", "T")}Z`);
   const actions = (
     <>
-      <Button variant="ghost" size="icon" onClick={onEdit} title="Edit brief">
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={onEdit}
+        disabled={deleting}
+        title="Edit brief"
+      >
         <Pencil className="h-3.5 w-3.5" />
       </Button>
       <Button
@@ -615,6 +637,7 @@ function ResearchDetailPane({
         onClick={() => {
           if (window.confirm("Delete this research brief?")) onDelete();
         }}
+        disabled={deleting}
         title="Delete brief"
       >
         <Trash2 className="h-3.5 w-3.5" />
@@ -1251,7 +1274,10 @@ function NotesTabView({
 
   const deleteNoteMutation = useMutation({
     mutationFn: (id: number) => api.deleteNote(id),
-    onSuccess: () => clear(true),
+    onSuccess: (_, id) => {
+      // Another note may have been opened in the meantime.
+      if (selectedId === id) clear(true);
+    },
   });
 
   return (
@@ -1315,6 +1341,10 @@ function NotesTabView({
               onEdit={() => setEditingNote(selectedNote)}
               onPromote={() => setPromotingNote(selectedNote)}
               onDelete={() => deleteNoteMutation.mutate(selectedNote.id)}
+              deleting={
+                deleteNoteMutation.isPending &&
+                deleteNoteMutation.variables === selectedNote.id
+              }
             />
           ) : (
             <DetailFallback
@@ -1471,7 +1501,9 @@ function ResearchTabView({
 
   const deleteBriefMutation = useMutation({
     mutationFn: (id: number) => api.deleteResearchBrief(id),
-    onSuccess: () => clearBrief(true),
+    onSuccess: (_, id) => {
+      if (selectedBriefId === id) clearBrief(true);
+    },
   });
 
   return (
@@ -1529,6 +1561,10 @@ function ResearchTabView({
               }
               onEdit={() => onEditBrief(selectedBrief)}
               onDelete={() => deleteBriefMutation.mutate(selectedBrief.id)}
+              deleting={
+                deleteBriefMutation.isPending &&
+                deleteBriefMutation.variables === selectedBrief.id
+              }
             />
           ) : (
             <DetailFallback
