@@ -154,7 +154,7 @@ export function runSeed(): void {
     value: "Westinghouse Electric (East Pittsburgh plant)",
     date: "1947",
     place: "East Pittsburgh, PA",
-    note_id: note1.id,
+    note_ids: [note1.id],
   });
 
   proposeFact({
@@ -163,14 +163,10 @@ export function runSeed(): void {
     value: "Lawrenceville neighborhood",
     date: "1946",
     place: "Pittsburgh, PA",
-    note_id: note3.id,
+    note_ids: [note3.id],
   });
 
   console.log(
     "Seed complete: 7 people, 3 notes, 3 user facts, 2 agent-proposed facts.",
   );
-}
-
-if (import.meta.main) {
-  runSeed();
 }

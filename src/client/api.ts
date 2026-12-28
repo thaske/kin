@@ -164,12 +164,6 @@ export const api = {
   linkNoteToRelationship: (input: RelationshipNoteInput) =>
     jsonRequest<Ok>("/api/relationship-notes", "POST", input),
 
-  addParent: (childId: number, parentId: number, type: ParentChildType) =>
-    jsonRequest<Ok>(`/api/people/${childId}/parents`, "POST", {
-      parent_id: parentId,
-      type,
-    }),
-
   changeParentType: (
     childId: number,
     parentId: number,
@@ -184,28 +178,8 @@ export const api = {
   removeParent: (childId: number, parentId: number) =>
     jsonRequest<Ok>(`/api/people/${childId}/parents/${parentId}`, "DELETE"),
 
-  addChild: (parentId: number, childId: number, type: ParentChildType) =>
-    jsonRequest<Ok>(`/api/people/${parentId}/children`, "POST", {
-      child_id: childId,
-      type,
-    }),
-
   removeChild: (parentId: number, childId: number) =>
     jsonRequest<Ok>(`/api/people/${parentId}/children/${childId}`, "DELETE"),
-
-  addPartner: (
-    personId: number,
-    partnerId: number,
-    type: PartnershipType,
-    startDate?: string | null,
-    endDate?: string | null,
-  ) =>
-    jsonRequest<Partnership>(`/api/people/${personId}/partners`, "POST", {
-      partner_id: partnerId,
-      type,
-      start_date: startDate || null,
-      end_date: endDate || null,
-    }),
 
   updatePartner: (
     personId: number,

@@ -54,7 +54,3 @@ export function runImportGedcom(args: string[]): void {
     for (const w of warnings) console.log(`  - ${w}`);
   }
 }
-
-if (import.meta.main) {
-  runImportGedcom(process.argv.slice(2));
-}

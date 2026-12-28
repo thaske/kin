@@ -63,21 +63,6 @@ export const updatePartnershipSchema = partnershipDetails.extend({
   expected: partnershipDetails,
 });
 
-export const addParentSchema = z.object({
-  parent_id: idSchema,
-  type: parentType.optional(),
-});
-export const addChildSchema = z.object({
-  child_id: idSchema,
-  type: parentType.optional(),
-});
-export const addPartnerSchema = z.object({
-  partner_id: idSchema,
-  type: partnershipType.optional(),
-  start_date: text,
-  end_date: text,
-});
-
 export const addFactSchema = z.object({
   type: z.string(),
   value: z.string(),
@@ -120,13 +105,11 @@ export const peopleQuerySchema = pageSchema.extend({
 export const noteFilterSchema = z.object({
   status: noteStatus.optional(),
   category: noteCategory.optional(),
-  person_id: idSchema.optional(),
   has_attachment: z
     .enum(["true", "false"])
     .transform((value) => value === "true")
     .optional(),
   contains: z.string().optional(),
-  q: z.string().optional(),
   exclude: idsParam,
 });
 export const addNoteSchema = z.object({

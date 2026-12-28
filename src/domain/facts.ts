@@ -40,7 +40,6 @@ export interface ProposeFactInput {
   value: string;
   date?: string | null;
   place?: string | null;
-  note_id?: number | null;
   note_ids?: number[];
 }
 
@@ -189,8 +188,6 @@ export function updateFact(factId: number, input: UpdateFactInput): Fact {
 }
 
 export function proposeFact(input: ProposeFactInput): Fact {
-  const noteIds = new Set(input.note_ids);
-  if (input.note_id) noteIds.add(input.note_id);
   return addFact({
     person_id: input.person_id,
     type: input.type,
@@ -199,7 +196,7 @@ export function proposeFact(input: ProposeFactInput): Fact {
     place: input.place,
     confidence: "proposed",
     created_by: "agent",
-    note_ids: [...noteIds],
+    note_ids: input.note_ids,
   });
 }
 

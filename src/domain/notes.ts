@@ -95,18 +95,6 @@ export function removeAttachment(noteId: number, attachmentId: number): string {
   return file.file_path;
 }
 
-export function getResearchInbox(): InboxNote[] {
-  return getDb()
-    .query<InboxNote, []>(
-      `SELECT n.*, ${TAGGED_PEOPLE_SQL}
-       FROM notes n
-       WHERE n.status IN ('inbox', 'researching')
-       ORDER BY n.created_at DESC, n.id DESC`,
-    )
-    .all()
-    .map(withAttachments);
-}
-
 interface NoteFilters {
   status?: NoteStatus | "open";
   category?: NoteCategory;
@@ -263,12 +251,6 @@ export function requireNote(id: number): InboxNote {
   const note = getNoteById(id);
   if (!note) throw new Error(`Note #${id} not found.`);
   return note;
-}
-
-export function searchNotes(query: string): InboxNote[] {
-  return toFtsPrefixQuery(query)
-    ? pageNotes({ q: query }, { limit: -1, offset: 0 }).items // -1 is no limit
-    : getResearchInbox();
 }
 
 function noteCategory(category?: NoteCategory | null): NoteCategory | null {

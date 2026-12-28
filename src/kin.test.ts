@@ -15,7 +15,18 @@ import { version } from "./version";
 const tempDir = mkdtempSync(join(tmpdir(), "kin-test-"));
 process.env.KIN_DATA_DIR = tempDir;
 
-const domain = await import("./domain");
+const domain = {
+  ...(await import("./domain/facts")),
+  ...(await import("./domain/gedcom")),
+  ...(await import("./domain/gedcom-export")),
+  ...(await import("./domain/notes")),
+  ...(await import("./domain/people")),
+  ...(await import("./domain/profile")),
+  ...(await import("./domain/relationships")),
+  ...(await import("./domain/relatives")),
+  ...(await import("./domain/review")),
+  ...(await import("./domain/tree")),
+};
 const { app } = await import("./server");
 const { formatDate, parseDateInput, parseGedcomDate } = await import(
   "./shared/dates"
@@ -27,7 +38,7 @@ const {
   toggleNodeChildren,
   toggleNodeParents,
   toggleNodeSiblings,
-  togglePersonSpouse,
+  toggleExtraSpouses,
 } = await import("./client/tree/state");
 const { computeTreeLayout, NODE_HEIGHT, NODE_WIDTH } = await import(
   "./client/tree/layout"
@@ -103,7 +114,10 @@ describe("domain invariants", () => {
       person_ids: [alice.id],
     });
 
-    const hits = domain.searchNotes("Toledo");
+    const hits = domain.pageNotes(
+      { q: "Toledo" },
+      { limit: 20, offset: 0 },
+    ).items;
     expect(hits.length).toBe(1);
     expect(hits[0].id).toBe(note.id);
     expect(hits[0].tagged_people).toContain("Alice Rivera");
@@ -114,13 +128,13 @@ describe("domain invariants", () => {
       value: "Maple Street",
       date: "1950",
       place: "Toledo, OH",
-      note_id: note.id,
+      note_ids: [note.id],
     });
     const proposed2 = domain.proposeFact({
       person_id: alice.id,
       type: "nickname",
       value: "Ali",
-      note_id: note.id,
+      note_ids: [note.id],
     });
 
     expect(proposed1.created_by).toBe("agent");
@@ -197,7 +211,7 @@ describe("web API & SPA routes", () => {
       "/api/people",
       `/api/people/${alice.id}`,
       "/api/notes",
-      "/api/notes?q=Toledo",
+      "/api/notes?contains=Toledo",
       "/api/review",
       "/api/review/count",
     ]) {
@@ -208,7 +222,10 @@ describe("web API & SPA routes", () => {
 
   test("JSON note status update and review approve actions work", async () => {
     const [alice] = domain.listPeople("Alice");
-    const [note] = domain.getResearchInbox();
+    const [note] = domain.pageNotes(
+      { status: "open" },
+      { limit: 20, offset: 0 },
+    ).items;
 
     const statusRes = await app.request(`/api/notes/${note.id}`, {
       method: "PATCH",
@@ -223,7 +240,7 @@ describe("web API & SPA routes", () => {
       person_id: alice.id,
       type: "occupation",
       value: "Librarian",
-      note_id: note.id,
+      note_ids: [note.id],
     });
 
     const approveRes = await app.request(`/api/review/${proposed.id}/approve`, {
@@ -800,7 +817,11 @@ describe("tree visibility, expand/collapse, and layout", () => {
     state = toggleNodeChildren(state, 12, 1);
     state = toggleNodeChildren(state, 4, -1);
     // Toggling Father's extra spouse reveals ExSpouse (15) alongside co-parent Mother (11)
-    state = togglePersonSpouse(state, buildTreeGraph(data), 10, 15, [11]);
+    state = toggleExtraSpouses(
+      state,
+      10,
+      layout.nodes.find((n) => n.personId === 10)?.expanders.extraSpouses ?? [],
+    );
     layout = computeTreeLayout(data, state);
     ids = new Set(layout.nodes.map((n) => n.personId));
     expect(ids.has(14)).toBe(true);
@@ -1436,7 +1457,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
       gender,
     });
 
-    // Focus (1) has 4 spouses (2, 3, 4, 5) visible via showAllSpouses;
+    // Focus (1) has 4 spouses (2, 3, 4, 5) all visible;
     // SpouseA has 4 children on the left, pushing SpouseB/C/D's children right of their origins
     // so all 3 of their horizontal bus rails cross x=0 simultaneously (3 lanes).
     const data = {
@@ -1583,7 +1604,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
 
     const state = {
       ...createInitialTreeViewState(data, 1),
-      showAllSpouses: true,
+      visibleSpouses: new Map([[1, [2, 3, 4, 5]]]),
     };
     const layout = computeTreeLayout(data, state);
     const focusY = layout.positions.get(1)?.y ?? 0;
@@ -2632,7 +2653,7 @@ describe("API input, uploads and downloads", () => {
       person_id: person.id,
       type: "birth",
       value: "Rome",
-      note_id: notes[0].id,
+      note_ids: [notes[0].id],
     });
     domain.linkFactToNote(fact.id, notes[1].id);
     const hints = domain
@@ -2663,7 +2684,9 @@ describe("API input, uploads and downloads", () => {
 
     const note = domain.addNote({ body: "old", title: "Keep" });
     await postJson(`/api/notes/${note.id}`, { body: "new" }, "PATCH");
-    expect(domain.searchNotes("new")[0]).toMatchObject({
+    expect(
+      domain.pageNotes({ q: "new" }, { limit: 20, offset: 0 }).items[0],
+    ).toMatchObject({
       id: note.id,
       title: "Keep",
     });
@@ -3175,7 +3198,7 @@ describe("MCP server", () => {
       person_id,
       type: "nickname",
       value: "Pipster",
-      note_id: ids[0],
+      note_ids: [ids[0]],
     };
     await fail("propose_fact", { ...input, note_ids: [ids[1], 999999] });
     expect(domain.listFactsForPerson(person_id)).toEqual([]);
@@ -3524,7 +3547,7 @@ describe("MCP server", () => {
       person_id: parent.id,
       type: "occupation",
       value: "Baker",
-      note_id,
+      note_ids: [note_id],
     });
     const reads: [string, object][] = [
       ["get_person_profile", { person_id: parent.id }],
@@ -3593,7 +3616,7 @@ test("adds authorship to partnerships in an existing database", () => {
       [
         process.execPath,
         "-e",
-        `const { listPartnerships } = await import(${JSON.stringify(join(import.meta.dir, "domain/index.ts"))});
+        `const { listPartnerships } = await import(${JSON.stringify(join(import.meta.dir, "domain/relationships.ts"))});
          console.log(JSON.stringify(listPartnerships()));`,
       ],
       { env: { ...process.env, KIN_DATA_DIR: dir } },
@@ -3847,7 +3870,7 @@ describe("long lists load in pages", () => {
         person_id,
         type: "residence",
         value,
-        note_id: note.id,
+        note_ids: [note.id],
       });
     });
     const { body } = await get("/api/review?limit=1&offset=1");

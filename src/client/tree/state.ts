@@ -17,7 +17,6 @@ export interface TreeViewState {
   visibility: Map<string, NodeVisibility>;
   /** Explicit visible spouse IDs per personId */
   visibleSpouses: Map<number, number[]>;
-  showAllSpouses: boolean;
 }
 
 export interface TreeGraph {
@@ -168,7 +167,6 @@ export function getOrderedPartnerIds(
  * Returns which spouse IDs are currently visible for a person.
  * Matches Ancestry's `showSpouses` + `drawParent`:
  * - If `requiredSpouseId` is given (co-parent), it is always included.
- * - If `showAllSpouses` is true, all partners are shown.
  * - Otherwise uses explicit `visibleSpouses`, defaulting to the first partner.
  */
 export function getVisibleSpouseIds(
@@ -179,7 +177,6 @@ export function getVisibleSpouseIds(
 ): number[] {
   const all = getOrderedPartnerIds(graph, personId);
   if (all.length === 0) return [];
-  if (state.showAllSpouses) return all;
 
   const explicit = state.visibleSpouses.get(personId);
   if (explicit) {
@@ -310,7 +307,6 @@ export function createInitialTreeViewState(
     focusId,
     visibility,
     visibleSpouses: new Map(),
-    showAllSpouses: false,
   };
 }
 
@@ -380,27 +376,6 @@ export function toggleNodeChildren(
     ...prev,
     children: !prev.children,
   }));
-}
-
-/**
- * Toggles visibility of an additional spouse for a person with multiple partners.
- */
-export function togglePersonSpouse(
-  state: TreeViewState,
-  graph: TreeGraph,
-  personId: number,
-  spouseId: number,
-  currentVisibleIds?: number[],
-): TreeViewState {
-  const current =
-    currentVisibleIds ?? getVisibleSpouseIds(graph, state, personId);
-  const nextList = current.includes(spouseId)
-    ? current.filter((id) => id !== spouseId)
-    : [...current, spouseId];
-
-  const nextMap = new Map(state.visibleSpouses);
-  nextMap.set(personId, nextList);
-  return { ...state, visibleSpouses: nextMap };
 }
 
 /**

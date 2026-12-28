@@ -506,11 +506,7 @@ export function createMcpServer(): McpServer {
         .nullable()
         .optional()
         .describe("Optional place associated with the fact"),
-      note_id: id.nullish().describe("A single supporting note ID"),
-      note_ids: z
-        .array(id)
-        .optional()
-        .describe("Supporting note IDs, combined with note_id if given"),
+      note_ids: z.array(id).optional().describe("Supporting note IDs"),
     }),
     proposeFact,
   );
@@ -739,8 +735,4 @@ export function createMcpServer(): McpServer {
 export async function runMcp(): Promise<void> {
   getDb();
   await createMcpServer().connect(new StdioServerTransport());
-}
-
-if (import.meta.main) {
-  await runMcp();
 }

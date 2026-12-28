@@ -232,17 +232,6 @@ export function TreeControls({
         >
           <Plus className="h-3.5 w-3.5" />
         </Button>
-        <div className="h-4 w-px bg-line mx-0.5" />
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-6 w-7 rounded-xl"
-          onClick={onFit}
-          aria-label="Fit to view"
-          title="Fit to view"
-        >
-          <Maximize2 className="h-3.5 w-3.5" />
-        </Button>
       </div>
     </div>
   );

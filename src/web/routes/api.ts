@@ -30,8 +30,6 @@ import {
 } from "../../domain/people";
 import { getPersonProfile } from "../../domain/profile";
 import {
-  addParentChild,
-  addPartnership,
   changeParentType,
   linkNoteToRelationship,
   removeParentChild,
@@ -58,11 +56,8 @@ import {
 import { notifyChange, openEventStream } from "../events";
 import { handleApiError, readBody, readFile } from "../http";
 import {
-  addChildSchema,
   addFactSchema,
   addNoteSchema,
-  addParentSchema,
-  addPartnerSchema,
   addRelativeSchema,
   approveSchema,
   changeParentTypeSchema,
@@ -193,12 +188,6 @@ function registerRelationshipsApi(api: Hono): void {
     return c.json({ ok: true });
   });
 
-  api.post("/people/:id/parents", async (c) => {
-    const { parent_id, type } = addParentSchema.parse(await c.req.json());
-    addParentChild(parent_id, idParam(c), type);
-    return c.json({ ok: true }, 201);
-  });
-
   api.patch("/people/:id/parents/:parentId", async (c) => {
     const { expected, type } = changeParentTypeSchema.parse(await c.req.json());
     changeParentType(idParam(c, "parentId"), idParam(c), expected, type);
@@ -210,27 +199,9 @@ function registerRelationshipsApi(api: Hono): void {
     return c.json({ ok: true });
   });
 
-  api.post("/people/:id/children", async (c) => {
-    const { child_id, type } = addChildSchema.parse(await c.req.json());
-    addParentChild(idParam(c), child_id, type);
-    return c.json({ ok: true }, 201);
-  });
-
   api.delete("/people/:id/children/:childId", (c) => {
     removeParentChild(idParam(c), idParam(c, "childId"));
     return c.json({ ok: true });
-  });
-
-  api.post("/people/:id/partners", async (c) => {
-    const input = addPartnerSchema.parse(await c.req.json());
-    const partnership = addPartnership(
-      idParam(c),
-      input.partner_id,
-      input.type,
-      input.start_date,
-      input.end_date,
-    );
-    return c.json(partnership, 201);
   });
 
   api.patch("/people/:id/partners/:partnershipId", async (c) => {

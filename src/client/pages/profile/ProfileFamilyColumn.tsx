@@ -191,7 +191,11 @@ export function ProfileFamilyColumn({
       message: message(p),
       remove: () => api.removeParent(personId, p.id),
       restore: restoreWithEvidence(p, "parent", () =>
-        api.addParent(personId, p.id, p.relation_type as ParentChildType),
+        api.addRelative(personId, {
+          relation: "parent",
+          person_id: p.id,
+          parent_type: p.relation_type as ParentChildType,
+        }),
       ),
     });
 
@@ -200,7 +204,11 @@ export function ProfileFamilyColumn({
       message: message(c),
       remove: () => api.removeChild(personId, c.id),
       restore: restoreWithEvidence(c, "child", () =>
-        api.addChild(personId, c.id, c.relation_type as ParentChildType),
+        api.addRelative(personId, {
+          relation: "child",
+          person_id: c.id,
+          parent_type: c.relation_type as ParentChildType,
+        }),
       ),
     });
 
@@ -209,13 +217,13 @@ export function ProfileFamilyColumn({
       message: message(p),
       remove: () => api.removePartner(personId, partnershipId),
       restore: restoreWithEvidence(p, "partner", () =>
-        api.addPartner(
-          personId,
-          p.id,
-          p.relation_type as PartnershipType,
-          p.start_date,
-          p.end_date,
-        ),
+        api.addRelative(personId, {
+          relation: "partner",
+          person_id: p.id,
+          partnership_type: p.relation_type as PartnershipType,
+          start_date: p.start_date ?? undefined,
+          end_date: p.end_date ?? undefined,
+        }),
       ),
     });
 
