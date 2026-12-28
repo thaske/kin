@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Link } from "react-router-dom";
 import type { PersonSummary } from "../../shared/types";
 import { api } from "../api";
 import { cn, formatLifespan, fullName } from "../lib/utils";
@@ -205,11 +206,13 @@ export function PersonPicker({
   onChange,
   multiple = false,
   excludeIds = [],
+  linkToProfile = false,
 }: {
   value: number[];
   onChange: (ids: number[]) => void;
   multiple?: boolean;
   excludeIds?: number[];
+  linkToProfile?: boolean;
 }) {
   const [adding, setAdding] = useState(false);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -243,6 +246,7 @@ export function PersonPicker({
             <PersonChip
               key={person.id}
               person={person}
+              linkToProfile={linkToProfile}
               onRemove={() => onChange(value.filter((id) => id !== person.id))}
             />
           ))}
@@ -284,19 +288,40 @@ export function PersonPicker({
 function PersonChip({
   person,
   onRemove,
+  linkToProfile = false,
 }: {
   person: PersonSummary;
   onRemove: () => void;
+  linkToProfile?: boolean;
 }) {
   return (
-    <span className="inline-flex items-center gap-2 rounded-full bg-hover py-1 pl-1 pr-2 text-sm font-medium text-ink">
-      <Avatar person={person} size="sm" className="h-6 w-6" />
-      {fullName(person)}
+    <span
+      className={cn(
+        "inline-flex items-center gap-2 rounded-full bg-hover pr-2 text-sm font-medium text-ink",
+        !linkToProfile && "py-1 pl-1",
+      )}
+    >
+      {linkToProfile ? (
+        <Link
+          to={`/people/${person.slug}`}
+          className="group inline-flex items-center gap-2 rounded-l-full py-1 pl-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
+        >
+          <Avatar person={person} size="sm" className="h-6 w-6" />
+          <span className="underline-offset-2 group-hover:underline">
+            {fullName(person)}
+          </span>
+        </Link>
+      ) : (
+        <>
+          <Avatar person={person} size="sm" className="h-6 w-6" />
+          <span>{fullName(person)}</span>
+        </>
+      )}
       <button
         type="button"
         aria-label={`Remove ${fullName(person)}`}
         onClick={onRemove}
-        className="cursor-pointer rounded-full p-0.5 text-ink-subtle transition-colors hover:bg-line hover:text-ink"
+        className="cursor-pointer rounded-full p-0.5 text-ink-subtle transition-colors hover:bg-danger-wash hover:text-danger"
       >
         <X className="h-3 w-3" />
       </button>

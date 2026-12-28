@@ -61,4 +61,4 @@ Add Kin as a stdio MCP server in your client config (ChatGPT or Claude Desktop, 
 
 <img src="docs/screenshots/inbox.png" alt="Research inbox and notes view" width="100%">
 
-<img src="docs/screenshots/hints.png" alt="Hints review queue view" width="100%">
+<img src="docs/screenshots/research.png" alt="Research briefs view" width="100%">

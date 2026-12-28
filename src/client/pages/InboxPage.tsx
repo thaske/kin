@@ -217,6 +217,7 @@ function NoteDetailPane({
             value={parseTaggedIds(note.tagged_person_ids)}
             onChange={onTagsChange}
             multiple
+            linkToProfile
           />
         </DetailRow>
 
@@ -286,6 +287,7 @@ function ResearchDetailPane({
             value={parseTaggedIds(brief.tagged_person_ids)}
             onChange={onTagsChange}
             multiple
+            linkToProfile
           />
         </DetailRow>
 
