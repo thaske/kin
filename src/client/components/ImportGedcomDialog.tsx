@@ -97,7 +97,15 @@ function ImportForm({ onClose }: { onClose: () => void }) {
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (file) mutation.mutate({ dryRun: false, file });
+        if (!file) return;
+        if (
+          mode === "replace" &&
+          !window.confirm(
+            "Replace your whole tree? Everyone in it, with their facts and notes, will be deleted. This can't be undone.",
+          )
+        )
+          return;
+        mutation.mutate({ dryRun: false, file });
       }}
       className="space-y-3"
     >
