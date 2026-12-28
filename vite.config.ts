@@ -20,10 +20,9 @@ export default defineConfig({
               test: /[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/,
               priority: 1,
             },
-            // pdf.js is large and loads only when a PDF is opened.
             {
               name: "vendor",
-              test: /[\\/]node_modules[\\/](?!pdfjs-dist[\\/])/,
+              test: /[\\/]node_modules[\\/]/,
             },
           ],
         },

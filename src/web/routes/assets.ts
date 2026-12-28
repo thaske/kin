@@ -8,7 +8,10 @@ const CLIENT_DIST_DIR = resolve(import.meta.dir, "../../../dist/client");
 function uploadHeaders(type: string): Record<string, string> {
   const isPdf = type === "application/pdf";
   const canPreview =
-    isPdf || /^image\/(png|jpeg|gif|webp|avif)$|^text\/plain/.test(type);
+    isPdf ||
+    /^image\/(png|jpeg|gif|webp|avif)$|^text\/(plain|csv|markdown)|^application\/json|^audio\/|^video\//.test(
+      type,
+    );
   return {
     // Each upload gets a new random name and is never changed afterwards.
     "Cache-Control": "private, max-age=31536000, immutable",

@@ -2,7 +2,6 @@ import { useMutation } from "@tanstack/react-query";
 import { Paperclip, Trash2 } from "lucide-react";
 import type { Note } from "../../shared/types";
 import { api } from "../api";
-import { openAttachment } from "../lib/attachmentViewer";
 import { isImageFile } from "../lib/utils";
 
 export function NoteAttachments({
@@ -21,19 +20,14 @@ export function NoteAttachments({
     <ul className="mt-2 space-y-2">
       {note.attachments.map((file) => {
         const url = `/uploads/${encodeURIComponent(file.file_path)}`;
-        const open = () =>
-          openAttachment({
-            name: file.original_name,
-            url,
-            downloadUrl: `/api/notes/${note.id}/attachments/${file.id}`,
-          });
         return (
           <li key={file.id}>
             {isImageFile(file.file_path) ? (
-              <button
-                type="button"
-                onClick={open}
-                className="block cursor-pointer"
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block"
               >
                 <img
                   loading="lazy"
@@ -41,17 +35,18 @@ export function NoteAttachments({
                   alt={file.original_name}
                   className="mb-1 max-h-48 max-w-full rounded-lg border border-line object-contain"
                 />
-              </button>
+              </a>
             ) : null}
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={open}
-                className="inline-flex min-w-0 cursor-pointer text-left items-center gap-1.5 text-xs font-medium text-leaf hover:underline [overflow-wrap:anywhere]"
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-leaf hover:underline [overflow-wrap:anywhere]"
               >
                 <Paperclip className="h-3.5 w-3.5 shrink-0" />
                 {file.original_name}
-              </button>
+              </a>
               {editable ? (
                 <button
                   type="button"
