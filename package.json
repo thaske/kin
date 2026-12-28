@@ -1,7 +1,7 @@
 {
   "name": "kin",
   "version": "0.2.0",
-  "description": "Family tree web app with MCP",
+  "description": "Family tree builder with MCP",
   "type": "module",
   "scripts": {
     "dev": "bun run --parallel dev:server dev:client",
@@ -11,7 +11,8 @@
     "start": "KIN_HOST=${KIN_HOST:-0.0.0.0} bun src/server.ts",
     "kin": "bun src/cli.ts",
     "check": "bun scripts/check.ts",
-    "release": "bun scripts/release.ts"
+    "release": "bun scripts/release.ts",
+    "screenshots": "bun scripts/screenshots.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
