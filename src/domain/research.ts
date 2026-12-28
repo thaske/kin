@@ -1,0 +1,201 @@
+import { getDb } from "../db/database";
+import { foldText, searchWords } from "../shared/foldText";
+import type { Page, ResearchBrief } from "../shared/types";
+import { excerpt } from "./notes";
+import { requirePerson } from "./people";
+import { requireText } from "./validation";
+
+const TAGGED_PEOPLE_SQL = `(
+  SELECT GROUP_CONCAT(TRIM(p.first_name || ' ' || COALESCE(p.last_name, '')), ', ')
+  FROM research_brief_people rbp
+  JOIN people p ON p.id = rbp.person_id
+  WHERE rbp.brief_id = rb.id
+) AS tagged_people,
+(
+  SELECT GROUP_CONCAT(rbp.person_id, ',')
+  FROM research_brief_people rbp
+  WHERE rbp.brief_id = rb.id
+) AS tagged_person_ids`;
+
+const BRIEF_TEXT_SQL = `
+  rb.title || ' ' || rb.body || ' ' ||
+  COALESCE((
+    SELECT GROUP_CONCAT(TRIM(p.first_name || ' ' || COALESCE(p.last_name, '')), ', ')
+    FROM research_brief_people rbp JOIN people p ON p.id = rbp.person_id
+    WHERE rbp.brief_id = rb.id
+  ), '')`;
+
+function toFtsPrefixQuery(raw: string): string | null {
+  const tokens = raw
+    .trim()
+    .split(/\s+/)
+    .map((token) => token.replace(/["'*():^]/g, "").trim())
+    .filter((token) => token.length > 0);
+  return tokens.length > 0
+    ? tokens.map((token) => `"${token}"*`).join(" ")
+    : null;
+}
+
+export interface ResearchBriefFilters {
+  person_id?: number;
+  q?: string;
+  contains?: string;
+}
+
+function idsContaining(
+  words: string[],
+  from: string,
+  params: (string | number)[],
+): number[] {
+  return getDb()
+    .query<{ id: number; text: string }, (string | number)[]>(
+      `SELECT rb.id, ${BRIEF_TEXT_SQL} AS text ${from}`,
+    )
+    .all(...params)
+    .filter(({ text }) => {
+      const folded = foldText(text);
+      return words.every((word) => folded.includes(word));
+    })
+    .map(({ id }) => id);
+}
+
+export function pageResearchBriefs(
+  filters: ResearchBriefFilters,
+  { limit, offset }: { limit: number; offset: number },
+): Page<ResearchBrief> {
+  const db = getDb();
+  const fts = toFtsPrefixQuery(filters.q ?? "");
+  const clauses: string[] = [];
+  const params: (string | number)[] = [];
+
+  if (fts) {
+    clauses.push("research_briefs_fts MATCH ?");
+    params.push(fts);
+  }
+  if (filters.person_id !== undefined) {
+    clauses.push(
+      "EXISTS (SELECT 1 FROM research_brief_people rbp WHERE rbp.brief_id = rb.id AND rbp.person_id = ?)",
+    );
+    params.push(filters.person_id);
+  }
+
+  const source = () => `FROM research_briefs rb
+     ${fts ? "JOIN research_briefs_fts ON rb.id = research_briefs_fts.rowid" : ""}
+     ${clauses.length ? `WHERE ${clauses.join(" AND ")}` : ""}`;
+
+  const words = searchWords(filters.contains ?? "");
+  if (words.length) {
+    const ids = idsContaining(words, source(), params);
+    clauses.push("rb.id IN (SELECT value FROM json_each(?))");
+    params.push(JSON.stringify(ids));
+  }
+
+  const from = source();
+  const order = `${fts ? "bm25(research_briefs_fts)," : ""} rb.updated_at DESC, rb.id DESC`;
+
+  const items = db
+    .query<ResearchBrief, (string | number)[]>(
+      `SELECT rb.*, ${TAGGED_PEOPLE_SQL} ${from} ORDER BY ${order} LIMIT ? OFFSET ?`,
+    )
+    .all(...params, limit, offset);
+  const count = db
+    .query<{ total: number }, (string | number)[]>(
+      `SELECT COUNT(*) AS total ${from}`,
+    )
+    .get(...params);
+  return { items, total: count?.total ?? 0 };
+}
+
+export function summarizeResearchBriefs(
+  briefs: ResearchBrief[],
+  query?: string,
+) {
+  return briefs.map(({ body, ...brief }) => ({
+    ...brief,
+    excerpt: excerpt(body, query),
+  }));
+}
+
+export function listResearchBriefsForPerson(personId: number): ResearchBrief[] {
+  return getDb()
+    .query<ResearchBrief, [number]>(
+      `SELECT rb.*, ${TAGGED_PEOPLE_SQL}
+       FROM research_brief_people rbp
+       JOIN research_briefs rb ON rb.id = rbp.brief_id
+       WHERE rbp.person_id = ?
+       ORDER BY rb.updated_at DESC, rb.id DESC`,
+    )
+    .all(personId);
+}
+
+export function getResearchBriefById(id: number): ResearchBrief | null {
+  return (
+    getDb()
+      .query<ResearchBrief, [number]>(
+        `SELECT rb.*, ${TAGGED_PEOPLE_SQL} FROM research_briefs rb WHERE rb.id = ?`,
+      )
+      .get(id) ?? null
+  );
+}
+
+export function requireResearchBrief(id: number): ResearchBrief {
+  const brief = getResearchBriefById(id);
+  if (!brief) throw new Error(`Research brief #${id} not found.`);
+  return brief;
+}
+
+export interface SaveResearchBriefInput {
+  brief_id?: number;
+  title: string;
+  body: string;
+  person_ids?: number[];
+}
+
+/** Creates a new research brief or replaces an existing one in place. */
+export function saveResearchBrief(
+  input: SaveResearchBriefInput,
+): ResearchBrief {
+  const title = requireText(input.title, "Research brief title");
+  const body = requireText(input.body, "Research brief body");
+  const db = getDb();
+
+  return db.transaction(() => {
+    let briefId: number;
+    if (input.brief_id !== undefined) {
+      requireResearchBrief(input.brief_id);
+      db.query(
+        `UPDATE research_briefs SET title = ?, body = ?, updated_at = datetime('now') WHERE id = ?`,
+      ).run(title, body, input.brief_id);
+      briefId = input.brief_id;
+    } else {
+      const inserted = db
+        .query<{ id: number }, [string, string]>(
+          `INSERT INTO research_briefs (title, body) VALUES (?, ?) RETURNING id`,
+        )
+        .get(title, body);
+      if (!inserted) throw new Error("Failed to create research brief.");
+      briefId = inserted.id;
+    }
+
+    if (input.person_ids !== undefined) {
+      db.query(`DELETE FROM research_brief_people WHERE brief_id = ?`).run(
+        briefId,
+      );
+      const linkStmt = db.query(
+        `INSERT OR IGNORE INTO research_brief_people (brief_id, person_id) VALUES (?, ?)`,
+      );
+      for (const personId of input.person_ids) {
+        if (Number.isInteger(personId) && personId > 0) {
+          requirePerson(personId);
+          linkStmt.run(briefId, personId);
+        }
+      }
+    }
+
+    return requireResearchBrief(briefId);
+  })();
+}
+
+export function deleteResearchBrief(id: number): void {
+  getDb().query(`DELETE FROM research_briefs WHERE id = ?`).run(id);
+}

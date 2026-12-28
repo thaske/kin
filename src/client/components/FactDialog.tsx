@@ -188,9 +188,6 @@ function FactForm({
           <option value="verified">Verified</option>
           <option value="likely">Likely</option>
           <option value="unverified">Unverified</option>
-          {fact?.confidence === "proposed" ? (
-            <option value="proposed">Proposed</option>
-          ) : null}
         </Select>
       </Field>
 

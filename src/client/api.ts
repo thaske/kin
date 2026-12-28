@@ -5,19 +5,18 @@ import type {
   InboxNote,
   Note,
   NoteCategory,
-  NoteStatus,
   Page,
   ParentChildType,
   Partnership,
   PartnershipDetails,
   PartnershipType,
-  PendingReviewItem,
   PeopleSort,
   Person,
   PersonProfile,
   PersonSummary,
   RelationKind,
   RelationshipNoteInput,
+  ResearchBrief,
   TreeData,
 } from "../shared/types";
 
@@ -40,7 +39,12 @@ export interface NoteInput {
   body: string;
   source: string | null;
   category: NoteCategory | null;
-  status: NoteStatus;
+}
+
+export interface ResearchBriefInput {
+  title: string;
+  body: string;
+  person_ids?: number[];
 }
 
 /** Either an existing person (`person_id`) or details for a new one. */
@@ -76,11 +80,15 @@ export interface PeopleQuery {
 
 /** Empty values mean no filter. */
 export interface NoteQuery {
-  status?: NoteStatus | "";
   category?: NoteCategory | "";
   has_attachment?: true;
   contains?: string;
   exclude?: number[];
+}
+
+export interface ResearchBriefQuery {
+  person_id?: number;
+  contains?: string;
 }
 
 function toParams(query: object): URLSearchParams {
@@ -251,18 +259,25 @@ export const api = {
   deleteNote: (noteId: number) =>
     jsonRequest<Ok>(`/api/notes/${noteId}`, "DELETE"),
 
-  getReview: (query: PageQuery, signal?: AbortSignal) =>
-    request<Page<PendingReviewItem>>(`/api/review?${toParams(query)}`, {
+  listResearchBriefs: (
+    query: ResearchBriefQuery & PageQuery,
+    signal?: AbortSignal,
+  ) =>
+    request<Page<ResearchBrief>>(`/api/research-briefs?${toParams(query)}`, {
       signal,
     }),
 
-  getReviewCount: () => request<{ count: number }>("/api/review/count"),
+  getResearchBrief: (id: number) =>
+    request<ResearchBrief>(`/api/research-briefs/${id}`),
 
-  approveReview: (factId: number, confidence: "likely" | "unverified") =>
-    jsonRequest(`/api/review/${factId}/approve`, "POST", { confidence }),
+  createResearchBrief: (data: ResearchBriefInput) =>
+    jsonRequest<ResearchBrief>("/api/research-briefs", "POST", data),
 
-  rejectReview: (factId: number, reason: string) =>
-    jsonRequest<Ok>(`/api/review/${factId}/reject`, "POST", { reason }),
+  updateResearchBrief: (id: number, data: ResearchBriefInput) =>
+    jsonRequest<ResearchBrief>(`/api/research-briefs/${id}`, "PATCH", data),
+
+  deleteResearchBrief: (id: number) =>
+    jsonRequest<Ok>(`/api/research-briefs/${id}`, "DELETE"),
 
   importGedcom: (form: FormData) =>
     request<GedcomImportResult>("/api/import/gedcom", {

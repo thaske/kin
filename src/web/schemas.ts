@@ -7,9 +7,8 @@ export const idSchema = z.coerce.number().int().positive();
 
 const parentType = z.enum(["unspecified", "biological", "adoptive", "step"]);
 const partnershipType = z.enum(["married", "partner", "divorced"]);
-const confidence = z.enum(["proposed", "unverified", "likely", "verified"]);
+const confidence = z.enum(["unverified", "likely", "verified"]);
 const noteCategory = z.enum(NOTE_CATEGORIES);
-const noteStatus = z.enum(["inbox", "researching", "processed", "disproved"]);
 
 /** Form fields repeat per value, so a single value arrives as a bare string. */
 const idList = z.preprocess(
@@ -103,7 +102,6 @@ export const peopleQuerySchema = pageSchema.extend({
 });
 
 export const noteFilterSchema = z.object({
-  status: noteStatus.optional(),
   category: noteCategory.optional(),
   has_attachment: z
     .enum(["true", "false"])
@@ -117,7 +115,6 @@ export const addNoteSchema = z.object({
   body: z.string(),
   source: text,
   category: noteCategory.nullish(),
-  status: noteStatus.optional(),
   person_ids: idList,
 });
 export const updateNoteSchema = z
@@ -128,16 +125,20 @@ export const updateNoteSchema = z
     category: z
       .union([noteCategory, z.literal("").transform(() => null)])
       .nullable(),
-    status: noteStatus,
   })
   .partial();
 export const tagPersonSchema = z.object({ person_id: idSchema });
 
-export const rejectSchema = z.object({ reason: text });
-
-export const approveSchema = z.object({
-  confidence: z.enum(["unverified", "likely"]).optional(),
+export const researchBriefFilterSchema = z.object({
+  person_id: idSchema.optional(),
+  contains: z.string().optional(),
 });
+export const saveResearchBriefSchema = z.object({
+  title: z.string(),
+  body: z.string(),
+  person_ids: idList,
+});
+
 export const importSchema = z.object({
   mode: z.enum(["merge", "replace"]).default("merge"),
   dry_run: z.enum(["true", "false"]).default("false"),

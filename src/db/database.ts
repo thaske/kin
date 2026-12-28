@@ -34,13 +34,20 @@ export function getDb(): Database {
   const schemaSql = readFileSync(schemaPath, "utf8");
   db.transaction(() => {
     migrate(db);
-    const hadIndex = db
+    const hadNotesIndex = db
       .query("SELECT 1 FROM sqlite_master WHERE name = 'notes_fts'")
       .get();
+    const hadResearchIndex = db
+      .query("SELECT 1 FROM sqlite_master WHERE name = 'research_briefs_fts'")
+      .get();
     db.exec(schemaSql);
-    // Older notes must be indexed before an UPDATE trigger can remove their old tokens.
-    if (!hadIndex)
+    // Older rows must be indexed before an UPDATE trigger can remove their old tokens.
+    if (!hadNotesIndex)
       db.exec("INSERT INTO notes_fts(notes_fts) VALUES('rebuild')");
+    if (!hadResearchIndex)
+      db.exec(
+        "INSERT INTO research_briefs_fts(research_briefs_fts) VALUES('rebuild')",
+      );
     backfillSlugs(db);
   }).immediate();
   db.exec("PRAGMA foreign_keys = ON;");

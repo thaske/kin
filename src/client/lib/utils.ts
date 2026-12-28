@@ -1,6 +1,6 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
-import type { Fact, Note } from "../../shared/types";
+import type { Note } from "../../shared/types";
 
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
@@ -75,11 +75,6 @@ export function isImageFile(filename?: string | null): boolean {
 
 export function formatFactType(type: string): string {
   return type.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
-}
-
-/** Facts an agent suggested that nobody has accepted or rejected yet. */
-export function isPendingHint(fact: Fact): boolean {
-  return fact.created_by === "agent" && fact.confidence === "proposed";
 }
 
 /** The source without the note's title, which imported records repeat in it. */

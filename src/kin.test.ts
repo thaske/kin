@@ -23,7 +23,7 @@ const domain = {
   ...(await import("./domain/profile")),
   ...(await import("./domain/relationships")),
   ...(await import("./domain/relatives")),
-  ...(await import("./domain/review")),
+  ...(await import("./domain/research")),
   ...(await import("./domain/tree")),
 };
 const { app } = await import("./server");
@@ -103,7 +103,7 @@ describe("domain invariants", () => {
     expect(domain.getTreeData().people.length).toBe(3);
   });
 
-  test("indexes notes in FTS5 and manages agent review queue", () => {
+  test("indexes notes and research briefs in FTS5 and saves agent facts live", () => {
     const [alice] = domain.listPeople("Alice");
     const note = domain.addNote({
       title: "1950 Census lead",
@@ -121,29 +121,41 @@ describe("domain invariants", () => {
     expect(hits[0].id).toBe(note.id);
     expect(hits[0].tagged_people).toContain("Alice Rivera");
 
-    const proposed1 = domain.proposeFact({
+    const brief = domain.saveResearchBrief({
+      title: "Rivera open questions",
+      body: "Check 1940 census in Toledo.",
+      person_ids: [alice.id],
+    });
+    const briefHits = domain.pageResearchBriefs(
+      { q: "Toledo" },
+      { limit: 20, offset: 0 },
+    ).items;
+    expect(briefHits.length).toBe(1);
+    expect(briefHits[0].id).toBe(brief.id);
+
+    const updatedBrief = domain.saveResearchBrief({
+      brief_id: brief.id,
+      title: "Rivera open questions",
+      body: "Confirmed 1950 Toledo address.",
+      person_ids: [alice.id],
+    });
+    expect(updatedBrief.body).toBe("Confirmed 1950 Toledo address.");
+
+    const fact = domain.addFact({
       person_id: alice.id,
       type: "residence",
       value: "Maple Street",
       date: "1950",
       place: "Toledo, OH",
+      confidence: "unverified",
+      created_by: "agent",
       note_ids: [note.id],
     });
-    const proposed2 = domain.proposeFact({
-      person_id: alice.id,
-      type: "nickname",
-      value: "Ali",
-      note_ids: [note.id],
-    });
+    expect(fact.created_by).toBe("agent");
+    expect(fact.confidence).toBe("unverified");
 
-    expect(proposed1.created_by).toBe("agent");
-    expect(proposed1.confidence).toBe("proposed");
-    expect(domain.getPendingReview().length).toBe(2);
-
-    const approved = domain.approveProposedFact(proposed1.id, "likely");
-    expect(approved?.confidence).toBe("likely");
-    expect(domain.rejectProposedFact(proposed2.id)).toBe(true);
-    expect(domain.getPendingReview().length).toBe(0);
+    const upgraded = domain.updateFact(fact.id, { confidence: "likely" });
+    expect(upgraded.confidence).toBe("likely");
   });
 
   test("links and deletes facts, notes, and people cleanly", () => {
@@ -211,45 +223,54 @@ describe("web API & SPA routes", () => {
       `/api/people/${alice.id}`,
       "/api/notes",
       "/api/notes?contains=Toledo",
-      "/api/review",
-      "/api/review/count",
+      "/api/research-briefs",
     ]) {
       const res = await app.request(path);
       expect(res.status).toBe(200);
     }
   });
 
-  test("JSON note status update and review approve actions work", async () => {
+  test("JSON note and research brief updates work", async () => {
     const [alice] = domain.listPeople("Alice");
-    const [note] = domain.pageNotes(
-      { status: "open" },
-      { limit: 20, offset: 0 },
-    ).items;
+    const [note] = domain.pageNotes({}, { limit: 20, offset: 0 }).items;
 
-    const statusRes = await app.request(`/api/notes/${note.id}`, {
+    const noteRes = await app.request(`/api/notes/${note.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "researching" }),
+      body: JSON.stringify({ category: "memory" }),
     });
-    expect(statusRes.status).toBe(200);
-    const updatedNote = (await statusRes.json()) as { status: string };
-    expect(updatedNote.status).toBe("researching");
+    expect(noteRes.status).toBe(200);
+    const updatedNote = (await noteRes.json()) as { category: string };
+    expect(updatedNote.category).toBe("memory");
 
-    const proposed = domain.proposeFact({
-      person_id: alice.id,
-      type: "occupation",
-      value: "Librarian",
-      note_ids: [note.id],
-    });
-
-    const approveRes = await app.request(`/api/review/${proposed.id}/approve`, {
+    const briefRes = await app.request("/api/research-briefs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ confidence: "likely" }),
+      body: JSON.stringify({
+        title: "Toledo leads",
+        body: "Check city directory",
+        person_ids: [alice.id],
+      }),
     });
-    expect(approveRes.status).toBe(200);
-    const approvedFact = (await approveRes.json()) as { confidence: string };
-    expect(approvedFact.confidence).toBe("likely");
+    expect(briefRes.status).toBe(201);
+    const createdBrief = (await briefRes.json()) as { id: number };
+
+    const patchBriefRes = await app.request(
+      `/api/research-briefs/${createdBrief.id}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "Toledo leads",
+          body: "Checked 1950 directory",
+          person_ids: [alice.id],
+        }),
+      },
+    );
+    expect(patchBriefRes.status).toBe(200);
+    expect(await patchBriefRes.json()).toMatchObject({
+      body: "Checked 1950 directory",
+    });
   });
 });
 
@@ -426,16 +447,13 @@ describe("GEDCOM import", () => {
     const factCount1 = profile1.facts.length;
     const noteCount1 = profile1.notes.length;
 
-    // Verify CONT/CONC research lead landed in inbox & aka was created
+    // Verify CONT/CONC research lead landed as a research brief & aka was created
     expect(
       profile1.facts.some((f) => f.type === "aka" && f.value === "Hugh Valdi"),
     ).toBe(true);
     expect(
-      profile1.notes.some(
-        (n) =>
-          n.category === "research" &&
-          n.status === "researching" &&
-          n.body.includes("Check 1920 census record\nSecond line"),
+      profile1.research_briefs.some((b) =>
+        b.body.includes("Check 1920 census record\nSecond line"),
       ),
     ).toBe(true);
 
@@ -488,7 +506,6 @@ describe("tree visibility, expand/collapse, and layout", () => {
       gender: null,
       fact_count: 0,
       note_count: 0,
-      pending_hint_count: 0,
     };
   }
 
@@ -1153,7 +1170,6 @@ describe("tree visibility, expand/collapse, and layout", () => {
       photo_path: null,
       fact_count: 0,
       note_count: 0,
-      pending_hint_count: 0,
     });
 
     // Focus (1) -> Dad (2) + Mom (3) [first cousins]
@@ -1753,6 +1769,7 @@ describe("person inspector", () => {
     siblings: [],
     facts: [],
     notes: [],
+    research_briefs: [],
     ...rest,
     person: { ...base, id: 1, first_name: "Ada", ...rest.person },
   });
@@ -1781,10 +1798,6 @@ describe("person inspector", () => {
           fact("occupation", "Baker"),
           fact("birth", "Rome", { place: "Rome" }),
           fact("marriage", "License index", { date: "1925" }),
-          fact("residence", "Hinted", {
-            created_by: "agent",
-            confidence: "proposed",
-          }),
           fact("aka", "Adele"),
         ],
       }),
@@ -1905,7 +1918,6 @@ describe("relationship to me", () => {
       gender,
       fact_count: 0,
       note_count: 0,
-      pending_hint_count: 0,
     }));
     const parent_child = families.flatMap(([parents, children, type]) =>
       parents.flatMap((parent_id) =>
@@ -2534,7 +2546,7 @@ describe("API input, uploads and downloads", () => {
     expect((await app.request("/api/people/not-a-real-slug")).status).toBe(404);
   });
 
-  test("people search matches aliases with names but never proposed or unrelated facts", async () => {
+  test("people search matches aliases with names but never unrelated facts", async () => {
     const { rankPeople } = await import("./shared/peopleSearch");
     const { id: person_id } = domain.createPerson({
       first_name: "Harriet",
@@ -2546,8 +2558,6 @@ describe("API input, uploads and downloads", () => {
     domain.addFact(alternate);
     domain.addFact({ person_id, type: "nickname", value: "Hetty" });
     domain.addFact({ person_id, type: "occupation", value: "Bookbinder" });
-    domain.addFact({ ...alternate, value: "Hattie", confidence: "proposed" });
-    const pending = domain.proposeFact({ ...alternate, value: "Philippa" });
     const [person] = domain.listPeople("Liddell");
     expect(person.aliases).toEqual(["Henrietta, May", "Hetty"]);
     for (const query of ["LIDDELL hetty", "henriETT", "botanist"]) {
@@ -2560,12 +2570,8 @@ describe("API input, uploads and downloads", () => {
         total: 1,
       });
     }
-    for (const query of ["Bookbinder", "Hattie", "Philippa"]) {
-      expect(rankPeople([person], query)).toEqual([]);
-      expect(domain.listPeople(query)).toEqual([]);
-    }
-    domain.approveProposedFact(pending.id);
-    expect(domain.listPeople("Philippa")[0].id).toBe(person_id);
+    expect(rankPeople([person], "Bookbinder")).toEqual([]);
+    expect(domain.listPeople("Bookbinder")).toEqual([]);
   });
 
   test("people search forgives accents and typos, closest first", async () => {
@@ -2601,65 +2607,6 @@ describe("API input, uploads and downloads", () => {
     for (const query of ["now nwk", "1891", "coopre", "marlowski zzz"])
       expect(find(query)).toEqual([]);
     expect(find("1890 cooper")).toEqual(["Sean"]);
-  });
-
-  test("rejecting a hint saves a processed research note with the reason and sources", async () => {
-    const { id: person_id } = domain.createPerson({ first_name: "Archive" });
-    const a = domain.addNote({ title: "Census", body: "First source" });
-    const b = domain.addNote({ source: "Town hall", body: "Second source" });
-    const propose = () =>
-      domain.proposeFact({
-        person_id,
-        type: "residence",
-        value: "Quartz Street",
-        place: "Vienna",
-        date: "about 1900",
-        note_ids: [a.id, b.id],
-      });
-    const reject = (id: number, body: unknown = {}) =>
-      postJson(`/api/review/${id}/reject`, body);
-    const { id } = propose();
-    expect((await reject(id, { reason: 5 })).status).toBe(400);
-    expect((await reject(id, { reason: " Wrong family " })).status).toBe(200);
-    expect((await reject(id)).status).toBe(404);
-    expect(domain.listFactsForPerson(person_id)).toEqual([]);
-    const [note] = domain.listNotesForPerson(person_id);
-    expect(note).toMatchObject({
-      title: "Rejected proposal: residence",
-      category: "research",
-      status: "processed",
-    });
-    for (const part of [
-      "Quartz Street",
-      "Vienna",
-      "Reason: Wrong family",
-      `[Census](/inbox?note=${a.id})`,
-      `/inbox?note=${b.id}`,
-    ]) {
-      expect(note.body).toContain(part);
-    }
-
-    expect((await reject(propose().id)).status).toBe(200);
-    const notes = domain.listNotesForPerson(person_id);
-    expect(notes).toHaveLength(2);
-    expect(notes.filter((n) => n.body.includes("Reason:"))).toHaveLength(1);
-  });
-
-  test("hints with several notes appear once", () => {
-    const person = domain.createPerson({ first_name: "Hinted" });
-    const notes = ["one", "two"].map((body) => domain.addNote({ body }));
-    const fact = domain.proposeFact({
-      person_id: person.id,
-      type: "birth",
-      value: "Rome",
-      note_ids: [notes[0].id],
-    });
-    domain.linkFactToNote(fact.id, notes[1].id);
-    const hints = domain
-      .getPendingReview()
-      .filter((h) => h.fact_id === fact.id);
-    expect(hints).toHaveLength(1);
-    expect(hints[0].notes.map((n) => n.body).sort()).toEqual(["one", "two"]);
   });
 
   test("edits facts and notes, and explains bad input", async () => {
@@ -3199,20 +3146,17 @@ describe("MCP server", () => {
       value: "Pipster",
       note_ids: [ids[0]],
     };
-    await fail("propose_fact", { ...input, note_ids: [ids[1], 999999] });
+    await fail("add_fact", { ...input, note_ids: [ids[1], 999999] });
     expect(domain.listFactsForPerson(person_id)).toEqual([]);
-    const proposal = await call("propose_fact", {
+    const added = await call("add_fact", {
       ...input,
+      confidence: "likely",
       note_ids: [...ids, ids[1]],
     });
     const [fact] = domain.listFactsForPerson(person_id);
+    expect(fact.id).toBe(added.id);
     expect(fact.notes.map((note) => note.id)).toEqual(ids.toReversed());
     const search = () => call("list_people", { search: "pipster" });
-    expect(await search()).toEqual([]);
-    await call("withdraw_proposed_fact", { fact_id: proposal.id });
-    expect(domain.listNotesForPerson(person_id)).toEqual([]);
-    const accepted = await call("propose_fact", input);
-    domain.approveProposedFact(accepted.id);
     expect(await search()).toMatchObject([
       { id: person_id, aliases: ["Pipster"] },
     ]);
@@ -3362,7 +3306,7 @@ describe("MCP server", () => {
     expect(tar.stdout.toString()).toContain("uploads/");
   });
 
-  test("agents fill blanks, and date corrections wait for approval", async () => {
+  test("agents fill blanks and update fact confidence as evidence grows", async () => {
     const { call, fail } = await connect();
     const person = domain.createPerson({
       first_name: "Mcp Ann",
@@ -3388,33 +3332,25 @@ describe("MCP server", () => {
       birth_date: "1900",
     });
 
-    const propose = (date: string) =>
-      call("propose_fact", {
-        person_id: person.id,
-        type: "birth",
-        value: "Parish register",
-        date,
-      });
-    const birthDate = () => domain.getPersonById(person.id)?.birth_date;
-    const doubtful = await propose("1902");
-    domain.approveProposedFact(doubtful.id, "unverified");
-    expect(birthDate()).toBe("1900");
-    const likely = await propose("1901-02-03");
-    expect(birthDate()).toBe("1900");
-    domain.approveProposedFact(likely.id, "likely");
-    expect(birthDate()).toBe("1901-02-03");
-
-    await fail("withdraw_proposed_fact", { fact_id: likely.id });
-    const mistake = await propose("1800");
-    await call("withdraw_proposed_fact", { fact_id: mistake.id });
-    expect(
-      (await call("get_pending_review")).some(
-        (item: { fact_id: number }) => item.fact_id === mistake.id,
-      ),
-    ).toBe(false);
+    const fact = await call("add_fact", {
+      person_id: person.id,
+      type: "birth",
+      value: "Parish register",
+      date: "1901-02-03",
+      confidence: "unverified",
+    });
+    expect(fact).toMatchObject({
+      created_by: "agent",
+      confidence: "unverified",
+    });
+    const upgraded = await call("update_fact", {
+      fact_id: fact.id,
+      confidence: "verified",
+    });
+    expect(upgraded.confidence).toBe("verified");
   });
 
-  test("agents work through notes and read their attachments", async () => {
+  test("agents work through notes, research briefs, and attachments", async () => {
     const { call, fail, request } = await connect();
     const { saveUpload } = await import("./storage/uploads");
     const file_path = await saveUpload(new File(["Born in Lucca"], "a.txt"));
@@ -3424,7 +3360,6 @@ describe("MCP server", () => {
 
     await call("update_note", {
       note_id: note.id,
-      status: "processed",
       source: "Attic",
       append: "Read it.",
     });
@@ -3432,9 +3367,23 @@ describe("MCP server", () => {
       title: "Letter",
       body: "From Ann\n\nRead it.",
       source: "Attic",
-      status: "processed",
     });
     await fail("update_note", { note_id: note.id, title: "Other" });
+
+    const brief = await call("save_research_brief", {
+      title: "Lucca search",
+      body: "Check parish index.",
+    });
+    await call("save_research_brief", {
+      brief_id: brief.id,
+      title: "Lucca search",
+      body: "Parish index checked, found 1898 entry.",
+    });
+    expect(domain.getResearchBriefById(brief.id)?.body).toBe(
+      "Parish index checked, found 1898 entry.",
+    );
+    await call("delete_research_brief", { brief_id: brief.id });
+    expect(domain.getResearchBriefById(brief.id)).toBeNull();
 
     const text = await request("read_attachment", { note_id: note.id });
     expect(text.content[1].text).toBe("Born in Lucca");
@@ -3542,18 +3491,19 @@ describe("MCP server", () => {
       relation: "parent",
       explanation: "Named as parent",
     });
-    await call("propose_fact", {
+    await call("add_fact", {
       person_id: parent.id,
       type: "occupation",
       value: "Baker",
+      confidence: "likely",
       note_ids: [note_id],
     });
     const reads: [string, object][] = [
       ["get_person_profile", { person_id: parent.id }],
       ["get_person_profile", { person_id: child.id }],
-      ["update_note", { note_id, status: "researching" }],
-      ["search_notes", { status: "open", limit: 1 }],
-      ["get_pending_review", {}],
+      ["update_note", { note_id, source: "Archive" }],
+      ["search_notes", { limit: 1 }],
+      ["list_research_briefs", { limit: 1 }],
     ];
     for (const [name, args] of reads) {
       const { content, isError } = await request(name, { ...args });
@@ -3585,7 +3535,7 @@ describe("MCP server", () => {
     ).toEqual({ parent_id: parent.id, child_id: child.id });
   });
 
-  test("offers agents no way to approve, delete people or import trees", async () => {
+  test("offers agents no way to delete people or archive notes, or import trees", async () => {
     const { createMcpServer } = await import("./mcp");
     const tools = Object.keys(
       (createMcpServer() as unknown as { _registeredTools: object })
@@ -3593,7 +3543,12 @@ describe("MCP server", () => {
     );
     expect(tools).toContain("get_note");
     expect(tools).toContain("attach_file");
-    expect(tools.filter((t) => /approve|delete|import/.test(t))).toEqual([]);
+    expect(tools).toContain("delete_research_brief");
+    expect(
+      tools.filter(
+        (t) => t !== "delete_research_brief" && /approve|delete|import/.test(t),
+      ),
+    ).toEqual([]);
   });
 });
 
@@ -3701,31 +3656,11 @@ describe("long lists load in pages", () => {
     expect(await find("vellumbook nowhere")).toEqual([]);
   });
 
-  test("the review queue pages with each fact's own notes", async () => {
-    const { id: person_id } = domain.createPerson({ first_name: "Queue" });
-    const facts = ["One", "Two", "Three"].map((value) => {
-      const note = domain.addNote({ body: `Source for ${value}` });
-      return domain.proposeFact({
-        person_id,
-        type: "residence",
-        value,
-        note_ids: [note.id],
-      });
-    });
-    const { body } = await get("/api/review?limit=1&offset=1");
-    expect(body.total).toBe(domain.getPendingReviewCount());
-    expect(body.items).toHaveLength(1);
-    expect(body.items[0].fact_id).toBe(facts[1].id);
-    expect(body.items[0].notes.map((n: { body: string }) => n.body)).toEqual([
-      "Source for Two",
-    ]);
-  });
-
   test("rejects page sizes and ids it can't use", async () => {
     for (const path of [
       "/api/people?limit=0",
       "/api/notes?limit=201",
-      "/api/review?offset=-1",
+      "/api/research-briefs?offset=-1",
       "/api/people?ids=1,x",
     ])
       expect((await get(path)).status).toBe(400);

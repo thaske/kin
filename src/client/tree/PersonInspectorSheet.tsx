@@ -27,13 +27,9 @@ import {
   LoadError,
   Sheet,
 } from "../components/ui/primitives";
-import { formatLifespan, fullName, isPendingHint } from "../lib/utils";
+import { formatLifespan, fullName } from "../lib/utils";
 import { InspectorFamily } from "./InspectorFamily";
-import {
-  InspectorGaps,
-  InspectorHints,
-  InspectorLife,
-} from "./InspectorSections";
+import { InspectorGaps, InspectorLife } from "./InspectorSections";
 import {
   buildLifeStory,
   findGaps,
@@ -327,11 +323,6 @@ function InspectorBody({
           onEdit={onEdit}
           onAddRelative={addRelative}
           onSetFocusTree={onSetFocusTree}
-        />
-        <InspectorHints
-          hints={profile.facts.filter(isPendingHint)}
-          notes={profile.notes}
-          person={profile.person}
         />
         <InspectorFamily profile={profile} onOpenPerson={onSelectPerson} />
         <InspectorLife

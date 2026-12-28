@@ -1,12 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Camera, GitFork, Pencil, Trash2 } from "lucide-react";
-import {
-  type ChangeEvent,
-  type CSSProperties,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ChangeEvent, useMemo, useRef, useState } from "react";
 import {
   Link,
   Navigate,
@@ -25,10 +19,8 @@ import type {
 import { api, isNotFound } from "../api";
 import { AddRelativeDialog } from "../components/AddRelativeDialog";
 import { FactDialog } from "../components/FactDialog";
-import { HintCard } from "../components/HintCard";
 import { NoteDialog } from "../components/NoteDialog";
 import { PersonFormDialog } from "../components/PersonForm";
-import { LoadMore } from "../components/ui/LoadMore";
 import {
   Avatar,
   Button,
@@ -36,8 +28,7 @@ import {
   LoadError,
 } from "../components/ui/primitives";
 import { ShowMore } from "../components/ui/ShowMore";
-import { useLazyItems } from "../lib/lazyList";
-import { cn, fullName, isPendingHint } from "../lib/utils";
+import { cn, fullName } from "../lib/utils";
 import { describeRelationship } from "../tree/relationship";
 import { buildTreeGraph } from "../tree/state";
 import { ProfileFamilyColumn } from "./profile/ProfileFamilyColumn";
@@ -163,45 +154,6 @@ function ProfileHero({
   );
 }
 
-function HintList({
-  hints,
-  notes,
-  person,
-}: {
-  hints: FactWithNotes[];
-  notes: Note[];
-  person: Person;
-}) {
-  const { items, more } = useLazyItems(hints);
-  const notesById = new Map(notes.map((note) => [note.id, note]));
-  return (
-    <section className="mb-7" aria-labelledby="profile-hints">
-      <h2
-        id="profile-hints"
-        className="mb-2 flex items-baseline gap-2 text-sm font-semibold text-ink"
-      >
-        Hints
-        <span className="text-xs font-normal tabular-nums text-ink-subtle">
-          {hints.length}
-        </span>
-      </h2>
-      <div className="divide-y divide-line-soft border-y border-line-soft">
-        {items.map((hint) => (
-          <HintCard
-            key={hint.id}
-            factId={hint.id}
-            fact={hint}
-            notes={hint.notes.map((note) => notesById.get(note.id) ?? note)}
-            vitals={person}
-            collapsible
-          />
-        ))}
-        <LoadMore more={more} />
-      </div>
-    </section>
-  );
-}
-
 /** Shown in place of a profile that is loading, missing or failed to load. */
 function ProfilePlaceholder({
   isLoading,
@@ -283,8 +235,6 @@ export function PersonProfilePage() {
 function ProfileContent({ profile }: { profile: PersonProfile }) {
   const navigate = useNavigate();
   const [selectedFactId, setSelectedFactId] = useState<number | null>(null);
-  const columnsRef = useRef<HTMLDivElement>(null);
-  const [heldHeight, setHeldHeight] = useState(0);
   const [editOpen, setEditOpen] = useState(false);
   const [factDialog, setFactDialog] = useState<FactWithNotes | "new" | null>(
     null,
@@ -303,18 +253,24 @@ function ProfileContent({ profile }: { profile: PersonProfile }) {
     onSuccess: () => navigate("/people"),
   });
 
-  /** Selecting shortens the sources, so hold the page's height or it would jump. */
-  function selectFact(factId: number | null) {
-    if (selectedFactId === null) {
-      setHeldHeight(columnsRef.current?.offsetHeight ?? 0);
-    }
-    setSelectedFactId(factId);
-  }
-
-  const pendingHints = profile.facts.filter(isPendingHint);
-  const confirmedFacts = profile.facts.filter((f) => !isPendingHint(f));
   const selectedFact =
-    confirmedFacts.find((f) => f.id === selectedFactId) ?? null;
+    profile.facts.find((f) => f.id === selectedFactId) ?? null;
+
+  const citedNoteIds = useMemo(() => {
+    const ids = new Set<number>();
+    for (const fact of profile.facts) {
+      for (const note of fact.notes) ids.add(note.id);
+    }
+    for (const rel of [
+      ...profile.parents,
+      ...profile.children,
+      ...profile.partners,
+      ...profile.siblings,
+    ]) {
+      for (const note of rel.evidence ?? []) ids.add(note.id);
+    }
+    return ids;
+  }, [profile]);
 
   return (
     <>
@@ -325,37 +281,24 @@ function ProfileContent({ profile }: { profile: PersonProfile }) {
       />
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 pt-8 pb-12">
-        {pendingHints.length > 0 ? (
-          <HintList
-            hints={pendingHints}
-            notes={profile.notes}
-            person={profile.person}
-          />
-        ) : null}
-
-        <div
-          ref={columnsRef}
-          style={{ "--held-height": `${heldHeight}px` } as CSSProperties}
-          className={cn(
-            "grid grid-cols-1 lg:grid-cols-12 gap-x-12 gap-y-10 items-start",
-            selectedFact && "lg:min-h-(--held-height)",
-          )}
-        >
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-x-12 gap-y-10 items-start">
           <div className="lg:col-span-5">
             <ProfileTimelineColumn
               person={profile.person}
-              facts={confirmedFacts}
+              facts={profile.facts}
               selectedFactId={selectedFactId}
               sources={
                 <ProfileSourcesColumn
                   inline
                   notes={profile.notes}
+                  researchBriefs={profile.research_briefs}
+                  citedNoteIds={citedNoteIds}
                   selectedFact={selectedFact}
                   onAddNote={() => setNoteDialog("new")}
                   onEditNote={setNoteDialog}
                 />
               }
-              onSelectFact={selectFact}
+              onSelectFact={setSelectedFactId}
               onAddFact={() => setFactDialog("new")}
               onEditFact={setFactDialog}
             />
@@ -374,6 +317,8 @@ function ProfileContent({ profile }: { profile: PersonProfile }) {
           >
             <ProfileSourcesColumn
               notes={profile.notes}
+              researchBriefs={profile.research_briefs}
+              citedNoteIds={citedNoteIds}
               selectedFact={selectedFact}
               onAddNote={() => setNoteDialog("new")}
               onEditNote={setNoteDialog}

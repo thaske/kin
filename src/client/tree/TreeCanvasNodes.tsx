@@ -4,7 +4,6 @@ import {
   ChevronRight,
   ChevronUp,
   GitFork,
-  Leaf,
   Plus,
   Users,
 } from "lucide-react";
@@ -619,16 +618,6 @@ export function TreePersonCard({
           ) : null}
         </div>
       </button>
-
-      {person.pending_hint_count > 0 ? (
-        <span
-          title={`${person.pending_hint_count} pending hint${person.pending_hint_count > 1 ? "s" : ""}`}
-          className="pointer-events-none absolute -right-2 -top-2 z-20 flex h-5 min-w-5 items-center justify-center gap-0.5 rounded-full border border-leaf-line bg-leaf-wash px-1 text-[10px] font-bold text-leaf-dark shadow-xs"
-        >
-          <Leaf className="h-2.5 w-2.5" />
-          {person.pending_hint_count}
-        </span>
-      ) : null}
 
       <NodeExpanderButtons
         node={node}

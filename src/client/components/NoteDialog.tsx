@@ -19,6 +19,7 @@ interface NoteFormProps {
   /** Edit this note instead of adding one. */
   note?: Note;
   defaultPersonId?: number;
+  defaultCategory?: "source" | "memory";
 }
 
 export function NoteDialog({
@@ -36,11 +37,18 @@ export function NoteDialog({
   );
 }
 
-function NoteForm({ onClose, note, defaultPersonId }: NoteFormProps) {
+function NoteForm({
+  onClose,
+  note,
+  defaultPersonId,
+  defaultCategory,
+}: NoteFormProps) {
   const [title, setTitle] = useState(note?.title ?? "");
   const [body, setBody] = useState(note?.body ?? "");
   const [source, setSource] = useState(note?.source ?? "");
-  const [category, setCategory] = useState<string>(note?.category ?? "");
+  const [category, setCategory] = useState<string>(
+    note?.category ?? defaultCategory ?? "",
+  );
   const [files, setFiles] = useState<File[]>([]);
   const [personIds, setPersonIds] = useState<number[]>(
     defaultPersonId ? [defaultPersonId] : [],

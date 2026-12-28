@@ -86,7 +86,7 @@ function FactRow({
   const place =
     fact.place && !fact.value.includes(fact.place) ? fact.place : null;
   const remarks = [
-    fact.confidence !== "verified" ? fact.confidence : null,
+    fact.confidence === "unverified" ? "unverified" : null,
     fact.created_by === "agent" ? "added by agent" : null,
     sourceCount > 0
       ? `${sourceCount} source${sourceCount === 1 ? "" : "s"}`

@@ -40,11 +40,11 @@ import {
 } from "../../domain/relationships";
 import { addRelative } from "../../domain/relatives";
 import {
-  approveProposedFact,
-  getPendingReviewCount,
-  pagePendingReview,
-  rejectProposedFact,
-} from "../../domain/review";
+  deleteResearchBrief,
+  getResearchBriefById,
+  pageResearchBriefs,
+  saveResearchBrief,
+} from "../../domain/research";
 import { getTreeData } from "../../domain/tree";
 import { createBackup } from "../../storage/backup";
 import {
@@ -59,7 +59,6 @@ import {
   addFactSchema,
   addNoteSchema,
   addRelativeSchema,
-  approveSchema,
   changeParentTypeSchema,
   createPersonSchema,
   idSchema,
@@ -68,8 +67,9 @@ import {
   noteFilterSchema,
   pageSchema,
   peopleQuerySchema,
-  rejectSchema,
   relationshipNoteSchema,
+  researchBriefFilterSchema,
+  saveResearchBriefSchema,
   selfSchema,
   tagPersonSchema,
   updateFactSchema,
@@ -333,25 +333,37 @@ function registerNotesApi(api: Hono): void {
   });
 }
 
-function registerReviewApi(api: Hono): void {
-  api.get("/review", (c) =>
-    c.json(pagePendingReview(pageSchema.parse(c.req.query()))),
-  );
-
-  api.get("/review/count", (c) => c.json({ count: getPendingReviewCount() }));
-
-  api.post("/review/:id/approve", async (c) => {
-    const { confidence } = approveSchema.parse(await c.req.json());
-    const updated = approveProposedFact(idParam(c), confidence);
-    if (!updated) return c.json({ error: "Proposed fact not found" }, 404);
-    return c.json(updated);
+function registerResearchApi(api: Hono): void {
+  api.get("/research-briefs", (c) => {
+    const query = c.req.query();
+    return c.json(
+      pageResearchBriefs(
+        researchBriefFilterSchema.parse(query),
+        pageSchema.parse(query),
+      ),
+    );
   });
 
-  api.post("/review/:id/reject", async (c) => {
-    const { reason } = rejectSchema.parse(await c.req.json());
-    if (!rejectProposedFact(idParam(c), reason)) {
-      return c.json({ error: "Proposed fact not found" }, 404);
-    }
+  api.get("/research-briefs/:id", (c) => {
+    const brief = getResearchBriefById(idParam(c));
+    return brief
+      ? c.json(brief)
+      : c.json({ error: "Research brief not found" }, 404);
+  });
+
+  api.post("/research-briefs", async (c) => {
+    const input = saveResearchBriefSchema.parse(await c.req.json());
+    return c.json(saveResearchBrief(input), 201);
+  });
+
+  api.patch("/research-briefs/:id", async (c) => {
+    const briefId = idParam(c);
+    const input = saveResearchBriefSchema.parse(await c.req.json());
+    return c.json(saveResearchBrief({ ...input, brief_id: briefId }));
+  });
+
+  api.delete("/research-briefs/:id", (c) => {
+    deleteResearchBrief(idParam(c));
     return c.json({ ok: true });
   });
 }
@@ -399,7 +411,7 @@ export function createApiRoutes(): Hono {
   registerRelationshipsApi(api);
   registerFactsApi(api);
   registerNotesApi(api);
-  registerReviewApi(api);
+  registerResearchApi(api);
   registerDataApi(api);
 
   return api;

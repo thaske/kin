@@ -4,12 +4,7 @@ import type {
   PersonProfile,
   RelatedPerson,
 } from "../../shared/types";
-import {
-  ageAtEvent,
-  formatFactType,
-  fullName,
-  isPendingHint,
-} from "../lib/utils";
+import { ageAtEvent, formatFactType, fullName } from "../lib/utils";
 
 /** One row of the life story shown beside the tree. */
 export interface LifeEvent {
@@ -31,7 +26,7 @@ export type ProfileGap = "birth" | "death" | "parents" | "parent";
 const MAX_LIFESPAN_YEARS = 110;
 
 function confirmedFacts(profile: PersonProfile): FactWithNotes[] {
-  return profile.facts.filter((fact) => !isPendingHint(fact));
+  return profile.facts;
 }
 
 const isAlias = (fact: FactWithNotes) =>
@@ -226,9 +221,7 @@ export function buildLifeStory(profile: PersonProfile): {
 
 /** Other names someone went by. */
 export function getAliases(profile: PersonProfile): string[] {
-  return profile.facts
-    .filter((fact) => fact.confidence !== "proposed" && isAlias(fact))
-    .map((fact) => fact.value);
+  return profile.facts.filter(isAlias).map((fact) => fact.value);
 }
 
 /** What is still missing about someone and could be filled in. */
