@@ -381,6 +381,7 @@ export function InboxPage() {
     // On desktop the page fills the window below the 57px nav bar, cancelling the
     // layout's bottom padding, so the list and the note each scroll on their own.
     <div className="lg:-mb-16 lg:flex lg:h-[calc(100dvh-57px)] lg:min-h-[32rem] lg:flex-col">
+      <title>{`${selectedNote?.title || "Notes"} - kin`}</title>
       <div className="shrink-0 border-b border-line bg-page">
         <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
           <div className="flex items-center justify-between gap-4">

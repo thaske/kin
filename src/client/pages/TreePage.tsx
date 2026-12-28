@@ -298,6 +298,7 @@ export function TreePage() {
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden tree-dot-grid">
+      <title>Family Tree - kin</title>
       <div
         ref={containerRef}
         {...pointerHandlers}

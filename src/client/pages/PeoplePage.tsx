@@ -215,6 +215,7 @@ export function PeoplePage() {
 
   return (
     <>
+      <title>People - kin</title>
       <div className="border-b border-line bg-page">
         <div className="mx-auto flex max-w-4xl flex-col gap-4 px-4 py-6 sm:px-6 md:flex-row md:items-center md:justify-between">
           <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-ink">

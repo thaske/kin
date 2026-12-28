@@ -13,6 +13,9 @@ export function ReviewPage() {
 
   return (
     <>
+      <title>
+        {page?.total ? `Hints (${page.total}) - kin` : "Hints - kin"}
+      </title>
       <div className="border-b border-line bg-page">
         <h1 className="mx-auto flex max-w-4xl items-center gap-2.5 px-4 py-6 text-2xl font-bold tracking-tight text-ink sm:px-6">
           Hints

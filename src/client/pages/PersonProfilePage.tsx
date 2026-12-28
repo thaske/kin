@@ -255,11 +255,14 @@ export function PersonProfilePage() {
 
   if (!profile) {
     return (
-      <ProfilePlaceholder
-        isLoading={isLoading}
-        error={isNotFound(error) ? null : error}
-        onRetry={refetch}
-      />
+      <>
+        <title>Person - kin</title>
+        <ProfilePlaceholder
+          isLoading={isLoading}
+          error={isNotFound(error) ? null : error}
+          onRetry={refetch}
+        />
+      </>
     );
   }
 
@@ -269,7 +272,12 @@ export function PersonProfilePage() {
     );
   }
 
-  return <ProfileContent key={profile.person.id} profile={profile} />;
+  return (
+    <>
+      <title>{`${fullName(profile.person)} - kin`}</title>
+      <ProfileContent key={profile.person.id} profile={profile} />
+    </>
+  );
 }
 
 function ProfileContent({ profile }: { profile: PersonProfile }) {

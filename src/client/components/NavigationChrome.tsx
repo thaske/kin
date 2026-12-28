@@ -76,12 +76,7 @@ export function FloatingNavPill({
         to="/"
         className="flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-leaf-dark hover:bg-hover transition-colors"
       >
-        <img
-          src="/logo.png"
-          alt=""
-          className="h-5 w-5 shrink-0 object-contain dark:brightness-150"
-        />
-        <span className="max-[380px]:hidden font-serif text-lg font-semibold leading-none tracking-tight">
+        <span className="max-[380px]:hidden text-lg font-bold leading-none tracking-tight">
           kin
         </span>
       </Link>
@@ -141,12 +136,7 @@ export function TopNavBar({ onOpenSearch }: { onOpenSearch: () => void }) {
             to="/"
             className="flex items-center gap-1.5 text-leaf-dark hover:opacity-90"
           >
-            <img
-              src="/logo.png"
-              alt=""
-              className="h-6 w-6 shrink-0 object-contain dark:brightness-150"
-            />
-            <span className="font-serif text-xl font-semibold leading-none tracking-tight">
+            <span className="text-xl font-bold leading-none tracking-tight">
               kin
             </span>
           </Link>
