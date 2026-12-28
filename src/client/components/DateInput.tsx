@@ -10,10 +10,12 @@ export function DateInput({
   value,
   onChange,
   placeholder = "e.g. March 12, 1890",
+  autoFocus,
 }: {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  autoFocus?: boolean;
 }) {
   const text = value.trim();
   const understood = text ? formatDate(parseDateInput(text)) : "";
@@ -26,6 +28,7 @@ export function DateInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
+        autoFocus={autoFocus}
         aria-invalid={invalid}
         className={invalid ? "border-amber-500" : undefined}
       />

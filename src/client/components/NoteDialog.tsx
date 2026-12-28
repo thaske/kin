@@ -3,6 +3,7 @@ import { useState } from "react";
 import { NOTE_CATEGORIES, type Note } from "../../shared/types";
 import { api } from "../api";
 import { INLINE_ERROR } from "../lib/queryClient";
+import { changedFields } from "../lib/utils";
 import { FormActions } from "./FormActions";
 import { PersonPicker } from "./PersonSearch";
 import {
@@ -37,17 +38,28 @@ export function NoteDialog({
   );
 }
 
+/** The fields as the form shows them; all blank for a new note. */
+function openedFields(note?: Note) {
+  return {
+    title: note?.title ?? "",
+    body: note?.body ?? "",
+    source: note?.source ?? "",
+    category: (note?.category ?? "") as string,
+  };
+}
+
 function NoteForm({
   onClose,
   note,
   defaultPersonId,
   defaultCategory,
 }: NoteFormProps) {
-  const [title, setTitle] = useState(note?.title ?? "");
-  const [body, setBody] = useState(note?.body ?? "");
-  const [source, setSource] = useState(note?.source ?? "");
-  const [category, setCategory] = useState<string>(
-    note?.category ?? defaultCategory ?? "",
+  const opened = openedFields(note);
+  const [title, setTitle] = useState(opened.title);
+  const [body, setBody] = useState(opened.body);
+  const [source, setSource] = useState(opened.source);
+  const [category, setCategory] = useState(
+    opened.category || (defaultCategory ?? ""),
   );
   const [files, setFiles] = useState<File[]>([]);
   const [personIds, setPersonIds] = useState<number[]>(
@@ -58,10 +70,14 @@ function NoteForm({
     meta: INLINE_ERROR,
     mutationFn: () => {
       const form = new FormData();
-      form.set("title", title.trim());
-      form.set("body", body);
-      form.set("source", source.trim());
-      if (category || note) form.set("category", category);
+      const fields = {
+        title: title.trim(),
+        body,
+        source: source.trim(),
+        category,
+      };
+      for (const [name, value] of Object.entries(changedFields(opened, fields)))
+        form.set(name, value);
       for (const file of files) form.append("file", file);
       if (note) return api.updateNote(note.id, form);
       for (const id of personIds) form.append("person_ids", String(id));

@@ -182,7 +182,11 @@ export function ProfileFamilyColumn({
       message: message(s),
       remove: () => api.removeSibling(personId, s.id),
       restore: restoreWithEvidence(s, "sibling", () =>
-        api.addRelative(personId, { relation: "sibling", person_id: s.id }),
+        api.addRelative(personId, {
+          relation: "sibling",
+          person_id: s.id,
+          created_by: s.link_created_by ?? undefined,
+        }),
       ),
     });
 
@@ -194,6 +198,7 @@ export function ProfileFamilyColumn({
         api.addRelative(personId, {
           relation: "parent",
           person_id: p.id,
+          created_by: p.link_created_by ?? undefined,
           parent_type: p.relation_type as ParentChildType,
         }),
       ),
@@ -207,6 +212,7 @@ export function ProfileFamilyColumn({
         api.addRelative(personId, {
           relation: "child",
           person_id: c.id,
+          created_by: c.link_created_by ?? undefined,
           parent_type: c.relation_type as ParentChildType,
         }),
       ),
@@ -220,6 +226,7 @@ export function ProfileFamilyColumn({
         api.addRelative(personId, {
           relation: "partner",
           person_id: p.id,
+          created_by: p.link_created_by ?? undefined,
           partnership_type: p.relation_type as PartnershipType,
           start_date: p.start_date ?? undefined,
           end_date: p.end_date ?? undefined,

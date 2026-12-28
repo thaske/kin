@@ -1085,6 +1085,7 @@ function computeChildrenExpander(
   ctx: BuildContext,
   node: MutableNode,
   expanded: boolean,
+  visibleIds: Set<number>,
 ): NodeExpanders["children"] {
   if (
     node.role !== "focus" &&
@@ -1099,7 +1100,10 @@ function computeChildrenExpander(
       .map((k) => ctx.nodeMap.get(k)?.personId)
       .filter((id): id is number => id !== undefined),
   ];
-  const count = getChildrenOfGroup(ctx.graph, groupIds).length;
+  // Those already drawn elsewhere, as when cousins marry, are not drawn twice.
+  const count = getChildrenOfGroup(ctx.graph, groupIds).filter(
+    (id) => expanded || !visibleIds.has(id),
+  ).length;
   return count > 0 ? { expanded, count } : undefined;
 }
 
@@ -1117,7 +1121,12 @@ function computeExpandersForNode(
     expanders.parents = { expanded: vis.parents, count: parentCount };
   }
 
-  expanders.children = computeChildrenExpander(ctx, node, vis.children);
+  expanders.children = computeChildrenExpander(
+    ctx,
+    node,
+    vis.children,
+    visibleIds,
+  );
 
   if (node.role === "focus" || isParent) {
     const collapsibleSibs = getSiblingIds(ctx.graph, node.personId).filter(

@@ -116,8 +116,10 @@ function PartnershipDatesForm({
   onClose: () => void;
 }) {
   const labels = PARTNERSHIP_DATE_LABELS[details.type];
-  const [startDate, setStartDate] = useState(details.start_date ?? "");
-  const [endDate, setEndDate] = useState(details.end_date ?? "");
+  const [startDate, setStartDate] = useState(
+    formatDate(details.start_date, "short"),
+  );
+  const [endDate, setEndDate] = useState(formatDate(details.end_date, "short"));
   // The field already says how to fix a date it can't read.
   const unreadable = [startDate, endDate].some(
     (date) => date.trim() !== "" && !formatDate(parseDateInput(date)),
@@ -150,6 +152,7 @@ function PartnershipDatesForm({
       <div className="grid grid-cols-2 gap-2">
         <Field label={labels.start}>
           <DateInput
+            autoFocus
             value={startDate}
             onChange={setStartDate}
             placeholder="e.g. June 1950"

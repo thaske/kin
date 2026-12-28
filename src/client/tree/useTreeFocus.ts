@@ -112,9 +112,11 @@ export function useTreeFocus(treeData: TreeData | undefined) {
     goingBackRef.current = false;
     if (viewState.focusId === urlFocus) return;
 
-    const wentBack = backStack.at(-1) === urlFocus;
+    // The browser can go back several steps at once.
+    const backTo = backStack.lastIndexOf(urlFocus);
+    const wentBack = backTo >= 0;
     if (wentBack) {
-      setBackStack((prev) => prev.slice(0, -1));
+      setBackStack((prev) => prev.slice(0, backTo));
     } else {
       setBackStack((prev) =>
         [...prev, viewState.focusId].slice(-MAX_BACK_STACK),

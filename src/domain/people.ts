@@ -171,7 +171,7 @@ export function requirePerson(id: number, label = "Person"): Person {
 }
 
 export function createPerson(input: CreatePersonInput): Person {
-  const firstName = requireText(input.first_name, "first_name");
+  const firstName = requireText(input.first_name, "First name");
   const createdBy = assertOneOf(
     input.created_by ?? "user",
     VALID_CREATED_BY,
@@ -234,7 +234,7 @@ export function updatePerson(id: number, input: UpdatePersonInput): Person {
 
   const firstName =
     input.first_name !== undefined
-      ? requireText(input.first_name, "first_name")
+      ? requireText(input.first_name, "First name")
       : existing.first_name;
   const lastName =
     input.last_name !== undefined
@@ -295,7 +295,7 @@ export function editPersonDetails(
     first_name:
       input.first_name === undefined
         ? undefined
-        : requireText(input.first_name, "first_name"),
+        : requireText(input.first_name, "First name"),
     last_name: cleanText(input.last_name),
     birth_date: parsePartialDate(input.birth_date, "birth_date"),
     death_date: parsePartialDate(input.death_date, "death_date"),

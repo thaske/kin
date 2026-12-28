@@ -1,4 +1,5 @@
 import type {
+  CreatedBy,
   Fact,
   FactConfidence,
   GedcomImportResult,
@@ -67,6 +68,7 @@ export interface RelativeInput {
   end_date?: string;
   other_parent_id?: number;
   same_parents?: boolean;
+  created_by?: CreatedBy;
 }
 
 export interface PageQuery {

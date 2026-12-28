@@ -21,8 +21,9 @@ export function initials(person: {
   first_name: string;
   last_name?: string | null;
 }): string {
-  const first = person.first_name.trim()[0] ?? "";
-  const last = (person.last_name ?? "").trim()[0] ?? "";
+  // Spread, as indexing would cut an emoji or a rarer character in half.
+  const [first = ""] = person.first_name.trim();
+  const [last = ""] = (person.last_name ?? "").trim();
   return (first + last).toUpperCase() || "?";
 }
 
@@ -74,7 +75,18 @@ export function isImageFile(filename?: string | null): boolean {
 }
 
 export function formatFactType(type: string): string {
-  return type.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
+  return type
+    .replace(/_/g, " ")
+    .replace(/(?<![\p{L}\p{M}\p{N}'’])\p{L}/gu, (ch) => ch.toUpperCase());
+}
+
+/** What an edit changed, so saving it keeps what an agent wrote meanwhile. */
+export function changedFields<T extends object>(before: T, after: T) {
+  return Object.fromEntries(
+    Object.entries(after).filter(
+      ([key, value]) => value !== before[key as keyof T],
+    ),
+  ) as Partial<T>;
 }
 
 /** The source without the note's title, which imported records repeat in it. */

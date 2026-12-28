@@ -34,7 +34,9 @@ function groupByInitial(people: PersonSummary[]) {
   const groups: { initial: string; people: PersonSummary[] }[] = [];
   for (const person of people) {
     // Drop accents so "É" files under "E", as localeCompare sorts it.
-    const letter = fullName(person).normalize("NFD").charAt(0).toUpperCase();
+    const first = fullName(person).normalize("NFD").charAt(0).toUpperCase();
+    // These two sort as "AE" and "OE", among the other names in A and O.
+    const letter = { Æ: "A", Œ: "O" }[first] ?? first;
     const initial = /\p{L}/u.test(letter) ? letter : "#";
     const last = groups.at(-1);
     if (last?.initial === initial) last.people.push(person);

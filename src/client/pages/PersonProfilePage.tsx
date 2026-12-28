@@ -249,8 +249,9 @@ function ProfileContent({ profile }: { profile: PersonProfile }) {
   const deletePersonMutation = useMutation({
     // Leaves before the refetch, which would flash "Person not found".
     mutationFn: async () => {
+      const page = window.location.pathname;
       await api.deletePerson(profile.person.id);
-      navigate("/people");
+      if (window.location.pathname === page) navigate("/people");
     },
   });
 

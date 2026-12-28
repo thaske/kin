@@ -54,6 +54,9 @@ const { buildLifeStory, findGaps, getAliases } = await import(
   "./client/tree/lifeEvents"
 );
 const { describeRelationship } = await import("./client/tree/relationship");
+const { changedFields, formatFactType, initials } = await import(
+  "./client/lib/utils"
+);
 
 afterAll(() => {
   rmSync(tempDir, { recursive: true, force: true });
@@ -3803,5 +3806,87 @@ describe("long lists load in pages", () => {
       "/api/people?ids=1,x",
     ])
       expect((await get(path)).status).toBe(400);
+  });
+});
+
+describe("found by GUI fuzzing", () => {
+  test("notes without a type are listed with the sources", () => {
+    const { id } = domain.addNote({ body: "Untyped quokka" });
+    const find = (category: "source" | "memory") =>
+      domain
+        .pageNotes({ category, contains: "quokka" }, { limit: 9, offset: 0 })
+        .items.map((note) => note.id);
+    expect(find("source")).toEqual([id]);
+    expect(find("memory")).toEqual([]);
+  });
+
+  test("putting an unlinked relative back keeps who linked them", async () => {
+    const parent = domain.createPerson({ first_name: "Undo parent" });
+    const child = domain.createPerson({ first_name: "Undo child" });
+    const response = await app.request(`/api/people/${child.id}/relatives`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        relation: "parent",
+        person_id: parent.id,
+        created_by: "agent",
+      }),
+    });
+    expect(response.status).toBe(201);
+    expect(domain.getParentsOf(child.id)[0].link_created_by).toBe("agent");
+  });
+
+  test("an edit sends only the fields it changed", () => {
+    expect(
+      changedFields({ name: "Ann", bio: "" }, { name: "Anna", bio: "" }),
+    ).toEqual({ name: "Anna" });
+  });
+
+  test("labels keep apostrophes, accents and whole characters", () => {
+    expect(formatFactType("driver's license")).toBe("Driver's License");
+    expect(formatFactType("\u00e9tat_civil")).toBe("\u00c9tat Civil");
+    expect(initials({ first_name: "\u{20bb7}", last_name: "Li" })).toBe(
+      "\u{20bb7}L",
+    );
+  });
+
+  test("no button to show children who are already on the tree", () => {
+    const person = (id: number) => ({
+      id,
+      first_name: `P${id}`,
+      last_name: null,
+      birth_date: String(1900 + id * 10),
+      death_date: null,
+      photo_path: null,
+      gender: null,
+      fact_count: 0,
+      note_count: 0,
+    });
+    const link = (parent_id: number, child_id: number) => ({
+      parent_id,
+      child_id,
+      type: "step" as const,
+      created_by: "user" as const,
+    });
+    const data = {
+      people: [person(1), person(2), person(3)],
+      parent_child: [link(1, 2), link(2, 3)],
+      partnerships: [
+        {
+          id: 1,
+          person_a_id: 1,
+          person_b_id: 3,
+          type: "married" as const,
+          start_date: null,
+          end_date: null,
+          created_by: "user" as const,
+        },
+      ],
+      self_id: null,
+    };
+    const layout = computeTreeLayout(data, createInitialTreeViewState(data, 3));
+    const middle = layout.nodes.find((node) => node.personId === 2);
+    expect(middle).toBeDefined();
+    expect(middle?.expanders.children).toBeUndefined();
   });
 });

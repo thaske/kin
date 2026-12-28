@@ -140,7 +140,8 @@ function noteConditions(filters: NoteFilters) {
     params.push(fts);
   }
   if (filters.category) {
-    clauses.push("n.category = ?");
+    // Notes without a type count as sources, as they do on a profile.
+    clauses.push("COALESCE(n.category, 'source') = ?");
     params.push(
       assertOneOf(filters.category, VALID_CATEGORIES, "note category"),
     );

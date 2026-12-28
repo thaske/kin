@@ -169,8 +169,10 @@ function registerSelfApi(api: Hono): void {
 
 function registerRelationshipsApi(api: Hono): void {
   api.post("/people/:id/relatives", async (c) => {
-    const input = addRelativeSchema.parse(await c.req.json());
-    return c.json(addRelative(idParam(c), input), 201);
+    const { created_by, ...input } = addRelativeSchema.parse(
+      await c.req.json(),
+    );
+    return c.json(addRelative(idParam(c), input, created_by), 201);
   });
 
   api.delete("/people/:id/siblings/:siblingId", (c) => {

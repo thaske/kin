@@ -172,7 +172,7 @@ export function PersonSearch({
             "space-y-0.5 overflow-y-auto",
             spotlight
               ? "max-h-[min(25rem,60vh)] border-t border-line p-2"
-              : "max-h-64",
+              : "max-h-64 sm:max-h-[clamp(6rem,calc(100dvh-var(--popover-top,0px)-5rem),16rem)]",
           )}
         >
           {matches.map((person, index) => (

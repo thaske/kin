@@ -3,7 +3,6 @@ import {
   FilePlus2,
   HelpCircle,
   Home,
-  Leaf,
   Maximize2,
   Minus,
   Plus,
@@ -103,10 +102,6 @@ export function TreeStatusTray({
                 <path d="M8 10L12 0M12 10L16 0" strokeWidth={1.5} />
               </svg>
               <span>Divorced</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Leaf className="h-3.5 w-3.5 text-leaf" />
-              <span>Pending hints</span>
             </div>
           </div>
         ) : null}

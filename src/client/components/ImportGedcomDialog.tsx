@@ -117,6 +117,7 @@ function ImportForm({ onClose }: { onClose: () => void }) {
         />
         <button
           type="button"
+          disabled={mutation.isPending}
           onClick={() => fileInputRef.current?.click()}
           className={cn(
             "flex w-full items-center gap-2.5 rounded-xl border border-dashed px-3.5 py-2.5 text-left text-xs transition-colors cursor-pointer",
@@ -138,6 +139,7 @@ function ImportForm({ onClose }: { onClose: () => void }) {
             <button
               key={option}
               type="button"
+              disabled={mutation.isPending}
               onClick={() => {
                 setMode(option);
                 mutation.reset();

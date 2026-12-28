@@ -38,6 +38,7 @@ export const addRelativeSchema = z.object({
   end_date: text,
   other_parent_id: idSchema.nullish(),
   same_parents: z.boolean().optional(),
+  created_by: z.enum(["user", "agent"]).optional(),
 });
 
 export const relationshipNoteSchema = z.object({

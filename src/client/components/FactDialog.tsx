@@ -9,7 +9,7 @@ import type {
 } from "../../shared/types";
 import { api } from "../api";
 import { INLINE_ERROR } from "../lib/queryClient";
-import { formatFactType } from "../lib/utils";
+import { changedFields, formatFactType } from "../lib/utils";
 import { DateInput } from "./DateInput";
 import { FormActions } from "./FormActions";
 import { NotePicker } from "./NotePicker";
@@ -102,7 +102,13 @@ function FactForm({
         confidence,
       };
       return fact
-        ? api.updateFact(fact.id, input)
+        ? api.updateFact(
+            fact.id,
+            changedFields(
+              { ...fact, date: formatDate(fact.date) || null },
+              { ...fact, ...input },
+            ),
+          )
         : api.addFact(personId ?? person[0], {
             ...input,
             note_ids: notes.map((n) => n.id),

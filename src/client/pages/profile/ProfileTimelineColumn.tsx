@@ -1,7 +1,7 @@
 import { Pencil, Trash2 } from "lucide-react";
-import type { MouseEvent, ReactNode } from "react";
+import { Fragment, type MouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { formatDate } from "../../../shared/dates";
+import { formatDate, isBefore } from "../../../shared/dates";
 import type { FactWithNotes, Person } from "../../../shared/types";
 import { api } from "../../api";
 import { LoadMore } from "../../components/ui/LoadMore";
@@ -159,6 +159,39 @@ function FactRow({
   );
 }
 
+/** A fact with the same date already tells it; a differing date still shows. */
+function isTold(facts: FactWithNotes[], type: "birth" | "death", date: string) {
+  return facts.some((fact) => fact.type === type && fact.date === date);
+}
+
+function DeathAnchor({
+  person: { birth_date, death_date },
+  facts,
+}: {
+  person: Person;
+  facts: FactWithNotes[];
+}) {
+  if (!death_date || isTold(facts, "death", death_date)) return null;
+  return (
+    <TimelineAnchor
+      title="Death"
+      date={death_date}
+      age={ageAtEvent(birth_date, death_date)}
+      dotClass="border-ink-muted bg-line"
+    />
+  );
+}
+
+/** A burial or a probate comes after the death, not before it. */
+function findAfterDeath(facts: FactWithNotes[], death: string | null) {
+  if (!death) return [];
+  const first = facts.findIndex(
+    ({ type, date }) =>
+      type === "burial" || (date !== null && isBefore(death, date)),
+  );
+  return first < 0 ? [] : facts.slice(first);
+}
+
 export function ProfileTimelineColumn({
   person,
   facts,
@@ -201,9 +234,8 @@ export function ProfileTimelineColumn({
     });
   };
 
-  // A fact with the same date already tells it; a differing date still shows.
-  const told = (type: "birth" | "death", date: string) =>
-    datedFacts.some((fact) => fact.type === type && fact.date === date);
+  const deathAnchor = <DeathAnchor person={person} facts={datedFacts} />;
+  const afterDeath = findAfterDeath(datedFacts, person.death_date);
 
   const hasTimeline =
     datedFacts.length > 0 ||
@@ -225,7 +257,8 @@ export function ProfileTimelineColumn({
       {hasTimeline ? (
         <ProfileSection title="Timeline" action={addAction}>
           <ol className="relative space-y-2 before:absolute before:left-1.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-line-strong">
-            {person.birth_date && !told("birth", person.birth_date) ? (
+            {person.birth_date &&
+            !isTold(datedFacts, "birth", person.birth_date) ? (
               <TimelineAnchor
                 title="Birth"
                 date={person.birth_date}
@@ -234,46 +267,42 @@ export function ProfileTimelineColumn({
               />
             ) : null}
             {dated.items.map((fact) => (
-              <li key={fact.id} className="group relative pl-5">
-                <TimelineDot
-                  className={
-                    selectedFactId === fact.id
-                      ? "border-leaf bg-leaf"
-                      : "border-ink-faint bg-surface"
-                  }
-                />
-                <FactRow
-                  fact={fact}
-                  leading={
-                    <TimelineDate
-                      date={fact.date}
-                      age={
-                        fact.type === "birth"
-                          ? null
-                          : ageAtEvent(person.birth_date, fact.date)
-                      }
-                    />
-                  }
-                  selected={selectedFactId === fact.id}
-                  sources={sources}
-                  onSelect={() =>
-                    onSelectFact(selectedFactId === fact.id ? null : fact.id)
-                  }
-                  onEdit={() => onEditFact(fact)}
-                  onDelete={() => deleteFact(fact)}
-                />
-              </li>
+              <Fragment key={fact.id}>
+                {fact === afterDeath[0] ? deathAnchor : null}
+                <li className="group relative pl-5">
+                  <TimelineDot
+                    className={
+                      selectedFactId === fact.id
+                        ? "border-leaf bg-leaf"
+                        : "border-ink-faint bg-surface"
+                    }
+                  />
+                  <FactRow
+                    fact={fact}
+                    leading={
+                      <TimelineDate
+                        date={fact.date}
+                        age={
+                          fact.type === "birth" || afterDeath.includes(fact)
+                            ? null
+                            : ageAtEvent(person.birth_date, fact.date)
+                        }
+                      />
+                    }
+                    selected={selectedFactId === fact.id}
+                    sources={sources}
+                    onSelect={() =>
+                      onSelectFact(selectedFactId === fact.id ? null : fact.id)
+                    }
+                    onEdit={() => onEditFact(fact)}
+                    onDelete={() => deleteFact(fact)}
+                  />
+                </li>
+              </Fragment>
             ))}
-            {!dated.more.hasMore &&
-            person.death_date &&
-            !told("death", person.death_date) ? (
-              <TimelineAnchor
-                title="Death"
-                date={person.death_date}
-                age={ageAtEvent(person.birth_date, person.death_date)}
-                dotClass="border-ink-muted bg-line"
-              />
-            ) : null}
+            {!dated.more.hasMore && afterDeath.length === 0
+              ? deathAnchor
+              : null}
           </ol>
           <LoadMore more={dated.more} />
         </ProfileSection>

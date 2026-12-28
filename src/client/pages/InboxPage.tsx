@@ -266,7 +266,9 @@ function useDismiss(
       if (!ref.current?.contains(e.target as Node)) onClose();
     }
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      onClose();
+      ref.current?.querySelector("button")?.focus();
     }
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -443,11 +445,7 @@ function ResearchBriefDialog({
     meta: INLINE_ERROR,
     mutationFn: () =>
       brief
-        ? api.updateResearchBrief(brief.id, {
-            title: title.trim(),
-            body,
-            person_ids: personIds,
-          })
+        ? updateBrief(brief, { title: title.trim(), body, ids: personIds })
         : api.createResearchBrief({
             title: title.trim(),
             body,
@@ -995,16 +993,23 @@ async function syncNoteTags(note: InboxNote, ids: number[]) {
 }
 
 /** Applies the change to the latest brief, as the one on screen may be behind. */
-async function syncBriefTags(shown: ResearchBrief, ids: number[]) {
+async function updateBrief(
+  shown: ResearchBrief,
+  {
+    title = shown.title,
+    body = shown.body,
+    ids,
+  }: { title?: string; body?: string; ids: number[] },
+) {
   const before = parseTaggedIds(shown.tagged_person_ids);
   const latest = await api.getResearchBrief(shown.id);
   const kept = parseTaggedIds(latest.tagged_person_ids).filter(
     (id) => ids.includes(id) || !before.includes(id),
   );
   const added = ids.filter((id) => !before.includes(id));
-  await api.updateResearchBrief(shown.id, {
-    title: latest.title,
-    body: latest.body,
+  return api.updateResearchBrief(shown.id, {
+    title: title === shown.title ? latest.title : title,
+    body: body === shown.body ? latest.body : body,
     person_ids: [...new Set([...kept, ...added])],
   });
 }
@@ -1496,7 +1501,7 @@ function ResearchTabView({
     // One at a time, as each save replaces the whole brief.
     scope: { id: "brief-tags" },
     mutationFn: ({ brief, ids }: { brief: ResearchBrief; ids: number[] }) =>
-      syncBriefTags(brief, ids),
+      updateBrief(brief, { ids }),
   });
 
   const deleteBriefMutation = useMutation({

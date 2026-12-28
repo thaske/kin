@@ -5,6 +5,7 @@ import { formatDate } from "../../shared/dates";
 import type { Gender, Person } from "../../shared/types";
 import { api } from "../api";
 import { INLINE_ERROR } from "../lib/queryClient";
+import { changedFields } from "../lib/utils";
 import { DateInput, LifespanWarning } from "./DateInput";
 import { FormActions } from "./FormActions";
 import {
@@ -27,24 +28,39 @@ function PersonForm({
   onCancel: () => void;
   onSaved: (saved: Person) => void;
 }) {
-  const [firstName, setFirstName] = useState(person?.first_name ?? "");
-  const [lastName, setLastName] = useState(person?.last_name ?? "");
-  const [birthDate, setBirthDate] = useState(formatDate(person?.birth_date));
-  const [deathDate, setDeathDate] = useState(formatDate(person?.death_date));
-  const [gender, setGender] = useState<Gender | "">(person?.gender ?? "");
-  const [bio, setBio] = useState(person?.bio ?? "");
+  // `person` keeps up with live updates, while the fields do not.
+  const [opened] = useState({
+    first_name: person?.first_name ?? "",
+    last_name: person?.last_name ?? "",
+    birth_date: formatDate(person?.birth_date),
+    death_date: formatDate(person?.death_date),
+    gender: (person?.gender ?? "") as Gender | "",
+    bio: person?.bio ?? "",
+  });
+  const [firstName, setFirstName] = useState(opened.first_name);
+  const [lastName, setLastName] = useState(opened.last_name);
+  const [birthDate, setBirthDate] = useState(opened.birth_date);
+  const [deathDate, setDeathDate] = useState(opened.death_date);
+  const [gender, setGender] = useState(opened.gender);
+  const [bio, setBio] = useState(opened.bio);
   const [photo, setPhoto] = useState<File | null>(null);
 
   const mutation = useMutation({
     meta: INLINE_ERROR,
     mutationFn: () => {
+      const fields = {
+        first_name: firstName,
+        last_name: lastName,
+        birth_date: birthDate,
+        death_date: deathDate,
+        gender,
+        bio,
+      };
       const form = new FormData();
-      form.set("first_name", firstName);
-      form.set("last_name", lastName);
-      form.set("birth_date", birthDate);
-      form.set("death_date", deathDate);
-      form.set("gender", gender);
-      form.set("bio", bio);
+      for (const [name, value] of Object.entries(
+        person ? changedFields(opened, fields) : fields,
+      ))
+        form.set(name, value);
       if (photo) form.set("photo", photo);
       return person
         ? api.updatePerson(person.id, form)

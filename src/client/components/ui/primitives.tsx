@@ -6,6 +6,7 @@ import {
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
   useEffect,
+  useLayoutEffect,
   useRef,
 } from "react";
 import { isSavingForm } from "../../lib/queryClient";
@@ -298,15 +299,19 @@ export function ModalShell({
   const typedRef = useRef(false);
 
   function dismiss() {
+    // Too late to discard what is already on its way to the server.
+    if (isSavingForm()) return;
     if (typedRef.current && !window.confirm("Discard your changes?")) return;
     onClose();
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     if (!dialog.open) dialog.showModal();
     dialog.querySelector<HTMLElement>(FIRST_FIELD)?.focus();
+    // Closing it before it is removed gives focus back to what opened it.
+    return () => dialog.close();
   }, []);
 
   return (
