@@ -364,14 +364,14 @@ function ChildrenExpanderButton({
       title={label}
       className={cn(
         EXPANDER_BASE,
-        "-bottom-3.5 left-1/2 h-5 min-w-6 -translate-x-1/2 px-1.5 tabular-nums",
+        "-bottom-3.5 left-1/2 h-5 min-w-6 -translate-x-1/2 px-1.5 leading-none tabular-nums",
       )}
     >
       {expanded ? (
-        <ChevronUp className="h-3 w-3" />
+        <ChevronUp className="h-3 w-3 shrink-0" />
       ) : (
         <>
-          <ChevronDown className="h-3 w-3" />
+          <ChevronDown className="-mx-0.5 h-3 w-3 shrink-0" />
           <span>{count}</span>
         </>
       )}
@@ -408,15 +408,15 @@ function SiblingsExpanderButton({
       title={label}
       className={cn(
         EXPANDER_BASE,
-        "top-1/2 h-6 min-w-5 -translate-y-1/2 px-1 tabular-nums",
+        "top-1/2 h-6 min-w-5 -translate-y-1/2 px-1.5 leading-none tabular-nums",
         side === "left" ? "-left-3" : "-right-3",
       )}
     >
       {!expanded && side === "right" ? <span>{count}</span> : null}
       {pointsLeft ? (
-        <ChevronLeft className="h-3 w-3" />
+        <ChevronLeft className="-mx-1 h-3 w-3 shrink-0" />
       ) : (
-        <ChevronRight className="h-3 w-3" />
+        <ChevronRight className="-mx-1 h-3 w-3 shrink-0" />
       )}
       {!expanded && side === "left" ? <span>{count}</span> : null}
     </button>
