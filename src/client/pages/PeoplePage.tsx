@@ -6,11 +6,15 @@ import {
   Upload,
   UserPlus,
 } from "lucide-react";
-import { useState } from "react";
-import { Link } from "react-router-dom";
-import type { PeopleSort, PersonSummary } from "../../shared/types";
+import { Link, useSearchParams } from "react-router-dom";
+import type {
+  PeopleFilter,
+  PeopleSort,
+  PersonSummary,
+} from "../../shared/types";
 import { api, BACKUP_URL, GEDCOM_EXPORT_URL } from "../api";
 import { useAppActions } from "../components/AppLayout";
+import { Dropdown, type DropdownOption } from "../components/ui/Dropdown";
 import { LoadMore } from "../components/ui/LoadMore";
 import {
   Avatar,
@@ -18,7 +22,6 @@ import {
   buttonClass,
   Input,
   LoadError,
-  Select,
 } from "../components/ui/primitives";
 import { usePagedList } from "../lib/lazyList";
 import { cn, formatLifespan, fullName } from "../lib/utils";
@@ -114,15 +117,40 @@ function PersonRow({
   );
 }
 
+/** Splits people already sorted by surname into family groups. */
+function groupBySurname(people: PersonSummary[]) {
+  const groups: { surname: string; people: PersonSummary[] }[] = [];
+  for (const person of people) {
+    const surname = person.last_name?.trim() || "No surname";
+    const key = surname.toLowerCase();
+    const last = groups.at(-1);
+    if (last && last.surname.toLowerCase() === key) last.people.push(person);
+    else groups.push({ surname, people: [person] });
+  }
+  return groups;
+}
+
 function PeopleTable({
   people,
-  byInitial,
+  grouping,
 }: {
   people: PersonSummary[];
-  /** Set when sorted by name, to group people under their first letter. */
-  byInitial: boolean;
+  /** How to group consecutive rows: by first letter, by surname, or flat. */
+  grouping: "initial" | "surname" | "none";
 }) {
-  const groups = byInitial ? groupByInitial(people) : [{ initial: "", people }];
+  const byInitial = grouping === "initial";
+  const bySurname = grouping === "surname";
+  const groups = byInitial
+    ? groupByInitial(people).map((g) => ({
+        label: g.initial,
+        people: g.people,
+      }))
+    : bySurname
+      ? groupBySurname(people).map((g) => ({
+          label: g.surname,
+          people: g.people,
+        }))
+      : [{ label: "", people }];
 
   return (
     <table className="mt-4 w-full border-separate border-spacing-0 text-left">
@@ -150,21 +178,81 @@ function PeopleTable({
       </thead>
       {groups.map((group) => (
         <tbody
-          key={group.initial}
+          key={group.label}
           className="before:block before:h-4 before:content-[''] first-of-type:before:hidden"
         >
+          {bySurname ? (
+            <tr>
+              <th
+                colSpan={5}
+                scope="colgroup"
+                className="px-2 pb-1 pt-1 text-xs font-semibold text-ink-subtle"
+              >
+                {group.label}
+              </th>
+            </tr>
+          ) : null}
           {group.people.map((person, index) => (
             <PersonRow
               key={person.id}
               person={person}
-              initial={
-                byInitial ? (index === 0 ? group.initial : "") : undefined
-              }
+              initial={byInitial ? (index === 0 ? group.label : "") : undefined}
             />
           ))}
         </tbody>
       ))}
     </table>
+  );
+}
+
+const VALID_SORTS = new Set<PeopleSort>([
+  "name",
+  "surname",
+  "birth",
+  "documented",
+  "recent",
+]);
+const VALID_FILTERS = new Set<PeopleFilter>([
+  "agent",
+  "missing_dates",
+  "sparse",
+]);
+
+const FILTER_OPTIONS: readonly DropdownOption<PeopleFilter | "">[] = [
+  { value: "", label: "All people" },
+  { value: "agent", label: "Added by agent" },
+  { value: "missing_dates", label: "Missing birth date" },
+  { value: "sparse", label: "No facts or notes" },
+];
+
+const SORT_OPTIONS: readonly DropdownOption<PeopleSort>[] = [
+  { value: "name", label: "First name" },
+  { value: "surname", label: "Last name" },
+  { value: "birth", label: "Birth year" },
+  { value: "documented", label: "Most documented" },
+  { value: "recent", label: "Recently added" },
+];
+
+const SEARCH_SORT_OPTIONS: readonly DropdownOption<"match">[] = [
+  { value: "match", label: "Best match" },
+];
+
+function FilterSelect({
+  filter,
+  onChange,
+}: {
+  filter: PeopleFilter | "";
+  onChange: (filter: PeopleFilter | "") => void;
+}) {
+  return (
+    <Dropdown
+      value={filter}
+      options={FILTER_OPTIONS}
+      onChange={onChange}
+      label="Filter people"
+      align="right"
+      active={filter !== ""}
+    />
   );
 }
 
@@ -178,26 +266,103 @@ function SortSelect({
   /** Search results come closest match first instead. */
   searching: boolean;
 }) {
+  if (searching) {
+    return (
+      <Dropdown
+        value="match"
+        options={SEARCH_SORT_OPTIONS}
+        onChange={() => {}}
+        label="Sort people"
+        prefix="Sort:"
+        align="right"
+        disabled
+      />
+    );
+  }
   return (
-    <Select
-      value={searching ? "match" : sort}
-      disabled={searching}
-      onChange={(e) => onChange(e.target.value as PeopleSort)}
-      aria-label="Sort people"
-      className="w-auto shrink-0 border-transparent bg-transparent text-ink-muted hover:text-ink"
-    >
-      {searching ? <option value="match">Sort: Best Match</option> : null}
-      <option value="name">Sort: Name</option>
-      <option value="birth">Sort: Birth Year</option>
-    </Select>
+    <Dropdown
+      value={sort}
+      options={SORT_OPTIONS}
+      onChange={onChange}
+      label="Sort people"
+      prefix="Sort:"
+      align="right"
+    />
+  );
+}
+
+function parsePeopleParams(params: URLSearchParams) {
+  const query = params.get("q") ?? "";
+  const rawSort = params.get("sort") as PeopleSort | null;
+  const sort: PeopleSort =
+    rawSort && VALID_SORTS.has(rawSort) ? rawSort : "name";
+  const rawFilter = params.get("filter") as PeopleFilter | null;
+  const filter: PeopleFilter | "" =
+    rawFilter && VALID_FILTERS.has(rawFilter) ? rawFilter : "";
+  return { query, sort, filter };
+}
+
+function peopleGrouping(
+  sort: PeopleSort,
+  searching: boolean,
+): "initial" | "surname" | "none" {
+  if (searching) return "none";
+  if (sort === "name") return "initial";
+  if (sort === "surname") return "surname";
+  return "none";
+}
+
+function PeopleEmptyState({
+  narrowed,
+  query,
+  onClear,
+  onAdd,
+}: {
+  narrowed: boolean;
+  query: string;
+  onClear: () => void;
+  onAdd: () => void;
+}) {
+  const message = !narrowed
+    ? "No people yet."
+    : query
+      ? `No people matching "${query}".`
+      : "No people match this filter.";
+  return (
+    <div className="py-12 text-center">
+      <p className="text-sm text-ink-muted">{message}</p>
+      {narrowed ? (
+        <Button variant="outline" className="mt-4" onClick={onClear}>
+          Clear filters
+        </Button>
+      ) : (
+        <Button variant="primary" className="mt-4" onClick={onAdd}>
+          <UserPlus className="h-4 w-4" />
+          Add Person
+        </Button>
+      )}
+    </div>
   );
 }
 
 export function PeoplePage() {
   const { addPerson, importGedcom } = useAppActions();
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<PeopleSort>("name");
+  const [params, setParams] = useSearchParams();
+  const { query, sort, filter } = parsePeopleParams(params);
   const searching = query.trim() !== "";
+  const narrowed = searching || filter !== "";
+
+  function updateParam(key: string, value: string | null) {
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (!value) next.delete(key);
+        else next.set(key, value);
+        return next;
+      },
+      { replace: true },
+    );
+  }
 
   const {
     items: people,
@@ -207,11 +372,17 @@ export function PeoplePage() {
     refetch,
     more,
   } = usePagedList({
-    queryKey: ["people", "list", sort, query.trim()],
+    queryKey: ["people", "list", sort, filter, query.trim()],
     fetchPage: (range, signal) =>
-      api.listPeople({ q: query, sort, ...range }, signal),
+      api.listPeople(
+        { q: query, sort, filter: filter || undefined, ...range },
+        signal,
+      ),
     idOf: (person) => person.id,
   });
+
+  const countLabel =
+    page && narrowed ? `${page.total} of ${page.everyone}` : (page?.total ?? 0);
 
   return (
     <>
@@ -221,9 +392,7 @@ export function PeoplePage() {
           <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-ink">
             People
             <span className="text-sm font-normal tracking-normal tabular-nums text-ink-subtle">
-              {page && searching
-                ? `${page.total} of ${page.everyone}`
-                : (page?.total ?? 0)}
+              {countLabel}
             </span>
           </h1>
 
@@ -260,18 +429,30 @@ export function PeoplePage() {
       </div>
 
       <main className="mx-auto max-w-4xl px-4 pt-5 sm:px-6">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="relative min-w-0 flex-1 sm:max-w-72">
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-faint" />
             <Input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => updateParam("q", e.target.value || null)}
               aria-label="Filter people"
               placeholder="Filter by name, alias or bio..."
               className="pl-9"
             />
           </div>
-          <SortSelect sort={sort} onChange={setSort} searching={searching} />
+          <div className="flex items-center gap-1">
+            <FilterSelect
+              filter={filter}
+              onChange={(next) => updateParam("filter", next || null)}
+            />
+            <SortSelect
+              sort={sort}
+              onChange={(next) =>
+                updateParam("sort", next === "name" ? null : next)
+              }
+              searching={searching}
+            />
+          </div>
         </div>
 
         {error && !page ? (
@@ -281,20 +462,17 @@ export function PeoplePage() {
             Loading people...
           </p>
         ) : people.length === 0 ? (
-          <div className="py-12 text-center">
-            <p className="text-sm text-ink-muted">
-              {query ? `No people matching "${query}".` : "No people yet."}
-            </p>
-            <Button variant="primary" className="mt-4" onClick={addPerson}>
-              <UserPlus className="h-4 w-4" />
-              Add Person
-            </Button>
-          </div>
+          <PeopleEmptyState
+            narrowed={narrowed}
+            query={query}
+            onClear={() => setParams({}, { replace: true })}
+            onAdd={addPerson}
+          />
         ) : (
           <>
             <PeopleTable
               people={people}
-              byInitial={sort === "name" && !searching}
+              grouping={peopleGrouping(sort, searching)}
             />
             <LoadMore more={more} />
           </>

@@ -126,9 +126,6 @@ function ProfileHero({
                 {person.death_date ? (
                   <span>Died {formatDate(person.death_date)}</span>
                 ) : null}
-                {person.created_by === "agent" ? (
-                  <span className="text-ink-subtle">Added by agent</span>
-                ) : null}
               </div>
             </div>
           </div>
@@ -290,6 +287,7 @@ function ProfileContent({ profile }: { profile: PersonProfile }) {
               sources={
                 <ProfileSourcesColumn
                   inline
+                  personId={profile.person.id}
                   notes={profile.notes}
                   researchBriefs={profile.research_briefs}
                   citedNoteIds={citedNoteIds}
@@ -316,6 +314,7 @@ function ProfileContent({ profile }: { profile: PersonProfile }) {
             )}
           >
             <ProfileSourcesColumn
+              personId={profile.person.id}
               notes={profile.notes}
               researchBriefs={profile.research_briefs}
               citedNoteIds={citedNoteIds}

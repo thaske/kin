@@ -3656,6 +3656,145 @@ describe("long lists load in pages", () => {
     expect(await find("vellumbook nowhere")).toEqual([]);
   });
 
+  test("notes filter by person, untagged, cited and sort by date or title", async () => {
+    const person = domain.createPerson({
+      first_name: "Nora",
+      last_name: "Sortnote",
+    });
+    const taggedCited = domain.addNote({
+      title: "Beta census",
+      body: "sortnotetag entry 1",
+      category: "source",
+      person_ids: [person.id],
+    });
+    const untagged = domain.addNote({
+      title: "Alpha letter",
+      body: "sortnotetag entry 2",
+      category: "source",
+    });
+    const untitled = domain.addNote({
+      body: "sortnotetag entry 3",
+      category: "source",
+      person_ids: [person.id],
+    });
+    domain.addFact({
+      person_id: person.id,
+      type: "residence",
+      value: "Boston",
+      note_ids: [taggedCited.id],
+    });
+
+    const base = "/api/notes?category=source&contains=sortnotetag";
+    expect(idsOf((await get(`${base}&sort=newest`)).body)).toEqual([
+      untitled.id,
+      untagged.id,
+      taggedCited.id,
+    ]);
+    expect(idsOf((await get(`${base}&sort=oldest`)).body)).toEqual([
+      taggedCited.id,
+      untagged.id,
+      untitled.id,
+    ]);
+    expect(idsOf((await get(`${base}&sort=title`)).body)).toEqual([
+      untagged.id,
+      taggedCited.id,
+      untitled.id,
+    ]);
+    expect(idsOf((await get(`${base}&person_id=${person.id}`)).body)).toEqual([
+      untitled.id,
+      taggedCited.id,
+    ]);
+    expect(idsOf((await get(`${base}&untagged=true`)).body)).toEqual([
+      untagged.id,
+    ]);
+    expect(idsOf((await get(`${base}&cited=true`)).body)).toEqual([
+      taggedCited.id,
+    ]);
+    expect(idsOf((await get(`${base}&cited=false`)).body)).toEqual([
+      untitled.id,
+      untagged.id,
+    ]);
+  });
+
+  test("research briefs filter by untagged and sort by date or title", async () => {
+    const person = domain.createPerson({
+      first_name: "Rory",
+      last_name: "Sortbrief",
+    });
+    const first = domain.saveResearchBrief({
+      title: "Zeta question",
+      body: "sortbrieftag one",
+      person_ids: [person.id],
+    });
+    const second = domain.saveResearchBrief({
+      title: "Alpha question",
+      body: "sortbrieftag two",
+    });
+
+    const base = "/api/research-briefs?contains=sortbrieftag";
+    expect(idsOf((await get(`${base}&sort=newest`)).body)).toEqual([
+      second.id,
+      first.id,
+    ]);
+    expect(idsOf((await get(`${base}&sort=oldest`)).body)).toEqual([
+      first.id,
+      second.id,
+    ]);
+    expect(idsOf((await get(`${base}&sort=title`)).body)).toEqual([
+      second.id,
+      first.id,
+    ]);
+    expect(idsOf((await get(`${base}&untagged=true`)).body)).toEqual([
+      second.id,
+    ]);
+    expect(idsOf((await get(`${base}&person_id=${person.id}`)).body)).toEqual([
+      first.id,
+    ]);
+  });
+
+  test("people sort by surname, documented, recent and filter by presets", async () => {
+    const sparse = domain.createPerson({
+      first_name: "Zara",
+      last_name: "AardvarkSort",
+      created_by: "agent",
+    });
+    const documented = domain.createPerson({
+      first_name: "Aaron",
+      last_name: "ZebraSort",
+      birth_date: "1920",
+      created_by: "user",
+    });
+    domain.addFact({
+      person_id: documented.id,
+      type: "occupation",
+      value: "Tailor",
+    });
+    domain.addNote({
+      body: "Documented note",
+      person_ids: [documented.id],
+    });
+    const ids = `${sparse.id},${documented.id}`;
+
+    expect(
+      idsOf((await get(`/api/people?ids=${ids}&sort=surname`)).body),
+    ).toEqual([sparse.id, documented.id]);
+    expect(
+      idsOf((await get(`/api/people?ids=${ids}&sort=documented`)).body),
+    ).toEqual([documented.id, sparse.id]);
+    expect(
+      idsOf((await get(`/api/people?ids=${ids}&sort=recent`)).body),
+    ).toEqual([documented.id, sparse.id]);
+    expect(
+      idsOf((await get(`/api/people?ids=${ids}&filter=agent`)).body),
+    ).toEqual([sparse.id]);
+    expect(
+      idsOf((await get(`/api/people?ids=${ids}&filter=missing_dates`)).body),
+    ).toEqual([sparse.id]);
+    expect(
+      idsOf((await get(`/api/people?ids=${ids}&filter=sparse`)).body),
+    ).toEqual([sparse.id]);
+  });
+
   test("rejects page sizes and ids it can't use", async () => {
     for (const path of [
       "/api/people?limit=0",

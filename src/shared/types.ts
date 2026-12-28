@@ -27,7 +27,10 @@ export interface Page<T> {
   total: number;
 }
 
-export type PeopleSort = "name" | "birth";
+export type PeopleSort = "name" | "surname" | "birth" | "documented" | "recent";
+export type PeopleFilter = "agent" | "missing_dates" | "sparse";
+export type NoteSort = "newest" | "oldest" | "title";
+export type ResearchSort = "newest" | "oldest" | "title";
 
 export interface PersonSummary extends Person {
   aliases: string[];

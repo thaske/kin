@@ -1,6 +1,6 @@
 import { getDb } from "../db/database";
 import { foldText, searchWords } from "../shared/foldText";
-import type { Page, ResearchBrief } from "../shared/types";
+import type { Page, ResearchBrief, ResearchSort } from "../shared/types";
 import { excerpt } from "./notes";
 import { requirePerson } from "./people";
 import { requireText } from "./validation";
@@ -38,6 +38,8 @@ function toFtsPrefixQuery(raw: string): string | null {
 
 export interface ResearchBriefFilters {
   person_id?: number;
+  untagged?: boolean;
+  sort?: ResearchSort;
   q?: string;
   contains?: string;
 }
@@ -78,6 +80,12 @@ export function pageResearchBriefs(
     );
     params.push(filters.person_id);
   }
+  if (filters.untagged !== undefined) {
+    clauses.push(
+      "EXISTS (SELECT 1 FROM research_brief_people rbp WHERE rbp.brief_id = rb.id) = ?",
+    );
+    params.push(Number(!filters.untagged));
+  }
 
   const source = () => `FROM research_briefs rb
      ${fts ? "JOIN research_briefs_fts ON rb.id = research_briefs_fts.rowid" : ""}
@@ -91,7 +99,12 @@ export function pageResearchBriefs(
   }
 
   const from = source();
-  const order = `${fts ? "bm25(research_briefs_fts)," : ""} rb.updated_at DESC, rb.id DESC`;
+  const sortOrder: Record<ResearchSort, string> = {
+    newest: "rb.updated_at DESC, rb.id DESC",
+    oldest: "rb.updated_at ASC, rb.id ASC",
+    title: "LOWER(rb.title) ASC, rb.id DESC",
+  };
+  const order = `${fts ? "bm25(research_briefs_fts)," : ""} ${sortOrder[filters.sort ?? "newest"]}`;
 
   const items = db
     .query<ResearchBrief, (string | number)[]>(

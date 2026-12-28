@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import {
   FilePlus2,
   Paperclip,
@@ -7,12 +7,24 @@ import {
   Search,
   Sparkles,
   Trash2,
+  User,
+  X,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { formatDate } from "../../shared/dates";
-import type { InboxNote, ResearchBrief } from "../../shared/types";
-import { api, isNotFound, type NoteQuery } from "../api";
+import type {
+  InboxNote,
+  NoteSort,
+  ResearchBrief,
+  ResearchSort,
+} from "../../shared/types";
+import {
+  api,
+  isNotFound,
+  type NoteQuery,
+  type ResearchBriefQuery,
+} from "../api";
 import { FactDialog } from "../components/FactDialog";
 import { FormActions } from "../components/FormActions";
 import { NoteAttachments } from "../components/NoteAttachments";
@@ -20,9 +32,11 @@ import { NoteBody } from "../components/NoteBody";
 import { NoteCategoryLabel } from "../components/NoteDetails";
 import { NoteDialog } from "../components/NoteDialog";
 import { NotePreview } from "../components/NotePreview";
-import { PersonPicker } from "../components/PersonSearch";
+import { PersonPicker, PersonSearch } from "../components/PersonSearch";
+import { Dropdown } from "../components/ui/Dropdown";
 import { LoadMore } from "../components/ui/LoadMore";
 import {
+  Avatar,
   Button,
   Dialog,
   ErrorAlert,
@@ -34,15 +48,179 @@ import {
 } from "../components/ui/primitives";
 import { type MoreItems, usePagedList } from "../lib/lazyList";
 import { INLINE_ERROR } from "../lib/queryClient";
-import { cn, sourceBeyondTitle } from "../lib/utils";
+import { cn, fullName, sourceBeyondTitle } from "../lib/utils";
 
 type NotesTab = "memory" | "source" | "research";
+type NoteStatusFilter = "all" | "untagged" | "uncited" | "cited" | "attached";
+type ResearchStatusFilter = "all" | "untagged";
 
 const TABS: { value: NotesTab; label: string }[] = [
   { value: "memory", label: "Memories" },
   { value: "source", label: "Sources" },
   { value: "research", label: "Research" },
 ];
+
+const MONTH_FORMAT = new Intl.DateTimeFormat(undefined, {
+  month: "long",
+  year: "numeric",
+});
+
+function parseTimestamp(raw: string): Date {
+  return new Date(`${raw.replace(" ", "T")}Z`);
+}
+
+/** Human bucket for a timestamp, for quiet headings in date-sorted lists. */
+function timeBucket(raw: string, now = new Date()): string {
+  const date = parseTimestamp(raw);
+  if (Number.isNaN(date.getTime())) return "Earlier";
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  );
+  if (date >= startOfToday) return "Today";
+  const weekAgo = new Date(startOfToday);
+  weekAgo.setDate(weekAgo.getDate() - 6);
+  if (date >= weekAgo) return "This week";
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  if (date >= startOfMonth) return "This month";
+  return MONTH_FORMAT.format(date);
+}
+
+function groupByBucket<T>(
+  items: T[],
+  getLabel: (item: T) => string,
+): { label: string; items: T[] }[] {
+  const groups: { label: string; items: T[] }[] = [];
+  for (const item of items) {
+    const label = getLabel(item);
+    const last = groups.at(-1);
+    if (last?.label === label) last.items.push(item);
+    else groups.push({ label, items: [item] });
+  }
+  return groups;
+}
+
+function parsePositiveInt(raw: string | null): number | null {
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+function PersonFilterControl({
+  personId,
+  onChange,
+}: {
+  personId: number | null;
+  onChange: (id: number | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const { data } = useQuery({
+    queryKey: ["people", "ids", personId ? [personId] : []],
+    queryFn: ({ signal }) =>
+      api.listPeople({ ids: [personId as number] }, signal),
+    enabled: personId !== null,
+    placeholderData: keepPreviousData,
+  });
+  const person = data?.items[0] ?? null;
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(e: MouseEvent) {
+      if (!containerRef.current?.contains(e.target as Node)) setOpen(false);
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={containerRef} className="relative shrink-0">
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-pressed={personId !== null}
+        aria-expanded={open}
+        title={person ? `Filtered by ${fullName(person)}` : "Filter by person"}
+        onClick={() => setOpen((v) => !v)}
+        className={personId !== null ? "bg-leaf-wash text-leaf" : ""}
+      >
+        <User className="h-4 w-4" />
+      </Button>
+      {open ? (
+        <>
+          <div
+            aria-hidden="true"
+            onClick={() => setOpen(false)}
+            className="fixed inset-0 z-40 bg-black/35 backdrop-blur-[1px] sm:hidden"
+          />
+          <div className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-t border-line bg-surface p-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:z-30 sm:mt-1.5 sm:w-72 sm:rounded-xl sm:border sm:border-line-strong sm:p-2 sm:shadow-lg">
+            <div className="mb-2 flex items-center justify-between sm:hidden">
+              <span className="text-xs font-semibold text-ink-subtle">
+                Filter by person
+              </span>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close"
+                className="-mr-1 flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-ink-subtle hover:bg-hover hover:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <PersonSearch
+              autoFocus
+              placeholder="Filter by person..."
+              onPick={(picked) => {
+                onChange(picked.id);
+                setOpen(false);
+              }}
+            />
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function ActivePersonChip({
+  personId,
+  onClear,
+}: {
+  personId: number;
+  onClear: () => void;
+}) {
+  const { data } = useQuery({
+    queryKey: ["people", "ids", [personId]],
+    queryFn: ({ signal }) => api.listPeople({ ids: [personId] }, signal),
+    placeholderData: keepPreviousData,
+  });
+  const person = data?.items[0];
+  if (!person) return null;
+  return (
+    <div className="mb-2 flex items-center">
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-leaf-wash py-0.5 pl-1 pr-2 text-xs font-medium text-leaf-dark">
+        <Avatar person={person} size="sm" className="h-5 w-5" />
+        <span className="max-w-48 truncate">{fullName(person)}</span>
+        <button
+          type="button"
+          aria-label={`Clear ${fullName(person)} filter`}
+          onClick={onClear}
+          className="cursor-pointer rounded-full p-0.5 text-leaf-dark/70 hover:bg-leaf/15 hover:text-leaf-dark"
+        >
+          <X className="h-3 w-3" />
+        </button>
+      </span>
+    </div>
+  );
+}
 
 function parseTaggedIds(raw?: string | null): number[] {
   if (!raw) return [];
@@ -299,10 +477,19 @@ function ResearchDetailPane({
   );
 }
 
+function TimeGroupHeader({ label }: { label: string }) {
+  return (
+    <div className="sticky top-0 z-10 mb-1.5 border-b border-line-soft bg-surface/95 px-2.5 pb-1.5 pt-1 text-xs font-semibold tracking-wide text-ink-muted backdrop-blur-xs">
+      {label}
+    </div>
+  );
+}
+
 function NoteList({
   notes,
   more,
   selectedId,
+  grouped,
   emptyMessage,
   onSelect,
   onAddNote,
@@ -310,6 +497,7 @@ function NoteList({
   notes: InboxNote[];
   more: MoreItems;
   selectedId: number | null;
+  grouped: boolean;
   emptyMessage: string;
   onSelect: (id: number) => void;
   onAddNote: () => void;
@@ -330,37 +518,49 @@ function NoteList({
       </div>
     );
   }
+  const now = new Date();
+  const groups = grouped
+    ? groupByBucket(notes, (note) => timeBucket(note.created_at, now))
+    : [{ label: "", items: notes }];
+
   return (
-    <div className="-mx-2.5 max-h-[72vh] space-y-1 overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1 lg:pb-10">
-      {notes.map((note) => {
-        const active = note.id === selectedId;
-        return (
-          <button
-            key={note.id}
-            type="button"
-            onClick={() => onSelect(note.id)}
-            className={cn(
-              "block w-full cursor-pointer rounded-lg px-2.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-leaf",
-              active ? "bg-leaf-wash" : "hover:bg-hover",
-            )}
-          >
-            <h3 className="text-sm font-medium text-ink line-clamp-1">
-              {note.title || `Note #${note.id}`}
-            </h3>
-            <p className="mt-0.5 text-xs leading-relaxed text-ink-muted line-clamp-2 [overflow-wrap:anywhere]">
-              <NotePreview text={note.body} />
-            </p>
-            <div className="mt-1 flex items-center gap-3 text-xs text-ink-subtle">
-              <span className="min-w-0 truncate">
-                {note.tagged_people || "Untagged"}
-              </span>
-              {note.attachments.length ? (
-                <Paperclip className="h-3 w-3 shrink-0" />
-              ) : null}
-            </div>
-          </button>
-        );
-      })}
+    <div className="-mx-2.5 max-h-[72vh] overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1 lg:pb-10">
+      {groups.map((group) => (
+        <section key={group.label} className="mt-5 first:mt-0">
+          {group.label ? <TimeGroupHeader label={group.label} /> : null}
+          <div className="space-y-1">
+            {group.items.map((note) => {
+              const active = note.id === selectedId;
+              return (
+                <button
+                  key={note.id}
+                  type="button"
+                  onClick={() => onSelect(note.id)}
+                  className={cn(
+                    "block w-full cursor-pointer rounded-lg px-2.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-leaf",
+                    active ? "bg-leaf-wash" : "hover:bg-hover",
+                  )}
+                >
+                  <h3 className="text-sm font-medium text-ink line-clamp-1">
+                    {note.title || `Note #${note.id}`}
+                  </h3>
+                  <p className="mt-0.5 text-xs leading-relaxed text-ink-muted line-clamp-2 [overflow-wrap:anywhere]">
+                    <NotePreview text={note.body} />
+                  </p>
+                  <div className="mt-1 flex items-center gap-3 text-xs text-ink-subtle">
+                    <span className="min-w-0 truncate">
+                      {note.tagged_people || "Untagged"}
+                    </span>
+                    {note.attachments.length ? (
+                      <Paperclip className="h-3 w-3 shrink-0" />
+                    ) : null}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ))}
       <LoadMore more={more} />
     </div>
   );
@@ -370,6 +570,7 @@ function ResearchList({
   briefs,
   more,
   selectedId,
+  grouped,
   emptyMessage,
   onSelect,
   onAddBrief,
@@ -377,6 +578,7 @@ function ResearchList({
   briefs: ResearchBrief[];
   more: MoreItems;
   selectedId: number | null;
+  grouped: boolean;
   emptyMessage: string;
   onSelect: (id: number) => void;
   onAddBrief: () => void;
@@ -397,34 +599,46 @@ function ResearchList({
       </div>
     );
   }
+  const now = new Date();
+  const groups = grouped
+    ? groupByBucket(briefs, (brief) => timeBucket(brief.updated_at, now))
+    : [{ label: "", items: briefs }];
+
   return (
-    <div className="-mx-2.5 max-h-[72vh] space-y-1 overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1 lg:pb-10">
-      {briefs.map((brief) => {
-        const active = brief.id === selectedId;
-        return (
-          <button
-            key={brief.id}
-            type="button"
-            onClick={() => onSelect(brief.id)}
-            className={cn(
-              "block w-full cursor-pointer rounded-lg px-2.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-leaf",
-              active ? "bg-leaf-wash" : "hover:bg-hover",
-            )}
-          >
-            <h3 className="text-sm font-medium text-ink line-clamp-1">
-              {brief.title}
-            </h3>
-            <p className="mt-0.5 text-xs leading-relaxed text-ink-muted line-clamp-2 [overflow-wrap:anywhere]">
-              <NotePreview text={brief.body} />
-            </p>
-            {brief.tagged_people ? (
-              <div className="mt-1 text-xs text-ink-subtle truncate">
-                {brief.tagged_people}
-              </div>
-            ) : null}
-          </button>
-        );
-      })}
+    <div className="-mx-2.5 max-h-[72vh] overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1 lg:pb-10">
+      {groups.map((group) => (
+        <section key={group.label} className="mt-5 first:mt-0">
+          {group.label ? <TimeGroupHeader label={group.label} /> : null}
+          <div className="space-y-1">
+            {group.items.map((brief) => {
+              const active = brief.id === selectedId;
+              return (
+                <button
+                  key={brief.id}
+                  type="button"
+                  onClick={() => onSelect(brief.id)}
+                  className={cn(
+                    "block w-full cursor-pointer rounded-lg px-2.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-leaf",
+                    active ? "bg-leaf-wash" : "hover:bg-hover",
+                  )}
+                >
+                  <h3 className="text-sm font-medium text-ink line-clamp-1">
+                    {brief.title}
+                  </h3>
+                  <p className="mt-0.5 text-xs leading-relaxed text-ink-muted line-clamp-2 [overflow-wrap:anywhere]">
+                    <NotePreview text={brief.body} />
+                  </p>
+                  {brief.tagged_people ? (
+                    <div className="mt-1 text-xs text-ink-subtle truncate">
+                      {brief.tagged_people}
+                    </div>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ))}
       <LoadMore more={more} />
     </div>
   );
@@ -436,11 +650,17 @@ function useNoteSelection(list: {
   narrowed: boolean;
 }) {
   const [params, setParams] = useSearchParams();
-  const requested = Number(params.get("note"));
-  const selectedId =
-    Number.isSafeInteger(requested) && requested > 0 ? requested : null;
+  const selectedId = parsePositiveInt(params.get("note"));
   const setSelectedId = (id: number | null) =>
-    setParams(id ? { note: String(id) } : {}, { replace: true });
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (id) next.set("note", String(id));
+        else next.delete("note");
+        return next;
+      },
+      { replace: true },
+    );
 
   const listed = list.items.find((note) => note.id === selectedId);
   const { data: unlisted, error } = useQuery({
@@ -491,6 +711,7 @@ function NotesListSection({
   notes,
   more,
   selectedId,
+  grouped,
   emptyMessage,
   onSelect,
   onAddNote,
@@ -503,6 +724,7 @@ function NotesListSection({
   notes: InboxNote[];
   more: MoreItems;
   selectedId: number | null;
+  grouped: boolean;
   emptyMessage: string;
   onSelect: (id: number) => void;
   onAddNote: () => void;
@@ -521,6 +743,7 @@ function NotesListSection({
       notes={notes}
       more={more}
       selectedId={selectedId}
+      grouped={grouped}
       emptyMessage={emptyMessage}
       onSelect={onSelect}
       onAddNote={onAddNote}
@@ -528,26 +751,170 @@ function NotesListSection({
   );
 }
 
+function ListToolbar({
+  query,
+  placeholder,
+  searchLabel,
+  personId,
+  filterValue,
+  filterLabel,
+  filterOptions,
+  sortValue,
+  sortLabel,
+  sortOptions,
+  total,
+  onQueryChange,
+  onPersonChange,
+  onFilterChange,
+  onSortChange,
+}: {
+  query: string;
+  placeholder: string;
+  searchLabel: string;
+  personId: number | null;
+  filterValue: string;
+  filterLabel: string;
+  filterOptions: { value: string; label: string }[];
+  sortValue: string;
+  sortLabel: string;
+  sortOptions: { value: string; label: string }[];
+  total?: number;
+  onQueryChange: (value: string) => void;
+  onPersonChange: (id: number | null) => void;
+  onFilterChange: (value: string) => void;
+  onSortChange: (value: string) => void;
+}) {
+  return (
+    <>
+      <div className="mb-2 flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-faint" />
+          <Input
+            value={query}
+            onChange={(e) => onQueryChange(e.target.value)}
+            aria-label={searchLabel}
+            placeholder={placeholder}
+            className="pl-9"
+          />
+        </div>
+        <PersonFilterControl personId={personId} onChange={onPersonChange} />
+      </div>
+
+      {personId !== null ? (
+        <ActivePersonChip
+          personId={personId}
+          onClear={() => onPersonChange(null)}
+        />
+      ) : null}
+
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="-ml-2 flex items-center gap-1">
+          <Dropdown
+            value={filterValue}
+            options={filterOptions}
+            onChange={onFilterChange}
+            label={filterLabel}
+            size="sm"
+            active={filterValue !== "all"}
+          />
+          <Dropdown
+            value={sortValue}
+            options={sortOptions}
+            onChange={onSortChange}
+            label={sortLabel}
+            size="sm"
+          />
+        </div>
+        {total !== undefined ? (
+          <span className="text-xs tabular-nums text-ink-subtle">{total}</span>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+const NOTE_SORT_OPTIONS = [
+  { value: "newest", label: "Newest" },
+  { value: "oldest", label: "Oldest" },
+  { value: "title", label: "Title A–Z" },
+];
+
+const RESEARCH_SORT_OPTIONS = [
+  { value: "newest", label: "Recently updated" },
+  { value: "oldest", label: "Oldest" },
+  { value: "title", label: "Title A–Z" },
+];
+
+const RESEARCH_FILTER_OPTIONS = [
+  { value: "all", label: "All" },
+  { value: "untagged", label: "Untagged" },
+];
+
+function noteFilterOptions(tab: "memory" | "source") {
+  const base = [
+    { value: "all", label: "All" },
+    { value: "untagged", label: "Untagged" },
+    { value: "uncited", label: "Uncited" },
+    { value: "cited", label: "Cited" },
+  ];
+  return tab === "source"
+    ? [...base, { value: "attached", label: "With files" }]
+    : base;
+}
+
+function buildNoteQuery(
+  tab: "memory" | "source",
+  personId: number | null,
+  statusFilter: NoteStatusFilter,
+  sort: NoteSort,
+  query: string,
+): NoteQuery {
+  return {
+    category: tab,
+    person_id: personId ?? undefined,
+    has_attachment: statusFilter === "attached" ? true : undefined,
+    untagged: statusFilter === "untagged" ? true : undefined,
+    cited:
+      statusFilter === "cited"
+        ? true
+        : statusFilter === "uncited"
+          ? false
+          : undefined,
+    sort,
+    contains: query.trim(),
+  };
+}
+
 function NotesTabView({
   tab,
   query,
+  personId,
+  statusFilter,
+  sort,
   onQueryChange,
+  onPersonChange,
+  onStatusFilterChange,
+  onSortChange,
   onAddNote,
 }: {
   tab: "memory" | "source";
   query: string;
+  personId: number | null;
+  statusFilter: NoteStatusFilter;
+  sort: NoteSort;
   onQueryChange: (value: string) => void;
+  onPersonChange: (id: number | null) => void;
+  onStatusFilterChange: (value: NoteStatusFilter) => void;
+  onSortChange: (value: NoteSort) => void;
   onAddNote: () => void;
 }) {
-  const [attachedOnly, setAttachedOnly] = useState(false);
   const [editingNote, setEditingNote] = useState<InboxNote | null>(null);
   const [promotingNote, setPromotingNote] = useState<InboxNote | null>(null);
 
-  const filters: NoteQuery = {
-    category: tab,
-    has_attachment: tab === "source" && attachedOnly ? true : undefined,
-    contains: query.trim(),
-  };
+  const filters = buildNoteQuery(tab, personId, statusFilter, sort, query);
+  const narrowed = Boolean(
+    query.trim() || personId !== null || statusFilter !== "all",
+  );
 
   const { items, page, isPending, error, refetch, more } = usePagedList({
     queryKey: ["notes", "list", filters],
@@ -563,7 +930,7 @@ function NotesTabView({
   } = useNoteSelection({
     items,
     loaded: page !== undefined,
-    narrowed: Boolean(query.trim() || attachedOnly),
+    narrowed,
   });
 
   const tagsMutation = useMutation({
@@ -576,39 +943,28 @@ function NotesTabView({
     onSuccess: () => setSelectedId(null),
   });
 
-  const emptyMessage = emptyNotesMessage(
-    tab,
-    Boolean(query.trim() || attachedOnly),
-  );
-
   return (
     <>
       <title>{`${selectedNote?.title || "Notes"} - kin`}</title>
       <div className="min-w-0 lg:col-span-5 lg:flex lg:min-h-0 lg:flex-col">
-        <div className="mb-3 flex items-center gap-3">
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-faint" />
-            <Input
-              value={query}
-              onChange={(e) => onQueryChange(e.target.value)}
-              aria-label="Search notes"
-              placeholder="Search notes..."
-              className="pl-9"
-            />
-          </div>
-          {tab === "source" ? (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-pressed={attachedOnly}
-              title="Only sources with attachments"
-              onClick={() => setAttachedOnly(!attachedOnly)}
-              className={attachedOnly ? "bg-leaf-wash text-leaf" : ""}
-            >
-              <Paperclip className="h-4 w-4" />
-            </Button>
-          ) : null}
-        </div>
+        <ListToolbar
+          query={query}
+          placeholder="Search notes..."
+          searchLabel="Search notes"
+          personId={personId}
+          filterValue={statusFilter}
+          filterLabel="Filter notes"
+          filterOptions={noteFilterOptions(tab)}
+          sortValue={sort}
+          sortLabel="Sort notes"
+          sortOptions={NOTE_SORT_OPTIONS}
+          total={page?.total}
+          onQueryChange={onQueryChange}
+          onPersonChange={onPersonChange}
+          onFilterChange={(v) => onStatusFilterChange(v as NoteStatusFilter)}
+          onSortChange={(v) => onSortChange(v as NoteSort)}
+        />
+
         <NotesListSection
           error={error}
           hasPage={Boolean(page)}
@@ -618,7 +974,8 @@ function NotesTabView({
           notes={items}
           more={more}
           selectedId={selectedNote?.id ?? null}
-          emptyMessage={emptyMessage}
+          grouped={sort !== "title"}
+          emptyMessage={emptyNotesMessage(tab, narrowed)}
           onSelect={setSelectedId}
           onAddNote={onAddNote}
         />
@@ -659,24 +1016,108 @@ function NotesTabView({
   );
 }
 
+function ResearchListSection({
+  error,
+  hasPage,
+  isPending,
+  onRetry,
+  listKey,
+  briefs,
+  more,
+  selectedId,
+  grouped,
+  narrowed,
+  onSelect,
+  onAddBrief,
+}: {
+  error: Error | null;
+  hasPage: boolean;
+  isPending: boolean;
+  onRetry: () => void;
+  listKey: string;
+  briefs: ResearchBrief[];
+  more: MoreItems;
+  selectedId: number | null;
+  grouped: boolean;
+  narrowed: boolean;
+  onSelect: (id: number) => void;
+  onAddBrief: () => void;
+}) {
+  if (error && !hasPage) return <LoadError error={error} onRetry={onRetry} />;
+  if (isPending) {
+    return (
+      <div className="py-10 text-center text-sm text-ink-subtle">
+        Loading research briefs...
+      </div>
+    );
+  }
+  return (
+    <ResearchList
+      key={listKey}
+      briefs={briefs}
+      more={more}
+      selectedId={selectedId}
+      grouped={grouped}
+      emptyMessage={
+        narrowed ? "No matching research briefs." : "No research briefs yet."
+      }
+      onSelect={onSelect}
+      onAddBrief={onAddBrief}
+    />
+  );
+}
+
 function ResearchTabView({
   query,
+  personId,
+  statusFilter,
+  sort,
   onQueryChange,
+  onPersonChange,
+  onStatusFilterChange,
+  onSortChange,
   onEditBrief,
   onAddBrief,
 }: {
   query: string;
+  personId: number | null;
+  statusFilter: ResearchStatusFilter;
+  sort: ResearchSort;
   onQueryChange: (value: string) => void;
+  onPersonChange: (id: number | null) => void;
+  onStatusFilterChange: (value: ResearchStatusFilter) => void;
+  onSortChange: (value: ResearchSort) => void;
   onEditBrief: (brief: ResearchBrief) => void;
   onAddBrief: () => void;
 }) {
-  const [selectedBriefId, setSelectedBriefId] = useState<number | null>(null);
+  const [params, setParams] = useSearchParams();
+  const selectedBriefId = parsePositiveInt(params.get("brief"));
+  const setSelectedBriefId = (id: number | null) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (id) next.set("brief", String(id));
+        else next.delete("brief");
+        return next;
+      },
+      { replace: true },
+    );
+
   const trimmed = query.trim();
+  const filters: ResearchBriefQuery = {
+    person_id: personId ?? undefined,
+    untagged: statusFilter === "untagged" ? true : undefined,
+    sort,
+    contains: trimmed,
+  };
+  const narrowed = Boolean(
+    trimmed || personId !== null || statusFilter !== "all",
+  );
 
   const { items, page, isPending, error, refetch, more } = usePagedList({
-    queryKey: ["research-briefs", "list", trimmed],
+    queryKey: ["research-briefs", "list", filters],
     fetchPage: (range, signal) =>
-      api.listResearchBriefs({ contains: trimmed, ...range }, signal),
+      api.listResearchBriefs({ ...filters, ...range }, signal),
     idOf: (brief) => brief.id,
   });
 
@@ -701,39 +1142,40 @@ function ResearchTabView({
     <>
       <title>{`${selectedBrief?.title || "Research"} - kin`}</title>
       <div className="min-w-0 lg:col-span-5 lg:flex lg:min-h-0 lg:flex-col">
-        <div className="mb-3 flex items-center gap-3">
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-faint" />
-            <Input
-              value={query}
-              onChange={(e) => onQueryChange(e.target.value)}
-              aria-label="Search research briefs"
-              placeholder="Search research..."
-              className="pl-9"
-            />
-          </div>
-        </div>
-        {error && !page ? (
-          <LoadError error={error} onRetry={refetch} />
-        ) : isPending ? (
-          <div className="py-10 text-center text-sm text-ink-subtle">
-            Loading research briefs...
-          </div>
-        ) : (
-          <ResearchList
-            key={trimmed}
-            briefs={items}
-            more={more}
-            selectedId={selectedBrief?.id ?? null}
-            emptyMessage={
-              trimmed
-                ? "No matching research briefs."
-                : "No research briefs yet."
-            }
-            onSelect={setSelectedBriefId}
-            onAddBrief={onAddBrief}
-          />
-        )}
+        <ListToolbar
+          query={query}
+          placeholder="Search research..."
+          searchLabel="Search research briefs"
+          personId={personId}
+          filterValue={statusFilter}
+          filterLabel="Filter research briefs"
+          filterOptions={RESEARCH_FILTER_OPTIONS}
+          sortValue={sort}
+          sortLabel="Sort research briefs"
+          sortOptions={RESEARCH_SORT_OPTIONS}
+          total={page?.total}
+          onQueryChange={onQueryChange}
+          onPersonChange={onPersonChange}
+          onFilterChange={(v) =>
+            onStatusFilterChange(v as ResearchStatusFilter)
+          }
+          onSortChange={(v) => onSortChange(v as ResearchSort)}
+        />
+
+        <ResearchListSection
+          error={error}
+          hasPage={Boolean(page)}
+          isPending={isPending}
+          onRetry={refetch}
+          listKey={JSON.stringify(filters)}
+          briefs={items}
+          more={more}
+          selectedId={selectedBrief?.id ?? null}
+          grouped={sort !== "title"}
+          narrowed={narrowed}
+          onSelect={setSelectedBriefId}
+          onAddBrief={onAddBrief}
+        />
       </div>
 
       <div className="min-w-0 lg:col-span-7 lg:min-h-0">
@@ -753,14 +1195,104 @@ function ResearchTabView({
   );
 }
 
+const VALID_TABS = new Set<NotesTab>(["memory", "source", "research"]);
+const VALID_NOTE_FILTERS = new Set<NoteStatusFilter>([
+  "all",
+  "untagged",
+  "uncited",
+  "cited",
+  "attached",
+]);
+const VALID_SORTS = new Set<NoteSort>(["newest", "oldest", "title"]);
+
+function parseInboxParams(params: URLSearchParams) {
+  const rawTab = params.get("tab") as NotesTab | null;
+  const tab: NotesTab = rawTab && VALID_TABS.has(rawTab) ? rawTab : "memory";
+  const rawFilter = params.get("filter") as NoteStatusFilter | null;
+  const noteFilter: NoteStatusFilter =
+    rawFilter &&
+    VALID_NOTE_FILTERS.has(rawFilter) &&
+    (rawFilter !== "attached" || tab === "source")
+      ? rawFilter
+      : "all";
+  const researchFilter: ResearchStatusFilter =
+    rawFilter === "untagged" ? "untagged" : "all";
+  const rawSort = params.get("sort") as NoteSort | null;
+  const sort: NoteSort =
+    rawSort && VALID_SORTS.has(rawSort) ? rawSort : "newest";
+  return {
+    tab,
+    query: params.get("q") ?? "",
+    personId: parsePositiveInt(params.get("person")),
+    rawFilter,
+    noteFilter,
+    researchFilter,
+    sort,
+  };
+}
+
+function carryFilterToTab(
+  current: NoteStatusFilter,
+  nextTab: NotesTab,
+): string | null {
+  if (current === "all") return null;
+  if (nextTab === "research") return current === "untagged" ? "untagged" : null;
+  if (current === "attached" && nextTab !== "source") return null;
+  return current;
+}
+
 export function InboxPage() {
-  const [tab, setTab] = useState<NotesTab>("memory");
-  const [query, setQuery] = useState("");
+  const [params, setParams] = useSearchParams();
   const [addNoteOpen, setAddNoteOpen] = useState(false);
   const [briefDialog, setBriefDialog] = useState<ResearchBrief | "new" | null>(
     null,
   );
+  const { tab, query, personId, rawFilter, noteFilter, researchFilter, sort } =
+    parseInboxParams(params);
   const isResearch = tab === "research";
+
+  function updateParams(
+    changes: Record<string, string | null>,
+    replace = true,
+  ) {
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        for (const [k, v] of Object.entries(changes)) {
+          if (!v) next.delete(k);
+          else next.set(k, v);
+        }
+        return next;
+      },
+      { replace },
+    );
+  }
+
+  function handleTabChange(nextTab: NotesTab) {
+    updateParams(
+      {
+        tab: nextTab === "memory" ? null : nextTab,
+        filter: carryFilterToTab(noteFilter, nextTab),
+        note: null,
+        brief: null,
+      },
+      false,
+    );
+  }
+
+  function handlePersonChange(id: number | null) {
+    updateParams({
+      person: id ? String(id) : null,
+      filter: id && rawFilter === "untagged" ? null : rawFilter,
+    });
+  }
+
+  function handleFilterChange(value: NoteStatusFilter | ResearchStatusFilter) {
+    updateParams({
+      filter: value === "all" ? null : value,
+      person: value === "untagged" ? null : personId ? String(personId) : null,
+    });
+  }
 
   return (
     <div className="lg:-mb-16 lg:flex lg:h-[calc(100dvh-57px)] lg:min-h-[32rem] lg:flex-col">
@@ -787,7 +1319,7 @@ export function InboxPage() {
                 key={item.value}
                 type="button"
                 aria-pressed={tab === item.value}
-                onClick={() => setTab(item.value)}
+                onClick={() => handleTabChange(item.value)}
                 className={cn(
                   "cursor-pointer whitespace-nowrap border-b-2 py-3 text-sm font-medium transition-colors",
                   tab === item.value
@@ -807,7 +1339,15 @@ export function InboxPage() {
           {isResearch ? (
             <ResearchTabView
               query={query}
-              onQueryChange={setQuery}
+              personId={personId}
+              statusFilter={researchFilter}
+              sort={sort}
+              onQueryChange={(q) => updateParams({ q: q || null })}
+              onPersonChange={handlePersonChange}
+              onStatusFilterChange={handleFilterChange}
+              onSortChange={(s) =>
+                updateParams({ sort: s === "newest" ? null : s })
+              }
               onEditBrief={setBriefDialog}
               onAddBrief={() => setBriefDialog("new")}
             />
@@ -815,7 +1355,15 @@ export function InboxPage() {
             <NotesTabView
               tab={tab}
               query={query}
-              onQueryChange={setQuery}
+              personId={personId}
+              statusFilter={noteFilter}
+              sort={sort}
+              onQueryChange={(q) => updateParams({ q: q || null })}
+              onPersonChange={handlePersonChange}
+              onStatusFilterChange={handleFilterChange}
+              onSortChange={(s) =>
+                updateParams({ sort: s === "newest" ? null : s })
+              }
               onAddNote={() => setAddNoteOpen(true)}
             />
           )}
@@ -826,6 +1374,7 @@ export function InboxPage() {
         open={addNoteOpen}
         onClose={() => setAddNoteOpen(false)}
         defaultCategory={tab === "source" ? "source" : "memory"}
+        defaultPersonId={personId ?? undefined}
       />
       {briefDialog !== null ? (
         <ResearchBriefDialog

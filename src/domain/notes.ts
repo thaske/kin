@@ -7,6 +7,7 @@ import {
   NOTE_CATEGORIES,
   type Note,
   type NoteCategory,
+  type NoteSort,
   type Page,
 } from "../shared/types";
 import { requirePerson } from "./people";
@@ -99,6 +100,9 @@ interface NoteFilters {
   category?: NoteCategory;
   person_id?: number;
   has_attachment?: boolean;
+  untagged?: boolean;
+  cited?: boolean;
+  sort?: NoteSort;
   /** Ranked search: words that begin with these. */
   q?: string;
   /** Every word, accents aside, anywhere in the note, its people or its file names. */
@@ -153,6 +157,18 @@ function noteConditions(filters: NoteFilters) {
     );
     params.push(Number(filters.has_attachment));
   }
+  if (filters.untagged !== undefined) {
+    clauses.push(
+      "EXISTS (SELECT 1 FROM note_people np WHERE np.note_id = n.id) = ?",
+    );
+    params.push(Number(!filters.untagged));
+  }
+  if (filters.cited !== undefined) {
+    clauses.push(
+      "(EXISTS (SELECT 1 FROM fact_notes fn WHERE fn.note_id = n.id) OR EXISTS (SELECT 1 FROM relationship_notes rn WHERE rn.note_id = n.id)) = ?",
+    );
+    params.push(Number(filters.cited));
+  }
   if (filters.exclude?.length) {
     clauses.push("n.id NOT IN (SELECT value FROM json_each(?))");
     params.push(JSON.stringify(filters.exclude));
@@ -167,7 +183,13 @@ function noteConditions(filters: NoteFilters) {
     params.push(JSON.stringify(ids));
   }
   const from = source();
-  const order = `${fts ? "bm25(notes_fts)," : ""} n.created_at DESC, n.id DESC`;
+  const sortOrder: Record<NoteSort, string> = {
+    newest: "n.created_at DESC, n.id DESC",
+    oldest: "n.created_at ASC, n.id ASC",
+    title:
+      "CASE WHEN TRIM(COALESCE(n.title, '')) = '' THEN 1 ELSE 0 END, LOWER(COALESCE(n.title, '')) ASC, n.id DESC",
+  };
+  const order = `${fts ? "bm25(notes_fts)," : ""} ${sortOrder[filters.sort ?? "newest"]}`;
   return { from, order, params };
 }
 

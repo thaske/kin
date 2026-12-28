@@ -96,17 +96,26 @@ export const pageSchema = z.object({
 
 export const peopleQuerySchema = pageSchema.extend({
   q: z.string().optional(),
-  sort: z.enum(["name", "birth"]).optional(),
+  sort: z.enum(["name", "surname", "birth", "documented", "recent"]).optional(),
+  filter: z.enum(["agent", "missing_dates", "sparse"]).optional(),
   ids: idsParam,
   exclude: idsParam,
 });
 
+const boolParam = z
+  .enum(["true", "false"])
+  .transform((value) => value === "true")
+  .optional();
+
+const listSort = z.enum(["newest", "oldest", "title"]).optional();
+
 export const noteFilterSchema = z.object({
   category: noteCategory.optional(),
-  has_attachment: z
-    .enum(["true", "false"])
-    .transform((value) => value === "true")
-    .optional(),
+  person_id: idSchema.optional(),
+  has_attachment: boolParam,
+  untagged: boolParam,
+  cited: boolParam,
+  sort: listSort,
   contains: z.string().optional(),
   exclude: idsParam,
 });
@@ -131,6 +140,8 @@ export const tagPersonSchema = z.object({ person_id: idSchema });
 
 export const researchBriefFilterSchema = z.object({
   person_id: idSchema.optional(),
+  untagged: boolParam,
+  sort: listSort,
   contains: z.string().optional(),
 });
 export const saveResearchBriefSchema = z.object({

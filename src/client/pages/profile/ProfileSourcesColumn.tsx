@@ -1,18 +1,28 @@
 import { useMutation } from "@tanstack/react-query";
-import { ChevronRight, Link2, Link2Off, Pencil } from "lucide-react";
-import type { ReactNode } from "react";
+import { ChevronRight, Link2, Link2Off, Pencil, Search } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { Link } from "react-router-dom";
+import { foldText, searchWords } from "../../../shared/foldText";
 import type { FactWithNotes, Note, ResearchBrief } from "../../../shared/types";
 import { api } from "../../api";
 import { NoteAttachments } from "../../components/NoteAttachments";
 import { NoteBody } from "../../components/NoteBody";
 import { NoteCategoryLabel, NoteDetails } from "../../components/NoteDetails";
 import { LoadMore } from "../../components/ui/LoadMore";
-import { AddButton } from "../../components/ui/primitives";
+import { AddButton, Input } from "../../components/ui/primitives";
 import { ShowMore } from "../../components/ui/ShowMore";
 import { useLazyItems } from "../../lib/lazyList";
 import { useUndoableRemoval } from "../../lib/useUndoableRemoval";
 import { cn, formatFactType } from "../../lib/utils";
 import { ProfileSection } from "./ProfileSection";
+
+const COMPACT_THRESHOLD = 8;
+
+function matchesWords(text: string, words: string[]): boolean {
+  if (words.length === 0) return true;
+  const folded = foldText(text);
+  return words.every((word) => folded.includes(word));
+}
 
 const noteTitle = (note: Pick<Note, "id" | "title">) =>
   note.title || `Note #${note.id}`;
@@ -303,16 +313,67 @@ function NoteGroup({
   );
 }
 
-function ResearchDisclosure({ briefs }: { briefs: ResearchBrief[] }) {
+function CompactNoteList({
+  heading,
+  notes,
+  onEditNote,
+}: {
+  heading: string;
+  notes: Note[];
+  onEditNote: (note: Note) => void;
+}) {
+  const { items, more } = useLazyItems(notes);
+  if (notes.length === 0) return null;
+  return (
+    <div>
+      <h3 className="mb-1 text-xs font-semibold text-ink-subtle">
+        {heading} ({notes.length})
+      </h3>
+      <ul>
+        {items.map((note) => (
+          <li key={note.id} className="group flex items-start gap-1">
+            <details className="group/note min-w-0 flex-1">
+              <summary className="flex cursor-pointer list-none items-start gap-1.5 py-1 text-xs leading-5 text-ink-muted hover:text-ink group-open/note:text-ink [&::-webkit-details-marker]:hidden">
+                <ChevronRight className="mt-1 h-3 w-3 shrink-0 text-ink-faint transition-transform group-open/note:rotate-90" />
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  {noteTitle(note)}
+                </span>
+              </summary>
+              <div className="pb-3 pl-4.5">
+                <NoteContent note={note} full />
+              </div>
+            </details>
+            <div className="reveal-on-hover">
+              <EditNoteButton onEdit={() => onEditNote(note)} />
+            </div>
+          </li>
+        ))}
+      </ul>
+      <LoadMore more={more} />
+    </div>
+  );
+}
+
+function ResearchDisclosure({
+  briefs,
+  defaultOpen = false,
+}: {
+  briefs: ResearchBrief[];
+  defaultOpen?: boolean;
+}) {
+  const { items, more } = useLazyItems(briefs);
   if (briefs.length === 0) return null;
   return (
-    <details className="group/research pt-3 border-t border-line-soft">
+    <details
+      open={defaultOpen || undefined}
+      className="group/research pt-3 border-t border-line-soft"
+    >
       <summary className="flex cursor-pointer list-none items-center gap-1.5 py-1 text-xs font-medium leading-5 text-ink-subtle hover:text-ink [&::-webkit-details-marker]:hidden">
         <ChevronRight className="h-3 w-3 shrink-0 text-ink-faint transition-transform group-open/research:rotate-90" />
         Research ({briefs.length})
       </summary>
-      <div className="mt-2 space-y-3 pl-4.5">
-        {briefs.map((brief) => (
+      <div className="mt-2 space-y-2 pl-4.5">
+        {items.map((brief) => (
           <details key={brief.id} className="group/brief">
             <summary className="flex cursor-pointer list-none items-start gap-1.5 py-0.5 text-xs font-medium leading-5 text-ink-muted hover:text-ink group-open/brief:text-ink [&::-webkit-details-marker]:hidden">
               <ChevronRight className="mt-1 h-3 w-3 shrink-0 text-ink-faint transition-transform group-open/brief:rotate-90" />
@@ -325,35 +386,99 @@ function ResearchDisclosure({ briefs }: { briefs: ResearchBrief[] }) {
             </div>
           </details>
         ))}
+        <LoadMore more={more} />
       </div>
     </details>
   );
 }
 
-function AllSources({
-  notes,
-  researchBriefs,
-  citedNoteIds,
+function partitionSources(
+  notes: Note[],
+  researchBriefs: ResearchBrief[],
+  citedNoteIds: Set<number> | undefined,
+  words: string[],
+) {
+  const filtering = words.length > 0;
+  const visibleNotes = filtering
+    ? notes.filter((n) =>
+        matchesWords(
+          `${n.title ?? ""} ${n.body} ${n.source ?? ""} ${n.attachments.map((a) => a.original_name).join(" ")}`,
+          words,
+        ),
+      )
+    : notes;
+  const visibleBriefs = filtering
+    ? researchBriefs.filter((b) => matchesWords(`${b.title} ${b.body}`, words))
+    : researchBriefs;
+  const memories = visibleNotes.filter((n) => n.category === "memory");
+  const sources = visibleNotes.filter((n) => n.category !== "memory");
+  const citedSources = sources.filter((n) => citedNoteIds?.has(n.id));
+  const otherSources = sources.filter((n) => !citedNoteIds?.has(n.id));
+  return {
+    filtering,
+    empty: visibleNotes.length === 0 && visibleBriefs.length === 0,
+    memories,
+    citedSources,
+    otherSources,
+    visibleBriefs,
+  };
+}
+
+function SourcesFilterBar({
+  query,
+  personId,
+  onChange,
+}: {
+  query: string;
+  personId?: number;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <div className="relative min-w-0 flex-1">
+        <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-ink-faint" />
+        <Input
+          value={query}
+          onChange={(e) => onChange(e.target.value)}
+          aria-label="Filter notes and research"
+          placeholder="Filter notes & research..."
+          className="py-1.5 pl-8 text-xs"
+        />
+      </div>
+      {personId ? (
+        <Link
+          to={`/notes?tab=source&person=${personId}`}
+          className="shrink-0 text-xs font-medium text-leaf hover:underline"
+        >
+          Open in Notes
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+
+function SourcesGroups({
+  memories,
+  citedSources,
+  otherSources,
+  visibleBriefs,
+  filtering,
   onEditNote,
 }: {
-  notes: Note[];
-  researchBriefs: ResearchBrief[];
-  citedNoteIds?: Set<number>;
+  memories: Note[];
+  citedSources: Note[];
+  otherSources: Note[];
+  visibleBriefs: ResearchBrief[];
+  filtering: boolean;
   onEditNote: (note: Note) => void;
 }) {
-  if (notes.length === 0 && researchBriefs.length === 0) {
-    return <p className="text-xs text-ink-subtle">No notes yet.</p>;
-  }
-
-  const memories = notes.filter((n) => n.category === "memory");
-  const sources = notes
-    .filter((n) => n.category !== "memory")
-    .sort((a, b) => {
-      const aCited = citedNoteIds?.has(a.id) ? 1 : 0;
-      const bCited = citedNoteIds?.has(b.id) ? 1 : 0;
-      return bCited - aCited;
-    });
-  const showHeadings = memories.length > 0 && sources.length > 0;
+  const compactOther =
+    citedSources.length > 0 || otherSources.length > COMPACT_THRESHOLD;
+  const groupCount =
+    Number(memories.length > 0) +
+    Number(citedSources.length > 0) +
+    Number(otherSources.length > 0);
+  const showHeadings = groupCount > 1;
 
   return (
     <div className="space-y-5">
@@ -363,16 +488,91 @@ function AllSources({
         onEditNote={onEditNote}
       />
       <NoteGroup
-        heading={showHeadings ? "Sources" : undefined}
-        notes={sources}
+        heading={showHeadings ? "Cited sources" : undefined}
+        notes={citedSources}
         onEditNote={onEditNote}
       />
-      <ResearchDisclosure briefs={researchBriefs} />
+      {compactOther ? (
+        <CompactNoteList
+          heading={citedSources.length > 0 ? "Other sources" : "Sources"}
+          notes={otherSources}
+          onEditNote={onEditNote}
+        />
+      ) : (
+        <NoteGroup
+          heading={showHeadings ? "Sources" : undefined}
+          notes={otherSources}
+          onEditNote={onEditNote}
+        />
+      )}
+      <ResearchDisclosure
+        key={filtering ? "filtered" : "default"}
+        briefs={visibleBriefs}
+        defaultOpen={filtering}
+      />
+    </div>
+  );
+}
+
+function AllSources({
+  personId,
+  notes,
+  researchBriefs,
+  citedNoteIds,
+  onEditNote,
+}: {
+  personId?: number;
+  notes: Note[];
+  researchBriefs: ResearchBrief[];
+  citedNoteIds?: Set<number>;
+  onEditNote: (note: Note) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const totalCount = notes.length + researchBriefs.length;
+
+  if (totalCount === 0) {
+    return <p className="text-xs text-ink-subtle">No notes yet.</p>;
+  }
+
+  const {
+    filtering,
+    empty,
+    memories,
+    citedSources,
+    otherSources,
+    visibleBriefs,
+  } = partitionSources(notes, researchBriefs, citedNoteIds, searchWords(query));
+
+  return (
+    <div className="space-y-4">
+      {totalCount > COMPACT_THRESHOLD ? (
+        <SourcesFilterBar
+          query={query}
+          personId={personId}
+          onChange={setQuery}
+        />
+      ) : null}
+
+      {empty ? (
+        <p className="text-xs text-ink-subtle">
+          No notes or research matching &ldquo;{query.trim()}&rdquo;.
+        </p>
+      ) : (
+        <SourcesGroups
+          memories={memories}
+          citedSources={citedSources}
+          otherSources={otherSources}
+          visibleBriefs={visibleBriefs}
+          filtering={filtering}
+          onEditNote={onEditNote}
+        />
+      )}
     </div>
   );
 }
 
 export function ProfileSourcesColumn({
+  personId,
   notes,
   researchBriefs = [],
   citedNoteIds,
@@ -381,6 +581,7 @@ export function ProfileSourcesColumn({
   onAddNote,
   onEditNote,
 }: {
+  personId?: number;
   notes: Note[];
   researchBriefs?: ResearchBrief[];
   citedNoteIds?: Set<number>;
@@ -408,6 +609,7 @@ export function ProfileSourcesColumn({
         />
       ) : (
         <AllSources
+          personId={personId}
           notes={notes}
           researchBriefs={researchBriefs}
           citedNoteIds={citedNoteIds}

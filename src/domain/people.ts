@@ -5,6 +5,7 @@ import type {
   CreatedBy,
   Gender,
   Page,
+  PeopleFilter,
   PeopleSort,
   Person,
   PersonSummary,
@@ -73,13 +74,34 @@ const PEOPLE_ORDER: Record<
   (a: PersonSummary, b: PersonSummary) => number
 > = {
   name: (a, b) => compare(nameOf(a).trim(), nameOf(b).trim()),
+  surname: (a, b) => {
+    const aLast = a.last_name?.trim() ?? "";
+    const bLast = b.last_name?.trim() ?? "";
+    if (!aLast && bLast) return 1;
+    if (aLast && !bLast) return -1;
+    const byLast = compare(aLast, bLast);
+    return byLast || compare(a.first_name, b.first_name);
+  },
   birth: (a, b) => compare(a.birth_date ?? "9999", b.birth_date ?? "9999"),
+  documented: (a, b) =>
+    b.fact_count + b.note_count - (a.fact_count + a.note_count) ||
+    b.note_count - a.note_count ||
+    compare(nameOf(a).trim(), nameOf(b).trim()),
+  recent: (a, b) => b.id - a.id,
 };
+
+const PEOPLE_FILTER: Record<PeopleFilter, (person: PersonSummary) => boolean> =
+  {
+    agent: (person) => person.created_by === "agent",
+    missing_dates: (person) => !person.birth_date,
+    sparse: (person) => person.fact_count === 0 && person.note_count === 0,
+  };
 
 /** `everyone` counts the people there are before searching. */
 export function pagePeople({
   q,
   sort,
+  filter,
   ids,
   exclude = [],
   limit,
@@ -87,6 +109,7 @@ export function pagePeople({
 }: {
   q?: string;
   sort?: PeopleSort;
+  filter?: PeopleFilter;
   /** Only these people, and all of them: `limit` and `offset` don't apply. */
   ids?: number[];
   exclude?: number[];
@@ -95,9 +118,12 @@ export function pagePeople({
 }): Page<PersonSummary> & { everyone: number } {
   const all = listPeople();
   const query = cleanText(q);
+  const matchesFilter = filter ? PEOPLE_FILTER[filter] : null;
   const found = all.filter(
     (person) =>
-      (!ids || ids.includes(person.id)) && !exclude.includes(person.id),
+      (!ids || ids.includes(person.id)) &&
+      !exclude.includes(person.id) &&
+      (!matchesFilter || matchesFilter(person)),
   );
   if (sort) found.sort(PEOPLE_ORDER[sort]);
   // The closest matches come first; `sort` then only settles ties.

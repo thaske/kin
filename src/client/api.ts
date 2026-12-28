@@ -5,11 +5,13 @@ import type {
   InboxNote,
   Note,
   NoteCategory,
+  NoteSort,
   Page,
   ParentChildType,
   Partnership,
   PartnershipDetails,
   PartnershipType,
+  PeopleFilter,
   PeopleSort,
   Person,
   PersonProfile,
@@ -17,6 +19,7 @@ import type {
   RelationKind,
   RelationshipNoteInput,
   ResearchBrief,
+  ResearchSort,
   TreeData,
 } from "../shared/types";
 
@@ -74,6 +77,7 @@ export interface PageQuery {
 export interface PeopleQuery {
   q?: string;
   sort?: PeopleSort;
+  filter?: PeopleFilter;
   ids?: number[];
   exclude?: number[];
 }
@@ -81,13 +85,19 @@ export interface PeopleQuery {
 /** Empty values mean no filter. */
 export interface NoteQuery {
   category?: NoteCategory | "";
-  has_attachment?: true;
+  person_id?: number;
+  has_attachment?: boolean;
+  untagged?: boolean;
+  cited?: boolean;
+  sort?: NoteSort;
   contains?: string;
   exclude?: number[];
 }
 
 export interface ResearchBriefQuery {
   person_id?: number;
+  untagged?: boolean;
+  sort?: ResearchSort;
   contains?: string;
 }
 
