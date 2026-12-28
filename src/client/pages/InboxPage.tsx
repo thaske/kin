@@ -1040,6 +1040,15 @@ function NotesListSection({
   );
 }
 
+function formatListCount(
+  total: number | undefined,
+  singular: string,
+  plural: string,
+): string | null {
+  if (!total) return null;
+  return `${total} ${total === 1 ? singular : plural}`;
+}
+
 function ListToolbar({
   query,
   placeholder,
@@ -1051,7 +1060,7 @@ function ListToolbar({
   sortValue,
   sortLabel,
   sortOptions,
-  total,
+  countLabel,
   onQueryChange,
   onPersonChange,
   onFilterChange,
@@ -1067,7 +1076,7 @@ function ListToolbar({
   sortValue: string;
   sortLabel: string;
   sortOptions: { value: string; label: string }[];
-  total?: number;
+  countLabel?: string | null;
   onQueryChange: (value: string) => void;
   onPersonChange: (id: number | null) => void;
   onFilterChange: (value: string) => void;
@@ -1112,9 +1121,9 @@ function ListToolbar({
             size="sm"
           />
         </div>
-        {total !== undefined ? (
-          <span className="ml-auto text-xs tabular-nums text-ink-subtle">
-            {total}
+        {countLabel ? (
+          <span className="ml-auto whitespace-nowrap text-xs tabular-nums text-ink-subtle">
+            {countLabel}
           </span>
         ) : null}
       </div>
@@ -1264,7 +1273,11 @@ function NotesTabView({
               sortValue={sort}
               sortLabel="Sort notes"
               sortOptions={NOTE_SORT_OPTIONS}
-              total={page?.total}
+              countLabel={formatListCount(
+                page?.total,
+                tab === "memory" ? "memory" : "source",
+                tab === "memory" ? "memories" : "sources",
+              )}
               onQueryChange={onQueryChange}
               onPersonChange={onPersonChange}
               onFilterChange={(v) =>
@@ -1480,7 +1493,7 @@ function ResearchTabView({
               sortValue={sort}
               sortLabel="Sort research briefs"
               sortOptions={RESEARCH_SORT_OPTIONS}
-              total={page?.total}
+              countLabel={formatListCount(page?.total, "brief", "briefs")}
               onQueryChange={onQueryChange}
               onPersonChange={onPersonChange}
               onFilterChange={(v) =>

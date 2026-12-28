@@ -378,6 +378,18 @@ function PeopleEmptyState({
   );
 }
 
+function formatPeopleCount(
+  page: { total: number; everyone: number } | undefined,
+  narrowed: boolean,
+): string | null {
+  if (!page?.total) return null;
+  if (narrowed) {
+    const noun = page.everyone === 1 ? "person" : "people";
+    return `${page.total} of ${page.everyone} ${noun}`;
+  }
+  return `${page.total} ${page.total === 1 ? "person" : "people"}`;
+}
+
 export function PeoplePage() {
   const { addPerson, importGedcom } = useAppActions();
   const [params, setParams] = useSearchParams();
@@ -415,20 +427,14 @@ export function PeoplePage() {
     idOf: (person) => person.id,
   });
 
-  const countLabel =
-    page && narrowed ? `${page.total} of ${page.everyone}` : (page?.total ?? 0);
+  const countLabel = formatPeopleCount(page, narrowed);
 
   return (
     <>
       <title>People - kin</title>
       <div className="border-b border-line bg-page">
         <div className="mx-auto flex max-w-4xl flex-col gap-4 px-4 py-6 sm:px-6 md:flex-row md:items-center md:justify-between">
-          <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-ink">
-            People
-            <span className="text-sm font-normal tracking-normal tabular-nums text-ink-subtle">
-              {countLabel}
-            </span>
-          </h1>
+          <h1 className="text-2xl font-bold tracking-tight text-ink">People</h1>
 
           <div className="-ml-3 flex flex-wrap items-center md:-mr-3 md:ml-0">
             <Button
@@ -463,7 +469,7 @@ export function PeoplePage() {
       </div>
 
       <main className="mx-auto max-w-4xl px-4 pt-5 sm:px-6">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <div className="relative w-full sm:min-w-44 sm:max-w-72 sm:flex-1">
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-faint" />
             <Input
@@ -476,8 +482,8 @@ export function PeoplePage() {
           </div>
           <div
             className={cn(
-              "flex flex-wrap items-center gap-1 sm:ml-0 sm:shrink-0",
-              !filter && "-ml-2.5",
+              "flex flex-wrap items-center gap-1 sm:order-3 sm:ml-auto sm:shrink-0",
+              !filter && "max-sm:-ml-2.5",
             )}
           >
             <FilterSelect
@@ -492,6 +498,11 @@ export function PeoplePage() {
               searching={searching}
             />
           </div>
+          {countLabel ? (
+            <span className="ml-auto whitespace-nowrap text-xs tabular-nums text-ink-subtle sm:order-2 sm:ml-0">
+              {countLabel}
+            </span>
+          ) : null}
         </div>
 
         {error && !page ? (
