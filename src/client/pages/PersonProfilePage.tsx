@@ -202,7 +202,8 @@ export function PersonProfilePage() {
     queryFn: () => api.getPerson(key),
   });
 
-  if (!profile) {
+  // Someone deleted while open, as by an agent, would otherwise stay on screen.
+  if (!profile || isNotFound(error)) {
     return (
       <>
         <title>Person - kin</title>
@@ -246,8 +247,11 @@ function ProfileContent({ profile }: { profile: PersonProfile }) {
     },
   });
   const deletePersonMutation = useMutation({
-    mutationFn: () => api.deletePerson(profile.person.id),
-    onSuccess: () => navigate("/people"),
+    // Leaves before the refetch, which would flash "Person not found".
+    mutationFn: async () => {
+      await api.deletePerson(profile.person.id);
+      navigate("/people");
+    },
   });
 
   const selectedFact =

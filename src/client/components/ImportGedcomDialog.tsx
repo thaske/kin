@@ -107,6 +107,7 @@ function ImportForm({ onClose }: { onClose: () => void }) {
         <input
           ref={fileInputRef}
           type="file"
+          aria-label="GEDCOM file"
           accept=".ged,.zip,application/zip,text/plain"
           onChange={(e) => {
             setFile(e.target.files?.[0] ?? null);
