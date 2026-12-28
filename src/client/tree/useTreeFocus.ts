@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import type { TreeData } from "../../shared/types";
 import {
   createInitialTreeViewState,
@@ -23,6 +23,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
  */
 export function useTreeFocus(treeData: TreeData | undefined) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const [viewState, setViewState] = useState<TreeViewState | null>(null);
   const [backStack, setBackStack] = useState<number[]>([]);
   const [selection, setSelectedId] = useState<number | null>(null);
@@ -31,6 +32,7 @@ export function useTreeFocus(treeData: TreeData | undefined) {
   // The URL lags behind our own moves, so only a change in it is news.
   const seenUrlFocusRef = useRef<number | null>(null);
   const seenDefaultRef = useRef<number | null>(null);
+  const goingBackRef = useRef(false);
 
   const peopleById = useMemo(
     () => new Map((treeData?.people ?? []).map((p) => [p.id, p])),
@@ -80,16 +82,18 @@ export function useTreeFocus(treeData: TreeData | undefined) {
   useEffect(() => {
     if (!viewState || defaultFocusId === seenDefaultRef.current) return;
     seenDefaultRef.current = defaultFocusId;
+    // Bare URLs in the history now lead somewhere else.
+    setBackStack([]);
     if (!peopleById.has(viewState.focusId)) return;
     seenUrlFocusRef.current = urlFocus;
     syncUrl(viewState.focusId, true);
   }, [viewState, peopleById, defaultFocusId, urlFocus, syncUrl]);
 
-  // Drop people who no longer exist from focus and the back stack.
+  // Move off someone who no longer exists, and forget a way back through them.
   useEffect(() => {
     if (!treeData || !viewState) return;
     if (backStack.some((id) => !peopleById.has(id))) {
-      setBackStack((prev) => prev.filter((id) => peopleById.has(id)));
+      setBackStack([]);
     }
     if (peopleById.has(viewState.focusId)) return;
     if (defaultFocusId === null) {
@@ -105,6 +109,7 @@ export function useTreeFocus(treeData: TreeData | undefined) {
     if (!treeData || !viewState || urlFocus === null) return;
     if (urlFocus === seenUrlFocusRef.current) return;
     seenUrlFocusRef.current = urlFocus;
+    goingBackRef.current = false;
     if (viewState.focusId === urlFocus) return;
 
     const wentBack = backStack.at(-1) === urlFocus;
@@ -133,19 +138,17 @@ export function useTreeFocus(treeData: TreeData | undefined) {
         createInitialTreeViewState(treeData, personId),
         select ? personId : null,
       );
-      syncUrl(personId, false);
+      syncUrl(personId, viewState?.focusId === personId);
     },
     [treeData, peopleById, viewState, recentre, syncUrl],
   );
 
   const goBack = useCallback(() => {
-    if (!treeData || backStack.length === 0) return;
-    const prevId = backStack.at(-1);
-    if (prevId === undefined || !peopleById.has(prevId)) return;
-    setBackStack((prev) => prev.slice(0, -1));
-    recentre(createInitialTreeViewState(treeData, prevId), null);
-    syncUrl(prevId, true);
-  }, [treeData, backStack, peopleById, recentre, syncUrl]);
+    // The effect above moves the tree once the URL has changed.
+    if (backStack.length === 0 || goingBackRef.current) return;
+    goingBackRef.current = true;
+    navigate(-1);
+  }, [backStack.length, navigate]);
 
   const updateView = useCallback(
     (updater: (view: TreeViewState) => TreeViewState) => {

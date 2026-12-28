@@ -1,6 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
-  ArrowLeft,
   ArrowUpRight,
   ChevronDown,
   GitFork,
@@ -19,7 +18,7 @@ import type {
 import { api } from "../api";
 import { AddRelativeDialog } from "../components/AddRelativeDialog";
 import { FactDialog } from "../components/FactDialog";
-import { PersonForm } from "../components/PersonForm";
+import { PersonFormDialog } from "../components/PersonForm";
 import {
   Avatar,
   Button,
@@ -253,6 +252,7 @@ function InspectorIdentity({
 }
 
 type InspectorDialog =
+  | { kind: "edit" }
   | { kind: "relative"; relation: RelationKind }
   | { kind: "fact"; fact?: FactWithNotes };
 
@@ -266,6 +266,10 @@ function InspectorDialogs({
   onClose: () => void;
 }) {
   switch (dialog?.kind) {
+    case "edit":
+      return (
+        <PersonFormDialog open onClose={onClose} person={profile.person} />
+      );
     case "relative":
       return (
         <AddRelativeDialog
@@ -294,7 +298,6 @@ function InspectorBody({
   treeData,
   isFocusPerson,
   onClose,
-  onEdit,
   onSelectPerson,
   onSetFocusTree,
 }: {
@@ -302,11 +305,11 @@ function InspectorBody({
   treeData: TreeData;
   isFocusPerson: boolean;
   onClose: () => void;
-  onEdit: () => void;
   onSelectPerson: (id: number) => void;
   onSetFocusTree: (id: number) => void;
 }) {
   const [dialog, setDialog] = useState<InspectorDialog | null>(null);
+  const onEdit = () => setDialog({ kind: "edit" });
   const addRelative = (relation: RelationKind) =>
     setDialog({ kind: "relative", relation });
   const fillGap = (gap: ProfileGap) =>
@@ -362,10 +365,6 @@ export function PersonInspectorSheet({
   onSelectPerson: (id: number) => void;
   onSetFocusTree: (id: number) => void;
 }) {
-  const [editingPersonId, setEditingPersonId] = useState<number | null>(null);
-  const editing = personId !== null && editingPersonId === personId;
-  const stopEditing = () => setEditingPersonId(null);
-
   const {
     data: profile,
     error,
@@ -375,17 +374,6 @@ export function PersonInspectorSheet({
     queryFn: () => api.getPerson(personId as number),
     enabled: personId !== null,
   });
-
-  const sheetTitle = editing ? (
-    <button
-      type="button"
-      onClick={stopEditing}
-      className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink hover:text-leaf cursor-pointer"
-    >
-      <ArrowLeft className="h-4 w-4" />
-      Edit Profile
-    </button>
-  ) : undefined;
 
   function renderContent() {
     if (!profile || !treeData) {
@@ -408,25 +396,13 @@ export function PersonInspectorSheet({
         </div>
       );
     }
-    if (editing) {
-      return (
-        <div className="p-5">
-          <PersonForm
-            key={profile.person.id}
-            person={profile.person}
-            onCancel={stopEditing}
-            onSaved={stopEditing}
-          />
-        </div>
-      );
-    }
     return (
       <InspectorBody
+        key={profile.person.id}
         profile={profile}
         treeData={treeData}
         isFocusPerson={focusPersonId === profile.person.id}
         onClose={onClose}
-        onEdit={() => setEditingPersonId(personId)}
         onSelectPerson={onSelectPerson}
         onSetFocusTree={onSetFocusTree}
       />
@@ -435,12 +411,7 @@ export function PersonInspectorSheet({
 
   return (
     // Keyed so that each person starts scrolled to the top.
-    <Sheet
-      key={personId}
-      open={personId !== null}
-      onClose={onClose}
-      title={sheetTitle}
-    >
+    <Sheet key={personId} open={personId !== null} onClose={onClose}>
       {renderContent()}
     </Sheet>
   );

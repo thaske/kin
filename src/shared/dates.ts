@@ -158,6 +158,15 @@ export function parseDateInput(raw: string): string | null {
   return approximate ? `${approximate}~` : null;
 }
 
+/** Whether `end` is certainly before `start`, as far as both are precise. */
+export function isBefore(end: string, start: string): boolean {
+  const a = parseDateInput(end)?.replace(/~$/, "");
+  const b = parseDateInput(start)?.replace(/~$/, "");
+  if (!a || !b) return false;
+  const length = Math.min(a.length, b.length);
+  return a.slice(0, length) < b.slice(0, length);
+}
+
 const MONTH_NAMES = [
   "January",
   "February",

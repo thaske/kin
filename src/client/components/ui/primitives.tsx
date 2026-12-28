@@ -8,6 +8,7 @@ import {
   useEffect,
   useRef,
 } from "react";
+import { isSavingForm } from "../../lib/queryClient";
 import { cn, initials } from "../../lib/utils";
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "outline";
@@ -279,7 +280,8 @@ const FIRST_FIELD =
 
 /**
  * A modal built on the native <dialog>, which gives us the focus trap, Escape
- * handling, inert background and dialog role for free.
+ * handling, inert background and dialog role for free. Escape and clicks
+ * outside ask first once something has been typed into a form.
  */
 export function ModalShell({
   onClose,
@@ -293,6 +295,12 @@ export function ModalShell({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const typedRef = useRef(false);
+
+  function dismiss() {
+    if (typedRef.current && !window.confirm("Discard your changes?")) return;
+    onClose();
+  }
 
   useEffect(() => {
     const dialog = ref.current;
@@ -309,11 +317,28 @@ export function ModalShell({
         // File inputs also fire a bubbling "cancel" when their picker closes.
         if (e.target !== e.currentTarget) return;
         e.preventDefault();
-        onClose();
+        dismiss();
+      }}
+      onKeyDown={(e) => {
+        // Handled here as browsers let a second Escape skip "cancel".
+        if (e.key !== "Escape" || e.defaultPrevented) return;
+        if (e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        dismiss();
+      }}
+      onInput={(e) => {
+        const field = e.target as HTMLInputElement;
+        if (field.form && field.type !== "file") typedRef.current = true;
+      }}
+      onSubmitCapture={(e) => {
+        // A second click can land before the button shows as disabled.
+        if (!isSavingForm()) return;
+        e.preventDefault();
+        e.stopPropagation();
       }}
       onMouseDown={(e) => {
         // Only the backdrop reports the dialog itself as the target.
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) dismiss();
       }}
       className={cn(
         "m-auto w-[calc(100%-1.5rem)] border bg-transparent p-0 text-ink shadow-2xl overflow-hidden backdrop:bg-black/35",
@@ -380,21 +405,18 @@ export function Dialog({
 export function Sheet({
   open,
   onClose,
-  title,
   children,
 }: {
   open: boolean;
   onClose: () => void;
-  title?: ReactNode;
   children: ReactNode;
 }) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       // An open dialog handles its own Escape; don't close the panel behind it.
-      if (e.key === "Escape" && !document.querySelector("dialog[open]")) {
-        onClose();
-      }
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (!document.querySelector("dialog[open]")) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -404,19 +426,6 @@ export function Sheet({
 
   return (
     <aside className="fixed right-4 top-4 bottom-4 z-40 w-[390px] max-w-[calc(100vw-2rem)] flex flex-col rounded-2xl border border-line-strong bg-surface/95 backdrop-blur-md shadow-2xl overflow-hidden">
-      {title !== undefined ? (
-        <div className="flex items-center justify-between gap-3 border-b border-line-soft px-5 py-3.5 shrink-0">
-          <div className="min-w-0 flex-1">{title}</div>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onClose}
-            aria-label="Close panel"
-          >
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
-      ) : null}
       <div className="flex-1 overflow-y-auto">{children}</div>
     </aside>
   );

@@ -5,7 +5,7 @@ import { formatDate } from "../../shared/dates";
 import type { Gender, Person } from "../../shared/types";
 import { api } from "../api";
 import { INLINE_ERROR } from "../lib/queryClient";
-import { DateInput } from "./DateInput";
+import { DateInput, LifespanWarning } from "./DateInput";
 import { FormActions } from "./FormActions";
 import {
   Avatar,
@@ -18,7 +18,7 @@ import {
 } from "./ui/primitives";
 
 /** Creates a person, or edits `person` when given. */
-export function PersonForm({
+function PersonForm({
   person,
   onCancel,
   onSaved,
@@ -100,6 +100,8 @@ export function PersonForm({
           <DateInput value={deathDate} onChange={setDeathDate} />
         </Field>
       </div>
+
+      <LifespanWarning born={birthDate} died={deathDate} />
 
       <Field label="Gender">
         <GenderSelect value={gender} onChange={setGender} />

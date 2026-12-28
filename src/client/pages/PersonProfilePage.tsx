@@ -112,7 +112,7 @@ function ProfileHero({
             </div>
 
             <div className="min-w-0">
-              <h1 className="text-2xl sm:text-3xl font-bold text-ink tracking-tight">
+              <h1 className="text-2xl sm:text-3xl font-bold text-ink tracking-tight [overflow-wrap:anywhere]">
                 {fullName(person)}
               </h1>
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-muted">

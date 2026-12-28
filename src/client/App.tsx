@@ -10,7 +10,8 @@ import { TreePage } from "./pages/TreePage";
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+      {/* Search boxes live in the URL; updating it in a transition would drop keystrokes. */}
+      <BrowserRouter useTransitions={false}>
         <Routes>
           <Route element={<AppLayout />}>
             <Route path="/" element={<TreePage />} />

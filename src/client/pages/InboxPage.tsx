@@ -188,7 +188,7 @@ function DetailFallback({
   error,
   loading,
   loadingText,
-  emptyText,
+  missingText,
 }: {
   detailOpen: boolean;
   backLabel: string;
@@ -196,18 +196,19 @@ function DetailFallback({
   error?: Error | null;
   loading?: boolean;
   loadingText: string;
-  emptyText?: string;
+  missingText: string;
 }) {
   if (!detailOpen && !error) return null;
-  const message = loading ? loadingText : emptyText;
   return (
     <>
       {detailOpen ? (
         <MobileDetailHeader backLabel={backLabel} onBack={onBack} />
       ) : null}
-      <SelectionError error={error ?? null} />
-      {detailOpen && !error && message ? (
-        <p className="py-10 text-center text-sm text-ink-subtle">{message}</p>
+      <SelectionError error={error ?? null} missingText={missingText} />
+      {detailOpen && !error && loading ? (
+        <p className="py-10 text-center text-sm text-ink-subtle">
+          {loadingText}
+        </p>
       ) : null}
     </>
   );
@@ -908,67 +909,56 @@ function useItemSelectionParam(
   return { selectedId, select, clear };
 }
 
-function useNoteSelection(
-  list: {
-    items: InboxNote[];
-    loaded: boolean;
-    narrowed: boolean;
-  },
-  onBeforeSelect?: () => void,
-) {
+/** The item named in the URL, even when the list does not show it; otherwise the first one. */
+function useSelection<T extends { id: number }>({
+  paramName,
+  items,
+  loaded,
+  fetchOne,
+  onBeforeSelect,
+}: {
+  paramName: "note" | "brief";
+  items: T[];
+  loaded: boolean;
+  fetchOne: (id: number) => Promise<T>;
+  onBeforeSelect: () => void;
+}) {
   const { selectedId, select, clear } = useItemSelectionParam(
-    "note",
+    paramName,
     onBeforeSelect,
   );
-
-  const listed = list.items.find((note) => note.id === selectedId);
-  const {
-    data: unlisted,
-    error,
-    isPending: isLoadingUnlisted,
-  } = useQuery({
-    queryKey: ["notes", "one", selectedId],
-    queryFn: () => api.getNote(selectedId as number),
-    enabled: selectedId !== null && list.loaded && !listed,
+  const listed = items.find((item) => item.id === selectedId);
+  const unlisted = useQuery({
+    queryKey: [paramName, "one", selectedId],
+    queryFn: () => fetchOne(selectedId as number),
+    enabled: selectedId !== null && loaded && !listed,
   });
-  const first = list.items[0] ?? null;
-
-  if (listed || selectedId === null) {
-    return {
-      selectedId,
-      error: null,
-      loading: false,
-      selectedNote: listed ?? first,
-      select,
-      clear,
-    };
-  }
-  if (error) {
-    return {
-      selectedId,
-      error,
-      loading: false,
-      selectedNote: null,
-      select,
-      clear,
-    };
-  }
-  const loading = !list.loaded || (!list.narrowed && isLoadingUnlisted);
+  const byUrl = selectedId !== null && !listed;
   return {
     selectedId,
-    error: null,
-    loading,
-    selectedNote: list.narrowed ? first : (unlisted ?? null),
+    error: byUrl ? unlisted.error : null,
+    loading: byUrl && unlisted.isPending,
+    selected: byUrl
+      ? unlisted.error
+        ? null
+        : (unlisted.data ?? null)
+      : (listed ?? items[0] ?? null),
     select,
     clear,
   };
 }
 
-function SelectionError({ error }: { error: Error | null }) {
+function SelectionError({
+  error,
+  missingText,
+}: {
+  error: Error | null;
+  missingText: string;
+}) {
   if (!error) return null;
   return (
     <p className="text-sm text-ink-soft">
-      {isNotFound(error) ? "This note no longer exists." : error.message}
+      {isNotFound(error) ? missingText : error.message}
     </p>
   );
 }
@@ -979,6 +969,21 @@ async function syncNoteTags(note: InboxNote, ids: number[]) {
     if (!current.includes(id)) await api.tagNotePerson(note.id, id);
   for (const id of current)
     if (!ids.includes(id)) await api.untagNotePerson(note.id, id);
+}
+
+/** Applies the change to the latest brief, as the one on screen may be behind. */
+async function syncBriefTags(shown: ResearchBrief, ids: number[]) {
+  const before = parseTaggedIds(shown.tagged_person_ids);
+  const latest = await api.getResearchBrief(shown.id);
+  const kept = parseTaggedIds(latest.tagged_person_ids).filter(
+    (id) => ids.includes(id) || !before.includes(id),
+  );
+  const added = ids.filter((id) => !before.includes(id));
+  await api.updateResearchBrief(shown.id, {
+    title: latest.title,
+    body: latest.body,
+    person_ids: [...new Set([...kept, ...added])],
+  });
 }
 
 function emptyNotesMessage(tab: "memory" | "source", filtered: boolean) {
@@ -1216,17 +1221,16 @@ function NotesTabView({
     selectedId,
     error: selectionError,
     loading: loadingSelected,
-    selectedNote,
+    selected: selectedNote,
     select,
     clear,
-  } = useNoteSelection(
-    {
-      items,
-      loaded: page !== undefined,
-      narrowed,
-    },
+  } = useSelection({
+    paramName: "note",
+    items,
+    loaded: page !== undefined,
+    fetchOne: api.getNote,
     onBeforeSelect,
-  );
+  });
 
   const detailOpen = selectedId !== null;
   const backLabel = tab === "source" ? "Sources" : "Memories";
@@ -1307,6 +1311,7 @@ function NotesTabView({
               error={selectionError}
               loading={loadingSelected}
               loadingText="Loading note..."
+              missingText="This note no longer exists."
             />
           )
         }
@@ -1409,12 +1414,6 @@ function ResearchTabView({
   onEditBrief: (brief: ResearchBrief) => void;
   onAddBrief: () => void;
 }) {
-  const {
-    selectedId: selectedBriefId,
-    select: selectBrief,
-    clear: clearBrief,
-  } = useItemSelectionParam("brief", onBeforeSelect);
-
   const trimmed = query.trim();
   const filters: ResearchBriefQuery = {
     person_id: personId ?? undefined,
@@ -1434,17 +1433,27 @@ function ResearchTabView({
       idOf: (brief) => brief.id,
     });
 
+  const {
+    selectedId: selectedBriefId,
+    error: selectionError,
+    loading: loadingSelected,
+    selected: selectedBrief,
+    select: selectBrief,
+    clear: clearBrief,
+  } = useSelection({
+    paramName: "brief",
+    items,
+    loaded: page !== undefined,
+    fetchOne: api.getResearchBrief,
+    onBeforeSelect,
+  });
   const detailOpen = selectedBriefId !== null;
-  const selectedBrief =
-    items.find((b) => b.id === selectedBriefId) ?? items[0] ?? null;
 
   const updateBriefTagsMutation = useMutation({
+    // One at a time, as each save replaces the whole brief.
+    scope: { id: "brief-tags" },
     mutationFn: ({ brief, ids }: { brief: ResearchBrief; ids: number[] }) =>
-      api.updateResearchBrief(brief.id, {
-        title: brief.title,
-        body: brief.body,
-        person_ids: ids,
-      }),
+      syncBriefTags(brief, ids),
   });
 
   const deleteBriefMutation = useMutation({
@@ -1513,9 +1522,10 @@ function ResearchTabView({
               detailOpen={detailOpen}
               backLabel="Research"
               onBack={() => clearBrief()}
-              loading={isPending}
+              error={selectionError}
+              loading={loadingSelected}
               loadingText="Loading research brief..."
-              emptyText="This research brief no longer exists."
+              missingText="This research brief no longer exists."
             />
           )
         }
@@ -1601,6 +1611,11 @@ export function InboxPage() {
     );
   }
 
+  /** Narrowing the list goes back to its first match. */
+  function narrow(changes: Record<string, string | null>) {
+    updateParams({ ...changes, note: null, brief: null });
+  }
+
   function handleTabChange(nextTab: NotesTab) {
     updateParams(
       {
@@ -1614,14 +1629,14 @@ export function InboxPage() {
   }
 
   function handlePersonChange(id: number | null) {
-    updateParams({
+    narrow({
       person: id ? String(id) : null,
       filter: id && rawFilter === "untagged" ? null : rawFilter,
     });
   }
 
   function handleFilterChange(value: NoteStatusFilter | ResearchStatusFilter) {
-    updateParams({
+    narrow({
       filter: value === "all" ? null : value,
       person: value === "untagged" ? null : personId ? String(personId) : null,
     });
@@ -1687,7 +1702,7 @@ export function InboxPage() {
               sort={sort}
               transition={transition}
               onBeforeSelect={saveListScroll}
-              onQueryChange={(q) => updateParams({ q: q || null })}
+              onQueryChange={(q) => narrow({ q: q || null })}
               onPersonChange={handlePersonChange}
               onStatusFilterChange={handleFilterChange}
               onSortChange={(s) =>
@@ -1705,7 +1720,7 @@ export function InboxPage() {
               sort={sort}
               transition={transition}
               onBeforeSelect={saveListScroll}
-              onQueryChange={(q) => updateParams({ q: q || null })}
+              onQueryChange={(q) => narrow({ q: q || null })}
               onPersonChange={handlePersonChange}
               onStatusFilterChange={handleFilterChange}
               onSortChange={(s) =>

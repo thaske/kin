@@ -57,6 +57,7 @@ export function FloatingNavPill({
     <div className="fixed left-4 top-4 z-30 max-md:right-4 flex items-center gap-1.5 rounded-2xl border border-line-strong bg-surface/92 backdrop-blur-md p-1.5 shadow-lg">
       <Link
         to="/"
+        aria-label="kin"
         className="flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-leaf-dark hover:bg-hover transition-colors"
       >
         <span className="max-[380px]:hidden text-lg font-bold leading-none tracking-tight">
@@ -73,6 +74,7 @@ export function FloatingNavPill({
             <Link
               key={to}
               to={to}
+              aria-label={label}
               className={cn(
                 "flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors max-md:flex-1",
                 active

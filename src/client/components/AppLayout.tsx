@@ -31,6 +31,12 @@ export function AppLayout() {
   const [openDialog, setOpenDialog] = useState<
     "search" | "person" | "import" | null
   >(null);
+  // Going back or forward leaves the page a dialog was opened on.
+  const [dialogPath, setDialogPath] = useState(pathname);
+  if (dialogPath !== pathname) {
+    setDialogPath(pathname);
+    setOpenDialog(null);
+  }
   const [revealId, setRevealId] = useState<number | null>(null);
   const clearReveal = useCallback(() => setRevealId(null), []);
   const onTree = pathname === "/" || pathname === "/tree";

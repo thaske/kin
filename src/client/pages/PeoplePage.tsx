@@ -75,7 +75,7 @@ function PersonRow({
           className="flex items-center gap-3 after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-leaf"
         >
           <Avatar person={person} size="sm" />
-          <div className="min-w-0">
+          <div className="min-w-0 [overflow-wrap:anywhere]">
             <div className="text-sm font-medium text-ink group-hover:text-leaf">
               {fullName(person)}
             </div>
@@ -181,7 +181,7 @@ function PeopleTable({
   const groups = buildPeopleGroups(people, grouping);
 
   return (
-    <table className="mt-4 w-full border-separate border-spacing-0 text-left">
+    <table className="mt-4 w-full table-fixed border-separate border-spacing-0 text-left">
       <thead className="text-xs text-ink-subtle">
         <tr>
           {byInitial ? (

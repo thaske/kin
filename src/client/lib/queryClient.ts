@@ -36,3 +36,11 @@ export const queryClient: QueryClient = new QueryClient({
     },
   }),
 });
+
+export function isSavingForm(): boolean {
+  return (
+    queryClient.isMutating({
+      predicate: (mutation) => mutation.meta?.inlineError === true,
+    }) > 0
+  );
+}

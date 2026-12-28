@@ -11,7 +11,7 @@ import { api } from "../api";
 import { INLINE_ERROR } from "../lib/queryClient";
 import { toastInfo } from "../lib/toast";
 import { cn, fullName } from "../lib/utils";
-import { DateInput } from "./DateInput";
+import { DateInput, LifespanWarning } from "./DateInput";
 import { FormActions } from "./FormActions";
 import { GenderSelect } from "./PersonForm";
 import { PersonPicker } from "./PersonSearch";
@@ -229,6 +229,7 @@ function AddRelativeForm({
               <DateInput value={deathDate} onChange={setDeathDate} />
             </Field>
           </div>
+          <LifespanWarning born={birthDate} died={deathDate} />
           <Field label="Gender">
             <GenderSelect value={gender} onChange={setGender} />
           </Field>

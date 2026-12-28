@@ -203,10 +203,12 @@
 
 @media (max-width: 1023px) and (prefers-reduced-motion: no-preference) {
   .inbox-enter-detail {
-    animation: inbox-slide-in-right 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: inbox-slide-in-right 200ms cubic-bezier(0.22, 1, 0.36, 1)
+      backwards;
   }
 
   .inbox-enter-list {
-    animation: inbox-slide-in-left 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: inbox-slide-in-left 180ms cubic-bezier(0.22, 1, 0.36, 1)
+      backwards;
   }
 }

@@ -1,4 +1,4 @@
-import { formatDate, parseDateInput } from "../../shared/dates";
+import { formatDate, isBefore, parseDateInput } from "../../shared/dates";
 import { cn } from "../lib/utils";
 import { Input } from "./ui/primitives";
 
@@ -41,4 +41,17 @@ export function DateInput({
       ) : null}
     </>
   );
+}
+
+/** Only a remark, as old records do contradict each other. */
+export function LifespanWarning({
+  born,
+  died,
+}: {
+  born: string;
+  died: string;
+}) {
+  return isBefore(died, born) ? (
+    <p className="text-[11px] text-warning">Died is earlier than born.</p>
+  ) : null;
 }
