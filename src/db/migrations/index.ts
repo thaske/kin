@@ -1,5 +1,4 @@
 import type { Database } from "bun:sqlite";
-import { upgradeUnversioned } from "./001-unversioned";
 import { mergeNoteKinds } from "./002-merge-note-kinds";
 
 /**
@@ -12,7 +11,7 @@ import { mergeNoteKinds } from "./002-merge-note-kinds";
  * PRAGMA user_version.
  */
 const MIGRATIONS: Array<(db: Database) => void> = [
-  upgradeUnversioned,
+  () => {}, // 1: retired pre-v0.1.0 unversioned schema upgrades
   mergeNoteKinds,
 ];
 

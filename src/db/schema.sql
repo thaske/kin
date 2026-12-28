@@ -170,7 +170,3 @@ SELECT
   (SELECT COUNT(*) FROM facts f WHERE f.person_id = p.id) AS fact_count,
   (SELECT COUNT(*) FROM note_people np WHERE np.person_id = p.id) AS note_count
 FROM people p;
-
--- Dropped views superseded by direct domain queries.
-DROP VIEW IF EXISTS v_research_inbox;
-DROP VIEW IF EXISTS v_pending_review;
