@@ -1,4 +1,4 @@
-import { ChevronRight, Paperclip, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatDate } from "../../shared/dates";
 import type {
@@ -8,10 +8,6 @@ import type {
   PersonProfile,
 } from "../../shared/types";
 import { HintCard } from "../components/HintCard";
-import { NoteAttachments } from "../components/NoteAttachments";
-import { NoteBody } from "../components/NoteBody";
-import { NoteDetails } from "../components/NoteDetails";
-import { NotePreview } from "../components/NotePreview";
 import { LoadMore } from "../components/ui/LoadMore";
 import { AddButton, LinkedText } from "../components/ui/primitives";
 import { useLazyItems } from "../lib/lazyList";
@@ -192,55 +188,6 @@ export function InspectorLife({
           <LoadMore more={undatedList.more} />
         </>
       ) : null}
-    </Section>
-  );
-}
-
-function NoteRow({ note }: { note: Note }) {
-  return (
-    <details className="group/note -mx-2 rounded-lg px-2 py-1.5 open:bg-panel hover:bg-panel">
-      <summary className="flex cursor-pointer list-none items-start gap-2 [&::-webkit-details-marker]:hidden">
-        <ChevronRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-faint transition-transform group-open/note:rotate-90" />
-        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-          <span className="block text-sm leading-snug text-ink">
-            {note.title || `Note #${note.id}`}
-          </span>
-          <span className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-ink-subtle group-open/note:hidden">
-            <NotePreview text={note.body} />
-          </span>
-        </span>
-        {note.attachments.length ? (
-          <Paperclip className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-faint" />
-        ) : null}
-      </summary>
-      <div className="space-y-1.5 pl-5.5 text-xs leading-relaxed text-ink-soft [overflow-wrap:anywhere]">
-        <NoteDetails note={note} />
-        <NoteBody text={note.body} />
-        <NoteAttachments note={note} />
-      </div>
-    </details>
-  );
-}
-
-export function InspectorNotes({
-  notes,
-  onAddNote,
-}: {
-  notes: Note[];
-  onAddNote: () => void;
-}) {
-  const { items, more } = useLazyItems(notes);
-  return (
-    <Section
-      title="Notes"
-      action={<AddButton label="Add note" onClick={onAddNote} />}
-    >
-      {notes.length === 0 ? (
-        <p className="text-xs text-ink-subtle">No notes yet.</p>
-      ) : (
-        items.map((note) => <NoteRow key={note.id} note={note} />)
-      )}
-      <LoadMore more={more} />
     </Section>
   );
 }

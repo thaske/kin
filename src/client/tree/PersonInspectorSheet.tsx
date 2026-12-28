@@ -19,7 +19,6 @@ import type {
 import { api } from "../api";
 import { AddRelativeDialog } from "../components/AddRelativeDialog";
 import { FactDialog } from "../components/FactDialog";
-import { NoteDialog } from "../components/NoteDialog";
 import { PersonForm } from "../components/PersonForm";
 import {
   Avatar,
@@ -34,7 +33,6 @@ import {
   InspectorGaps,
   InspectorHints,
   InspectorLife,
-  InspectorNotes,
 } from "./InspectorSections";
 import {
   buildLifeStory,
@@ -260,8 +258,7 @@ function InspectorIdentity({
 
 type InspectorDialog =
   | { kind: "relative"; relation: RelationKind }
-  | { kind: "fact"; fact?: FactWithNotes }
-  | { kind: "note" };
+  | { kind: "fact"; fact?: FactWithNotes };
 
 function InspectorDialogs({
   profile,
@@ -288,14 +285,6 @@ function InspectorDialogs({
           onClose={onClose}
           personId={profile.person.id}
           fact={dialog.fact}
-        />
-      );
-    case "note":
-      return (
-        <NoteDialog
-          open
-          onClose={onClose}
-          defaultPersonId={profile.person.id}
         />
       );
     default:
@@ -351,10 +340,6 @@ function InspectorBody({
           onEditFact={(fact) => setDialog({ kind: "fact", fact })}
           onEditPerson={onEdit}
           onOpenPerson={onSelectPerson}
-        />
-        <InspectorNotes
-          notes={profile.notes}
-          onAddNote={() => setDialog({ kind: "note" })}
         />
         <InspectorGaps
           gaps={findGaps(profile, new Date().getFullYear())}
