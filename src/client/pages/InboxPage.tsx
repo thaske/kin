@@ -1,6 +1,8 @@
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import {
   ArrowUpDown,
+  ChevronDown,
+  ChevronLeft,
   FilePlus2,
   ListFilter,
   Paperclip,
@@ -10,10 +12,18 @@ import {
   Sparkles,
   Trash2,
   User,
+  Users,
   X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { formatDate } from "../../shared/dates";
 import type {
   InboxNote,
@@ -50,7 +60,11 @@ import {
 } from "../components/ui/primitives";
 import { type MoreItems, usePagedList } from "../lib/lazyList";
 import { INLINE_ERROR } from "../lib/queryClient";
-import { groupByBucket, timeBucket } from "../lib/timeBuckets";
+import {
+  formatShortTimestamp,
+  groupByBucket,
+  timeBucket,
+} from "../lib/timeBuckets";
 import { cn, fullName, sourceBeyondTitle } from "../lib/utils";
 
 type NotesTab = "memory" | "source" | "research";
@@ -68,6 +82,277 @@ function parsePositiveInt(raw: string | null): number | null {
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
+function isDesktopLayout(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(min-width: 1024px)").matches
+  );
+}
+
+type DrilldownTransition = "to-detail" | "to-list" | null;
+
+function useMobileDrilldown(detailOpen: boolean) {
+  const prevOpenRef = useRef(detailOpen);
+  const listScrollYRef = useRef(0);
+  const [transition, setTransition] = useState<DrilldownTransition>(null);
+
+  useLayoutEffect(() => {
+    const prev = prevOpenRef.current;
+    prevOpenRef.current = detailOpen;
+    if (prev === detailOpen || isDesktopLayout()) return;
+
+    if (detailOpen) {
+      setTransition("to-detail");
+      window.scrollTo(0, 0);
+    } else {
+      setTransition("to-list");
+      window.scrollTo(0, listScrollYRef.current);
+    }
+  }, [detailOpen]);
+
+  return {
+    transition,
+    saveListScroll: () => {
+      if (!isDesktopLayout()) {
+        listScrollYRef.current = window.scrollY;
+      }
+    },
+  };
+}
+
+function MobileDetailHeader({
+  backLabel,
+  onBack,
+  actions,
+}: {
+  backLabel: string;
+  onBack: () => void;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="mb-4 -mx-4 flex items-center justify-between gap-2 border-b border-line bg-surface px-3 py-2 sm:-mx-6 sm:px-5 lg:hidden">
+      <button
+        type="button"
+        onClick={onBack}
+        className="-ml-1 inline-flex min-h-9 cursor-pointer items-center gap-0.5 rounded-lg px-2 text-sm font-medium text-leaf-dark transition-colors hover:bg-hover active:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-leaf/30"
+      >
+        <ChevronLeft className="h-4 w-4 shrink-0" />
+        <span>{backLabel}</span>
+      </button>
+      {actions ? (
+        <div className="flex items-center gap-1">{actions}</div>
+      ) : null}
+    </div>
+  );
+}
+
+function InboxSplitLayout({
+  detailOpen,
+  transition,
+  list,
+  detail,
+}: {
+  detailOpen: boolean;
+  transition: DrilldownTransition;
+  list: ReactNode;
+  detail: ReactNode;
+}) {
+  return (
+    <>
+      <div
+        className={cn(
+          "min-w-0 lg:col-span-5 lg:flex lg:min-h-0 lg:flex-col",
+          detailOpen && "max-lg:hidden",
+          !detailOpen && transition === "to-list" && "inbox-enter-list",
+        )}
+      >
+        {list}
+      </div>
+      <div
+        className={cn(
+          "min-w-0 lg:col-span-7 lg:min-h-0",
+          !detailOpen && "max-lg:hidden",
+          detailOpen && transition === "to-detail" && "inbox-enter-detail",
+        )}
+      >
+        {detail}
+      </div>
+    </>
+  );
+}
+
+function DetailFallback({
+  detailOpen,
+  backLabel,
+  onBack,
+  error,
+  loading,
+  loadingText,
+  emptyText,
+}: {
+  detailOpen: boolean;
+  backLabel: string;
+  onBack: () => void;
+  error?: Error | null;
+  loading?: boolean;
+  loadingText: string;
+  emptyText?: string;
+}) {
+  if (!detailOpen && !error) return null;
+  const message = loading ? loadingText : emptyText;
+  return (
+    <>
+      {detailOpen ? (
+        <MobileDetailHeader backLabel={backLabel} onBack={onBack} />
+      ) : null}
+      <SelectionError error={error ?? null} />
+      {detailOpen && !error && message ? (
+        <p className="py-10 text-center text-sm text-ink-subtle">{message}</p>
+      ) : null}
+    </>
+  );
+}
+
+function PersonFilterPopover({
+  onPick,
+  onClose,
+}: {
+  onPick: (id: number) => void;
+  onClose: () => void;
+}) {
+  return (
+    <>
+      <div
+        aria-hidden="true"
+        onClick={onClose}
+        className="fixed inset-0 z-40 bg-black/35 backdrop-blur-[1px] sm:hidden"
+      />
+      <div className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-t border-line bg-surface p-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-full sm:z-30 sm:mt-1.5 sm:w-72 sm:rounded-xl sm:border sm:border-line-strong sm:p-2 sm:shadow-lg">
+        <div className="mb-2 flex items-center justify-between sm:hidden">
+          <span className="text-xs font-semibold text-ink-subtle">
+            Filter by person
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="-mr-1 flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-ink-subtle hover:bg-hover hover:text-ink"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <PersonSearch
+          autoFocus
+          placeholder="Filter by person..."
+          onPick={(picked) => {
+            onPick(picked.id);
+            onClose();
+          }}
+        />
+      </div>
+    </>
+  );
+}
+
+function useDismiss(
+  open: boolean,
+  ref: RefObject<HTMLElement | null>,
+  onClose: () => void,
+) {
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(e: MouseEvent) {
+      if (!ref.current?.contains(e.target as Node)) onClose();
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, ref, onClose]);
+}
+
+function PersonFilterTrigger({
+  person,
+  active,
+  open,
+  onToggle,
+  onClear,
+}: {
+  person: {
+    id: number;
+    first_name: string;
+    last_name?: string | null;
+    photo_path?: string | null;
+    gender?: "male" | "female" | "other" | null;
+  } | null;
+  active: boolean;
+  open: boolean;
+  onToggle: () => void;
+  onClear: () => void;
+}) {
+  const personName = person ? fullName(person) : null;
+  const surface = active
+    ? "bg-leaf-wash text-leaf-dark"
+    : open
+      ? "bg-hover text-ink"
+      : "text-ink-muted hover:bg-hover hover:text-ink";
+
+  return (
+    <div
+      className={cn(
+        "inline-flex h-7 items-center rounded-lg text-xs font-medium transition-colors",
+        surface,
+      )}
+    >
+      <button
+        type="button"
+        aria-pressed={active}
+        aria-expanded={open}
+        aria-label={
+          personName ? `Filtered by ${personName}` : "Filter by person"
+        }
+        onClick={onToggle}
+        className={cn(
+          "inline-flex h-full cursor-pointer items-center gap-1.5 rounded-lg whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-leaf/30",
+          active ? "pl-1.5 pr-1" : "px-2",
+        )}
+      >
+        {person ? (
+          <Avatar person={person} size="sm" className="h-4 w-4" />
+        ) : (
+          <User className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
+        )}
+        <span className="max-w-28 truncate">{personName ?? "Person"}</span>
+        {!active ? (
+          <ChevronDown
+            className={cn(
+              "h-3.5 w-3.5 shrink-0 text-ink-subtle transition-transform duration-150",
+              open && "rotate-180",
+            )}
+          />
+        ) : null}
+      </button>
+      {active ? (
+        <button
+          type="button"
+          aria-label={
+            personName ? `Clear ${personName} filter` : "Clear person filter"
+          }
+          onClick={onClear}
+          className="mr-1 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-full text-leaf-dark/70 hover:bg-leaf/15 hover:text-leaf-dark"
+        >
+          <X className="h-3 w-3" />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function PersonFilterControl({
   personId,
   onChange,
@@ -77,6 +362,7 @@ function PersonFilterControl({
 }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  useDismiss(open, containerRef, () => setOpen(false));
 
   const { data } = useQuery({
     queryKey: ["people", "ids", personId ? [personId] : []],
@@ -85,101 +371,22 @@ function PersonFilterControl({
     enabled: personId !== null,
     placeholderData: keepPreviousData,
   });
-  const person = data?.items[0] ?? null;
-
-  useEffect(() => {
-    if (!open) return;
-    function onPointerDown(e: MouseEvent) {
-      if (!containerRef.current?.contains(e.target as Node)) setOpen(false);
-    }
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
 
   return (
-    <div ref={containerRef} className="relative shrink-0">
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-pressed={personId !== null}
-        aria-expanded={open}
-        title={person ? `Filtered by ${fullName(person)}` : "Filter by person"}
-        onClick={() => setOpen((v) => !v)}
-        className={personId !== null ? "bg-leaf-wash text-leaf" : ""}
-      >
-        <User className="h-4 w-4" />
-      </Button>
+    <div ref={containerRef} className="relative inline-flex shrink-0">
+      <PersonFilterTrigger
+        person={personId !== null ? (data?.items[0] ?? null) : null}
+        active={personId !== null}
+        open={open}
+        onToggle={() => setOpen((v) => !v)}
+        onClear={() => {
+          onChange(null);
+          setOpen(false);
+        }}
+      />
       {open ? (
-        <>
-          <div
-            aria-hidden="true"
-            onClick={() => setOpen(false)}
-            className="fixed inset-0 z-40 bg-black/35 backdrop-blur-[1px] sm:hidden"
-          />
-          <div className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-t border-line bg-surface p-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:z-30 sm:mt-1.5 sm:w-72 sm:rounded-xl sm:border sm:border-line-strong sm:p-2 sm:shadow-lg">
-            <div className="mb-2 flex items-center justify-between sm:hidden">
-              <span className="text-xs font-semibold text-ink-subtle">
-                Filter by person
-              </span>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label="Close"
-                className="-mr-1 flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-ink-subtle hover:bg-hover hover:text-ink"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <PersonSearch
-              autoFocus
-              placeholder="Filter by person..."
-              onPick={(picked) => {
-                onChange(picked.id);
-                setOpen(false);
-              }}
-            />
-          </div>
-        </>
+        <PersonFilterPopover onPick={onChange} onClose={() => setOpen(false)} />
       ) : null}
-    </div>
-  );
-}
-
-function ActivePersonChip({
-  personId,
-  onClear,
-}: {
-  personId: number;
-  onClear: () => void;
-}) {
-  const { data } = useQuery({
-    queryKey: ["people", "ids", [personId]],
-    queryFn: ({ signal }) => api.listPeople({ ids: [personId] }, signal),
-    placeholderData: keepPreviousData,
-  });
-  const person = data?.items[0];
-  if (!person) return null;
-  return (
-    <div className="mb-2 flex items-center">
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-leaf-wash py-0.5 pl-1 pr-2 text-xs font-medium text-leaf-dark">
-        <Avatar person={person} size="sm" className="h-5 w-5" />
-        <span className="max-w-48 truncate">{fullName(person)}</span>
-        <button
-          type="button"
-          aria-label={`Clear ${fullName(person)} filter`}
-          onClick={onClear}
-          className="cursor-pointer rounded-full p-0.5 text-leaf-dark/70 hover:bg-leaf/15 hover:text-leaf-dark"
-        >
-          <X className="h-3 w-3" />
-        </button>
-      </span>
     </div>
   );
 }
@@ -292,12 +499,16 @@ function ResearchBriefDialog({
 
 function NoteDetailPane({
   note,
+  backLabel,
+  onBack,
   onTagsChange,
   onEdit,
   onPromote,
   onDelete,
 }: {
   note: InboxNote;
+  backLabel: string;
+  onBack: () => void;
   onTagsChange: (personIds: number[]) => void;
   onEdit: () => void;
   onPromote: () => void;
@@ -305,38 +516,44 @@ function NoteDetailPane({
 }) {
   const source = sourceBeyondTitle(note);
   const added = new Date(`${note.created_at.replace(" ", "T")}Z`);
+  const actions = (
+    <>
+      <Button variant="outline" size="sm" onClick={onPromote}>
+        <Sparkles className="h-3.5 w-3.5" />
+        <span>
+          Promote<span className="hidden sm:inline"> to Fact</span>
+        </span>
+      </Button>
+      <Button variant="ghost" size="icon" onClick={onEdit} title="Edit note">
+        <Pencil className="h-3.5 w-3.5" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="hover:bg-danger-wash hover:text-danger"
+        onClick={() => {
+          if (window.confirm("Delete this note?")) onDelete();
+        }}
+        title="Delete note"
+      >
+        <Trash2 className="h-3.5 w-3.5" />
+      </Button>
+    </>
+  );
+
   return (
     <article className="lg:flex lg:h-full lg:flex-col">
+      <MobileDetailHeader
+        backLabel={backLabel}
+        onBack={onBack}
+        actions={actions}
+      />
       <div className="lg:border-b lg:border-line lg:pb-4">
         <div className="flex flex-wrap-reverse items-end justify-between gap-x-6 gap-y-3">
           <h2 className="min-w-0 flex-1 basis-64 text-xl font-bold tracking-tight text-ink [overflow-wrap:anywhere]">
             {note.title || `Note #${note.id}`}
           </h2>
-          <div className="flex items-center gap-1">
-            <Button variant="outline" size="sm" onClick={onPromote}>
-              <Sparkles className="h-3.5 w-3.5" />
-              Promote to Fact
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={onEdit}
-              title="Edit note"
-            >
-              <Pencil className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="hover:bg-danger-wash hover:text-danger"
-              onClick={() => {
-                if (window.confirm("Delete this note?")) onDelete();
-              }}
-              title="Delete note"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </Button>
-          </div>
+          <div className="hidden items-center gap-1 lg:flex">{actions}</div>
         </div>
         <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-ink-subtle">
           <NoteCategoryLabel category={note.category} />
@@ -358,6 +575,7 @@ function NoteDetailPane({
             onChange={onTagsChange}
             multiple
             linkToProfile
+            popover
           />
         </DetailRow>
 
@@ -372,44 +590,50 @@ function NoteDetailPane({
 
 function ResearchDetailPane({
   brief,
+  onBack,
   onTagsChange,
   onEdit,
   onDelete,
 }: {
   brief: ResearchBrief;
+  onBack: () => void;
   onTagsChange: (personIds: number[]) => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
   const updated = new Date(`${brief.updated_at.replace(" ", "T")}Z`);
+  const actions = (
+    <>
+      <Button variant="ghost" size="icon" onClick={onEdit} title="Edit brief">
+        <Pencil className="h-3.5 w-3.5" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="hover:bg-danger-wash hover:text-danger"
+        onClick={() => {
+          if (window.confirm("Delete this research brief?")) onDelete();
+        }}
+        title="Delete brief"
+      >
+        <Trash2 className="h-3.5 w-3.5" />
+      </Button>
+    </>
+  );
+
   return (
     <article className="lg:flex lg:h-full lg:flex-col">
+      <MobileDetailHeader
+        backLabel="Research"
+        onBack={onBack}
+        actions={actions}
+      />
       <div className="lg:border-b lg:border-line lg:pb-4">
         <div className="flex flex-wrap-reverse items-end justify-between gap-x-6 gap-y-3">
           <h2 className="min-w-0 flex-1 basis-64 text-xl font-bold tracking-tight text-ink [overflow-wrap:anywhere]">
             {brief.title}
           </h2>
-          <div className="flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={onEdit}
-              title="Edit brief"
-            >
-              <Pencil className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="hover:bg-danger-wash hover:text-danger"
-              onClick={() => {
-                if (window.confirm("Delete this research brief?")) onDelete();
-              }}
-              title="Delete brief"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </Button>
-          </div>
+          <div className="hidden items-center gap-1 lg:flex">{actions}</div>
         </div>
         <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-ink-subtle">
           <time
@@ -428,6 +652,7 @@ function ResearchDetailPane({
             onChange={onTagsChange}
             multiple
             linkToProfile
+            popover
           />
         </DetailRow>
 
@@ -441,7 +666,7 @@ function ResearchDetailPane({
 
 function TimeGroupHeader({ label }: { label: string }) {
   return (
-    <div className="sticky top-0 z-10 mb-1.5 border-b border-line-soft bg-surface/95 px-2.5 pb-1.5 pt-1 text-xs font-semibold tracking-wide text-ink-muted backdrop-blur-xs">
+    <div className="mb-1.5 border-b border-line-soft bg-surface/95 px-2.5 pb-1.5 pt-1 text-xs font-semibold tracking-wide text-ink-muted backdrop-blur-xs lg:sticky lg:top-0 lg:z-10">
       {label}
     </div>
   );
@@ -486,7 +711,7 @@ function NoteList({
     : [{ label: "", items: notes }];
 
   return (
-    <div className="-mx-2.5 max-h-[72vh] overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1 lg:pb-10">
+    <div className="-mx-2.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pb-10">
       {groups.map((group) => (
         <section
           key={`${group.label}-${group.items[0]?.id ?? "empty"}`}
@@ -503,21 +728,36 @@ function NoteList({
                   onClick={() => onSelect(note.id)}
                   className={cn(
                     "block w-full cursor-pointer rounded-lg px-2.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-leaf",
-                    active ? "bg-leaf-wash" : "hover:bg-hover",
+                    active
+                      ? "hover:bg-hover lg:bg-leaf-wash"
+                      : "hover:bg-hover",
                   )}
                 >
-                  <h3 className="text-sm font-medium text-ink line-clamp-1">
-                    {note.title || `Note #${note.id}`}
-                  </h3>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h3 className="min-w-0 flex-1 text-sm font-medium text-ink line-clamp-1">
+                      {note.title || `Note #${note.id}`}
+                    </h3>
+                    <time
+                      dateTime={note.created_at}
+                      className="shrink-0 text-[11px] tabular-nums text-ink-faint"
+                    >
+                      {formatShortTimestamp(note.created_at, now)}
+                    </time>
+                  </div>
                   <p className="mt-0.5 text-xs leading-relaxed text-ink-muted line-clamp-2 [overflow-wrap:anywhere]">
                     <NotePreview text={note.body} />
                   </p>
-                  <div className="mt-1 flex items-center gap-3 text-xs text-ink-subtle">
-                    <span className="min-w-0 truncate">
-                      {note.tagged_people || "Untagged"}
-                    </span>
+                  <div className="mt-2 flex items-center gap-3 text-xs">
+                    {note.tagged_people ? (
+                      <span className="flex min-w-0 items-center gap-1.5 font-medium text-ink-soft">
+                        <Users className="h-3 w-3 shrink-0 text-ink-subtle" />
+                        <span className="truncate">{note.tagged_people}</span>
+                      </span>
+                    ) : (
+                      <span className="text-ink-faint">Untagged</span>
+                    )}
                     {note.attachments.length ? (
-                      <Paperclip className="h-3 w-3 shrink-0" />
+                      <Paperclip className="h-3 w-3 shrink-0 text-ink-subtle" />
                     ) : null}
                   </div>
                 </button>
@@ -570,7 +810,7 @@ function ResearchList({
     : [{ label: "", items: briefs }];
 
   return (
-    <div className="-mx-2.5 max-h-[72vh] overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1 lg:pb-10">
+    <div className="-mx-2.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pb-10">
       {groups.map((group) => (
         <section
           key={`${group.label}-${group.items[0]?.id ?? "empty"}`}
@@ -587,18 +827,29 @@ function ResearchList({
                   onClick={() => onSelect(brief.id)}
                   className={cn(
                     "block w-full cursor-pointer rounded-lg px-2.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-leaf",
-                    active ? "bg-leaf-wash" : "hover:bg-hover",
+                    active
+                      ? "hover:bg-hover lg:bg-leaf-wash"
+                      : "hover:bg-hover",
                   )}
                 >
-                  <h3 className="text-sm font-medium text-ink line-clamp-1">
-                    {brief.title}
-                  </h3>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h3 className="min-w-0 flex-1 text-sm font-medium text-ink line-clamp-1">
+                      {brief.title}
+                    </h3>
+                    <time
+                      dateTime={brief.updated_at}
+                      className="shrink-0 text-[11px] tabular-nums text-ink-faint"
+                    >
+                      {formatShortTimestamp(brief.updated_at, now)}
+                    </time>
+                  </div>
                   <p className="mt-0.5 text-xs leading-relaxed text-ink-muted line-clamp-2 [overflow-wrap:anywhere]">
                     <NotePreview text={brief.body} />
                   </p>
                   {brief.tagged_people ? (
-                    <div className="mt-1 text-xs text-ink-subtle truncate">
-                      {brief.tagged_people}
+                    <div className="mt-2 flex items-center gap-1.5 text-xs font-medium text-ink-soft">
+                      <Users className="h-3 w-3 shrink-0 text-ink-subtle" />
+                      <span className="truncate">{brief.tagged_people}</span>
                     </div>
                   ) : null}
                 </button>
@@ -612,39 +863,104 @@ function ResearchList({
   );
 }
 
-function useNoteSelection(list: {
-  items: InboxNote[];
-  loaded: boolean;
-  narrowed: boolean;
-}) {
+function useItemSelectionParam(
+  paramName: "note" | "brief",
+  onBeforeSelect?: () => void,
+) {
   const [params, setParams] = useSearchParams();
-  const selectedId = parsePositiveInt(params.get("note"));
-  const setSelectedId = (id: number | null) =>
+  const location = useLocation();
+  const navigate = useNavigate();
+  const selectedId = parsePositiveInt(params.get(paramName));
+  const fromList = Boolean(
+    (location.state as { fromInboxList?: boolean } | null)?.fromInboxList,
+  );
+
+  function select(id: number) {
+    onBeforeSelect?.();
+    const desktop = isDesktopLayout();
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);
-        if (id) next.set("note", String(id));
-        else next.delete("note");
+        next.set(paramName, String(id));
         return next;
       },
-      { replace: true },
+      desktop
+        ? { replace: true }
+        : { replace: false, state: { fromInboxList: true } },
     );
+  }
+
+  function clear(replace = false) {
+    if (fromList) {
+      navigate(-1);
+      return;
+    }
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete(paramName);
+        return next;
+      },
+      { replace },
+    );
+  }
+
+  return { selectedId, select, clear };
+}
+
+function useNoteSelection(
+  list: {
+    items: InboxNote[];
+    loaded: boolean;
+    narrowed: boolean;
+  },
+  onBeforeSelect?: () => void,
+) {
+  const { selectedId, select, clear } = useItemSelectionParam(
+    "note",
+    onBeforeSelect,
+  );
 
   const listed = list.items.find((note) => note.id === selectedId);
-  const { data: unlisted, error } = useQuery({
+  const {
+    data: unlisted,
+    error,
+    isPending: isLoadingUnlisted,
+  } = useQuery({
     queryKey: ["notes", "one", selectedId],
     queryFn: () => api.getNote(selectedId as number),
     enabled: selectedId !== null && list.loaded && !listed,
   });
   const first = list.items[0] ?? null;
 
-  if (listed || selectedId === null)
-    return { error: null, selectedNote: listed ?? first, setSelectedId };
-  if (error) return { error, selectedNote: null, setSelectedId };
+  if (listed || selectedId === null) {
+    return {
+      selectedId,
+      error: null,
+      loading: false,
+      selectedNote: listed ?? first,
+      select,
+      clear,
+    };
+  }
+  if (error) {
+    return {
+      selectedId,
+      error,
+      loading: false,
+      selectedNote: null,
+      select,
+      clear,
+    };
+  }
+  const loading = !list.loaded || (!list.narrowed && isLoadingUnlisted);
   return {
+    selectedId,
     error: null,
+    loading,
     selectedNote: list.narrowed ? first : (unlisted ?? null),
-    setSelectedId,
+    select,
+    clear,
   };
 }
 
@@ -754,29 +1070,24 @@ function ListToolbar({
 }) {
   return (
     <>
-      <div className="mb-2 flex items-center gap-2">
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-faint" />
-          <Input
-            value={query}
-            onChange={(e) => onQueryChange(e.target.value)}
-            aria-label={searchLabel}
-            placeholder={placeholder}
-            className="pl-9"
-          />
-        </div>
-        <PersonFilterControl personId={personId} onChange={onPersonChange} />
+      <div className="relative mb-2">
+        <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-ink-faint" />
+        <Input
+          value={query}
+          onChange={(e) => onQueryChange(e.target.value)}
+          aria-label={searchLabel}
+          placeholder={placeholder}
+          className="pl-9"
+        />
       </div>
 
-      {personId !== null ? (
-        <ActivePersonChip
-          personId={personId}
-          onClear={() => onPersonChange(null)}
-        />
-      ) : null}
-
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="-ml-2 flex items-center gap-1">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <div
+          className={cn(
+            "flex flex-wrap items-center gap-0.5",
+            filterValue === "all" && "-ml-2",
+          )}
+        >
           <Dropdown
             value={filterValue}
             options={filterOptions}
@@ -786,6 +1097,7 @@ function ListToolbar({
             size="sm"
             active={filterValue !== "all"}
           />
+          <PersonFilterControl personId={personId} onChange={onPersonChange} />
           <Dropdown
             value={sortValue}
             options={sortOptions}
@@ -796,7 +1108,9 @@ function ListToolbar({
           />
         </div>
         {total !== undefined ? (
-          <span className="text-xs tabular-nums text-ink-subtle">{total}</span>
+          <span className="ml-auto text-xs tabular-nums text-ink-subtle">
+            {total}
+          </span>
         ) : null}
       </div>
     </>
@@ -861,6 +1175,8 @@ function NotesTabView({
   personId,
   statusFilter,
   sort,
+  transition,
+  onBeforeSelect,
   onQueryChange,
   onPersonChange,
   onStatusFilterChange,
@@ -872,6 +1188,8 @@ function NotesTabView({
   personId: number | null;
   statusFilter: NoteStatusFilter;
   sort: NoteSort;
+  transition: DrilldownTransition;
+  onBeforeSelect: () => void;
   onQueryChange: (value: string) => void;
   onPersonChange: (id: number | null) => void;
   onStatusFilterChange: (value: NoteStatusFilter) => void;
@@ -895,14 +1213,23 @@ function NotesTabView({
     });
 
   const {
+    selectedId,
     error: selectionError,
+    loading: loadingSelected,
     selectedNote,
-    setSelectedId,
-  } = useNoteSelection({
-    items,
-    loaded: page !== undefined,
-    narrowed,
-  });
+    select,
+    clear,
+  } = useNoteSelection(
+    {
+      items,
+      loaded: page !== undefined,
+      narrowed,
+    },
+    onBeforeSelect,
+  );
+
+  const detailOpen = selectedId !== null;
+  const backLabel = tab === "source" ? "Sources" : "Memories";
 
   const tagsMutation = useMutation({
     mutationFn: ({ note, ids }: { note: InboxNote; ids: number[] }) =>
@@ -911,62 +1238,79 @@ function NotesTabView({
 
   const deleteNoteMutation = useMutation({
     mutationFn: (id: number) => api.deleteNote(id),
-    onSuccess: () => setSelectedId(null),
+    onSuccess: () => clear(true),
   });
 
   return (
     <>
       <title>{`${selectedNote?.title || "Notes"} - kin`}</title>
-      <div className="min-w-0 lg:col-span-5 lg:flex lg:min-h-0 lg:flex-col">
-        <ListToolbar
-          query={query}
-          placeholder="Search notes..."
-          searchLabel="Search notes"
-          personId={personId}
-          filterValue={statusFilter}
-          filterLabel="Filter notes"
-          filterOptions={noteFilterOptions(tab)}
-          sortValue={sort}
-          sortLabel="Sort notes"
-          sortOptions={NOTE_SORT_OPTIONS}
-          total={page?.total}
-          onQueryChange={onQueryChange}
-          onPersonChange={onPersonChange}
-          onFilterChange={(v) => onStatusFilterChange(v as NoteStatusFilter)}
-          onSortChange={(v) => onSortChange(v as NoteSort)}
-        />
+      <InboxSplitLayout
+        detailOpen={detailOpen}
+        transition={transition}
+        list={
+          <>
+            <ListToolbar
+              query={query}
+              placeholder="Search notes..."
+              searchLabel="Search notes"
+              personId={personId}
+              filterValue={statusFilter}
+              filterLabel="Filter notes"
+              filterOptions={noteFilterOptions(tab)}
+              sortValue={sort}
+              sortLabel="Sort notes"
+              sortOptions={NOTE_SORT_OPTIONS}
+              total={page?.total}
+              onQueryChange={onQueryChange}
+              onPersonChange={onPersonChange}
+              onFilterChange={(v) =>
+                onStatusFilterChange(v as NoteStatusFilter)
+              }
+              onSortChange={(v) => onSortChange(v as NoteSort)}
+            />
 
-        <NotesListSection
-          error={error}
-          hasPage={Boolean(page)}
-          isPending={isPending}
-          onRetry={refetch}
-          listKey={JSON.stringify(filters)}
-          notes={items}
-          more={more}
-          selectedId={selectedNote?.id ?? null}
-          grouped={sort !== "title" && !isPlaceholderData}
-          emptyMessage={emptyNotesMessage(tab, narrowed)}
-          onSelect={setSelectedId}
-          onAddNote={onAddNote}
-        />
-      </div>
-
-      <div className="min-w-0 lg:col-span-7 lg:min-h-0">
-        <SelectionError error={selectionError} />
-        {selectedNote ? (
-          <NoteDetailPane
-            key={selectedNote.id}
-            note={selectedNote}
-            onTagsChange={(ids) =>
-              tagsMutation.mutate({ note: selectedNote, ids })
-            }
-            onEdit={() => setEditingNote(selectedNote)}
-            onPromote={() => setPromotingNote(selectedNote)}
-            onDelete={() => deleteNoteMutation.mutate(selectedNote.id)}
-          />
-        ) : null}
-      </div>
+            <NotesListSection
+              error={error}
+              hasPage={Boolean(page)}
+              isPending={isPending}
+              onRetry={refetch}
+              listKey={JSON.stringify(filters)}
+              notes={items}
+              more={more}
+              selectedId={selectedNote?.id ?? null}
+              grouped={sort !== "title" && !isPlaceholderData}
+              emptyMessage={emptyNotesMessage(tab, narrowed)}
+              onSelect={select}
+              onAddNote={onAddNote}
+            />
+          </>
+        }
+        detail={
+          selectedNote ? (
+            <NoteDetailPane
+              key={selectedNote.id}
+              note={selectedNote}
+              backLabel={backLabel}
+              onBack={() => clear()}
+              onTagsChange={(ids) =>
+                tagsMutation.mutate({ note: selectedNote, ids })
+              }
+              onEdit={() => setEditingNote(selectedNote)}
+              onPromote={() => setPromotingNote(selectedNote)}
+              onDelete={() => deleteNoteMutation.mutate(selectedNote.id)}
+            />
+          ) : (
+            <DetailFallback
+              detailOpen={detailOpen}
+              backLabel={backLabel}
+              onBack={() => clear()}
+              error={selectionError}
+              loading={loadingSelected}
+              loadingText="Loading note..."
+            />
+          )
+        }
+      />
 
       <NoteDialog
         open={editingNote !== null}
@@ -1043,6 +1387,8 @@ function ResearchTabView({
   personId,
   statusFilter,
   sort,
+  transition,
+  onBeforeSelect,
   onQueryChange,
   onPersonChange,
   onStatusFilterChange,
@@ -1054,6 +1400,8 @@ function ResearchTabView({
   personId: number | null;
   statusFilter: ResearchStatusFilter;
   sort: ResearchSort;
+  transition: DrilldownTransition;
+  onBeforeSelect: () => void;
   onQueryChange: (value: string) => void;
   onPersonChange: (id: number | null) => void;
   onStatusFilterChange: (value: ResearchStatusFilter) => void;
@@ -1061,18 +1409,11 @@ function ResearchTabView({
   onEditBrief: (brief: ResearchBrief) => void;
   onAddBrief: () => void;
 }) {
-  const [params, setParams] = useSearchParams();
-  const selectedBriefId = parsePositiveInt(params.get("brief"));
-  const setSelectedBriefId = (id: number | null) =>
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        if (id) next.set("brief", String(id));
-        else next.delete("brief");
-        return next;
-      },
-      { replace: true },
-    );
+  const {
+    selectedId: selectedBriefId,
+    select: selectBrief,
+    clear: clearBrief,
+  } = useItemSelectionParam("brief", onBeforeSelect);
 
   const trimmed = query.trim();
   const filters: ResearchBriefQuery = {
@@ -1093,6 +1434,7 @@ function ResearchTabView({
       idOf: (brief) => brief.id,
     });
 
+  const detailOpen = selectedBriefId !== null;
   const selectedBrief =
     items.find((b) => b.id === selectedBriefId) ?? items[0] ?? null;
 
@@ -1107,62 +1449,77 @@ function ResearchTabView({
 
   const deleteBriefMutation = useMutation({
     mutationFn: (id: number) => api.deleteResearchBrief(id),
-    onSuccess: () => setSelectedBriefId(null),
+    onSuccess: () => clearBrief(true),
   });
 
   return (
     <>
       <title>{`${selectedBrief?.title || "Research"} - kin`}</title>
-      <div className="min-w-0 lg:col-span-5 lg:flex lg:min-h-0 lg:flex-col">
-        <ListToolbar
-          query={query}
-          placeholder="Search research..."
-          searchLabel="Search research briefs"
-          personId={personId}
-          filterValue={statusFilter}
-          filterLabel="Filter research briefs"
-          filterOptions={RESEARCH_FILTER_OPTIONS}
-          sortValue={sort}
-          sortLabel="Sort research briefs"
-          sortOptions={RESEARCH_SORT_OPTIONS}
-          total={page?.total}
-          onQueryChange={onQueryChange}
-          onPersonChange={onPersonChange}
-          onFilterChange={(v) =>
-            onStatusFilterChange(v as ResearchStatusFilter)
-          }
-          onSortChange={(v) => onSortChange(v as ResearchSort)}
-        />
+      <InboxSplitLayout
+        detailOpen={detailOpen}
+        transition={transition}
+        list={
+          <>
+            <ListToolbar
+              query={query}
+              placeholder="Search research..."
+              searchLabel="Search research briefs"
+              personId={personId}
+              filterValue={statusFilter}
+              filterLabel="Filter research briefs"
+              filterOptions={RESEARCH_FILTER_OPTIONS}
+              sortValue={sort}
+              sortLabel="Sort research briefs"
+              sortOptions={RESEARCH_SORT_OPTIONS}
+              total={page?.total}
+              onQueryChange={onQueryChange}
+              onPersonChange={onPersonChange}
+              onFilterChange={(v) =>
+                onStatusFilterChange(v as ResearchStatusFilter)
+              }
+              onSortChange={(v) => onSortChange(v as ResearchSort)}
+            />
 
-        <ResearchListSection
-          error={error}
-          hasPage={Boolean(page)}
-          isPending={isPending}
-          onRetry={refetch}
-          listKey={JSON.stringify(filters)}
-          briefs={items}
-          more={more}
-          selectedId={selectedBrief?.id ?? null}
-          grouped={sort !== "title" && !isPlaceholderData}
-          narrowed={narrowed}
-          onSelect={setSelectedBriefId}
-          onAddBrief={onAddBrief}
-        />
-      </div>
-
-      <div className="min-w-0 lg:col-span-7 lg:min-h-0">
-        {selectedBrief ? (
-          <ResearchDetailPane
-            key={selectedBrief.id}
-            brief={selectedBrief}
-            onTagsChange={(ids) =>
-              updateBriefTagsMutation.mutate({ brief: selectedBrief, ids })
-            }
-            onEdit={() => onEditBrief(selectedBrief)}
-            onDelete={() => deleteBriefMutation.mutate(selectedBrief.id)}
-          />
-        ) : null}
-      </div>
+            <ResearchListSection
+              error={error}
+              hasPage={Boolean(page)}
+              isPending={isPending}
+              onRetry={refetch}
+              listKey={JSON.stringify(filters)}
+              briefs={items}
+              more={more}
+              selectedId={selectedBrief?.id ?? null}
+              grouped={sort !== "title" && !isPlaceholderData}
+              narrowed={narrowed}
+              onSelect={selectBrief}
+              onAddBrief={onAddBrief}
+            />
+          </>
+        }
+        detail={
+          selectedBrief ? (
+            <ResearchDetailPane
+              key={selectedBrief.id}
+              brief={selectedBrief}
+              onBack={() => clearBrief()}
+              onTagsChange={(ids) =>
+                updateBriefTagsMutation.mutate({ brief: selectedBrief, ids })
+              }
+              onEdit={() => onEditBrief(selectedBrief)}
+              onDelete={() => deleteBriefMutation.mutate(selectedBrief.id)}
+            />
+          ) : (
+            <DetailFallback
+              detailOpen={detailOpen}
+              backLabel="Research"
+              onBack={() => clearBrief()}
+              loading={isPending}
+              loadingText="Loading research brief..."
+              emptyText="This research brief no longer exists."
+            />
+          )
+        }
+      />
     </>
   );
 }
@@ -1222,6 +1579,10 @@ export function InboxPage() {
   const { tab, query, personId, rawFilter, noteFilter, researchFilter, sort } =
     parseInboxParams(params);
   const isResearch = tab === "research";
+  const detailOpen = isResearch
+    ? parsePositiveInt(params.get("brief")) !== null
+    : parsePositiveInt(params.get("note")) !== null;
+  const { transition, saveListScroll } = useMobileDrilldown(detailOpen);
 
   function updateParams(
     changes: Record<string, string | null>,
@@ -1267,8 +1628,13 @@ export function InboxPage() {
   }
 
   return (
-    <div className="lg:-mb-16 lg:flex lg:h-[calc(100dvh-57px)] lg:min-h-[32rem] lg:flex-col">
-      <div className="shrink-0 border-b border-line bg-page">
+    <div className="overflow-x-clip lg:-mb-16 lg:flex lg:h-[calc(100dvh-57px)] lg:min-h-[32rem] lg:flex-col">
+      <div
+        className={cn(
+          "shrink-0 border-b border-line bg-page",
+          detailOpen && "max-lg:hidden",
+        )}
+      >
         <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
           <div className="flex items-center justify-between gap-4">
             <h1 className="text-2xl font-bold tracking-tight text-ink">
@@ -1306,7 +1672,12 @@ export function InboxPage() {
         </div>
       </div>
 
-      <main className="mx-auto w-full max-w-7xl px-4 pt-6 sm:px-6 lg:min-h-0 lg:flex-1">
+      <main
+        className={cn(
+          "mx-auto w-full max-w-7xl px-4 sm:px-6 lg:min-h-0 lg:flex-1 lg:pt-6",
+          detailOpen ? "pt-0" : "pt-6",
+        )}
+      >
         <div className="grid grid-cols-1 gap-x-12 gap-y-10 lg:h-full lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)]">
           {isResearch ? (
             <ResearchTabView
@@ -1314,6 +1685,8 @@ export function InboxPage() {
               personId={personId}
               statusFilter={researchFilter}
               sort={sort}
+              transition={transition}
+              onBeforeSelect={saveListScroll}
               onQueryChange={(q) => updateParams({ q: q || null })}
               onPersonChange={handlePersonChange}
               onStatusFilterChange={handleFilterChange}
@@ -1330,6 +1703,8 @@ export function InboxPage() {
               personId={personId}
               statusFilter={noteFilter}
               sort={sort}
+              transition={transition}
+              onBeforeSelect={saveListScroll}
               onQueryChange={(q) => updateParams({ q: q || null })}
               onPersonChange={handlePersonChange}
               onStatusFilterChange={handleFilterChange}

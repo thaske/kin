@@ -33,7 +33,7 @@ function extractYear(dateStr?: string | null): number | null {
 }
 
 /** "c." marks approximate dates, which are stored with a trailing "~". */
-function formatYear(dateStr?: string | null): string | null {
+export function formatYear(dateStr?: string | null): string | null {
   const year = extractYear(dateStr);
   if (year === null) return null;
   return dateStr?.endsWith("~") ? `c. ${year}` : String(year);

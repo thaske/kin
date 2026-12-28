@@ -3,8 +3,43 @@ const MONTH_FORMAT = new Intl.DateTimeFormat(undefined, {
   year: "numeric",
 });
 
+const TIME_FORMAT = new Intl.DateTimeFormat(undefined, {
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+const SAME_YEAR_FORMAT = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+});
+
+const OTHER_YEAR_FORMAT = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+
 function parseTimestamp(raw: string): Date {
   return new Date(`${raw.replace(" ", "T")}Z`);
+}
+
+/** Compact timestamp for list rows: time if today, "Dec 26" this year, else "Dec 26, 2025". */
+export function formatShortTimestamp(
+  raw: string | null | undefined,
+  now = new Date(),
+): string {
+  if (!raw) return "";
+  const date = parseTimestamp(raw);
+  if (Number.isNaN(date.getTime())) return "";
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  );
+  if (date >= startOfToday) return TIME_FORMAT.format(date);
+  if (date.getFullYear() === now.getFullYear())
+    return SAME_YEAR_FORMAT.format(date);
+  return OTHER_YEAR_FORMAT.format(date);
 }
 
 /** Human recency bucket for a UTC SQLite timestamp, or "Earlier" when unknown. */

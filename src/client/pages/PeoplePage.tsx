@@ -27,7 +27,7 @@ import {
 } from "../components/ui/primitives";
 import { usePagedList } from "../lib/lazyList";
 import { groupByBucket, timeBucket } from "../lib/timeBuckets";
-import { cn, formatLifespan, fullName } from "../lib/utils";
+import { cn, formatLifespan, formatYear, fullName } from "../lib/utils";
 
 /** Splits people already sorted by name into runs sharing a first letter. */
 function groupByInitial(people: PersonSummary[]) {
@@ -46,12 +46,17 @@ function groupByInitial(people: PersonSummary[]) {
 function PersonRow({
   person,
   initial,
+  birthOnly = false,
 }: {
   person: PersonSummary;
   /** The letter beside the row; undefined when the list has no letters. */
   initial?: string;
+  /** Show just the birth year rather than the full lifespan range. */
+  birthOnly?: boolean;
 }) {
-  const lifespan = formatLifespan(person.birth_date, person.death_date);
+  const yearDisplay = birthOnly
+    ? (formatYear(person.birth_date) ?? "")
+    : formatLifespan(person.birth_date, person.death_date);
   const cell = "px-2 py-1.5 transition-colors group-hover:bg-hover";
   const numberCell = cn(
     cell,
@@ -79,9 +84,9 @@ function PersonRow({
                 Also known as {person.aliases.join(", ")}
               </p>
             ) : null}
-            {lifespan ? (
+            {yearDisplay ? (
               <div className="text-xs tabular-nums text-ink-subtle sm:hidden">
-                {lifespan}
+                {birthOnly ? `Born ${yearDisplay}` : yearDisplay}
               </div>
             ) : null}
             {person.bio ? (
@@ -98,7 +103,8 @@ function PersonRow({
           "hidden whitespace-nowrap text-sm tabular-nums text-ink-muted sm:table-cell",
         )}
       >
-        {lifespan}
+        {yearDisplay ||
+          (birthOnly ? <span className="text-ink-faint">—</span> : null)}
       </td>
       <td className={numberCell}>
         {person.fact_count || <span className="text-ink-faint">—</span>}
@@ -163,10 +169,12 @@ function buildPeopleGroups(
 function PeopleTable({
   people,
   grouping,
+  birthOnly = false,
 }: {
   people: PersonSummary[];
   /** How to group consecutive rows: by first letter, surname, recency, or flat. */
   grouping: PeopleGrouping;
+  birthOnly?: boolean;
 }) {
   const byInitial = grouping === "initial";
   const hasSectionHeader = grouping === "surname" || grouping === "recent";
@@ -183,7 +191,7 @@ function PeopleTable({
           ) : null}
           <th className="px-2 py-2 font-normal">Name</th>
           <th className="hidden w-36 px-2 py-2 font-normal sm:table-cell">
-            Years
+            {birthOnly ? "Born" : "Years"}
           </th>
           <th className="hidden w-16 px-2 py-2 text-right font-normal sm:table-cell">
             Facts
@@ -217,6 +225,7 @@ function PeopleTable({
               key={person.id}
               person={person}
               initial={byInitial ? (index === 0 ? group.label : "") : undefined}
+              birthOnly={birthOnly}
             />
           ))}
         </tbody>
@@ -503,6 +512,7 @@ export function PeoplePage() {
             <PeopleTable
               people={people}
               grouping={peopleGrouping(sort, searching, isPlaceholderData)}
+              birthOnly={sort === "birth" && !searching}
             />
             <LoadMore more={more} />
           </>
