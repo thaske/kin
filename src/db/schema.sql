@@ -84,11 +84,9 @@ CREATE INDEX IF NOT EXISTS idx_research_briefs_updated ON research_briefs(update
 
 CREATE TABLE IF NOT EXISTS attachments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  brief_id INTEGER REFERENCES research_briefs(id) ON DELETE CASCADE,
-  note_id INTEGER REFERENCES notes(id) ON DELETE CASCADE,
+  note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
   file_path TEXT NOT NULL,
   original_name TEXT NOT NULL,
-  CHECK ((note_id IS NULL) <> (brief_id IS NULL)),
   UNIQUE (note_id, file_path)
 );
 CREATE INDEX IF NOT EXISTS idx_attachments_note_id ON attachments(note_id);
@@ -281,5 +279,3 @@ CREATE TRIGGER IF NOT EXISTS record_history_au AFTER UPDATE ON record_history BE
   INSERT INTO record_history_fts(rowid, title, body, source)
   VALUES (new.id, new.title, new.body, new.source);
 END;
-
-CREATE INDEX IF NOT EXISTS idx_attachments_brief ON attachments(brief_id);

@@ -80,13 +80,5 @@ export function evidence(kind: "note" | "brief", id: number) {
       `SELECT id,title,body,source,recorded FROM record_history WHERE ${kind}_id=? ORDER BY recorded DESC,id DESC`,
     )
     .all(id);
-  const files =
-    kind === "brief"
-      ? db
-          .query(
-            "SELECT id,file_path,original_name FROM attachments WHERE brief_id=? ORDER BY original_name",
-          )
-          .all(id)
-      : [];
-  return { citation, history, files };
+  return { citation, history };
 }

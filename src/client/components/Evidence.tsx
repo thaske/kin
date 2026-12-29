@@ -9,28 +9,10 @@ export function Evidence({ kind, id }: { kind: "note" | "brief"; id: number }) {
   });
   if (error) return <p role="alert">Could not load record history.</p>;
   if (!data) return null;
-  const { citation: c, history, files } = data;
+  const { citation: c, history } = data;
   const summary = "cursor-pointer font-medium text-ink-muted hover:text-leaf";
   return (
     <div className="space-y-4 text-sm leading-relaxed text-ink-soft [overflow-wrap:anywhere] empty:hidden">
-      {files.length > 0 && (
-        <details className="mt-5">
-          <summary className={summary}>Research files ({files.length})</summary>
-          <ul className="mt-2 space-y-1">
-            {files.map((file) => (
-              <li key={file.id}>
-                <a
-                  className="text-leaf hover:underline"
-                  href={`/uploads/${encodeURIComponent(file.file_path)}`}
-                  download={file.original_name}
-                >
-                  {file.original_name}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
       {c && (
         <details>
           <summary className={summary}>Source citation</summary>

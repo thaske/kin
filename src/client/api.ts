@@ -158,11 +158,6 @@ function jsonRequest<T>(
 export const api = {
   evidence: (kind: "note" | "brief", id: number) =>
     request<{
-      files: {
-        id: number;
-        file_path: string;
-        original_name: string;
-      }[];
       citation: Record<string, string | null> | null;
       history: {
         id: number;

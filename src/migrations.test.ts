@@ -191,6 +191,48 @@ test("migration 006 drops unused columns and keeps every row", () => {
   ).toHaveLength(1);
 });
 
+test("migration 007 drops brief_id from attachments and keeps note attachments", () => {
+  expect(start().ok).toBe(true);
+  edit(`
+    DROP TABLE attachments;
+    CREATE TABLE attachments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      brief_id INTEGER REFERENCES research_briefs(id) ON DELETE CASCADE,
+      note_id INTEGER REFERENCES notes(id) ON DELETE CASCADE,
+      file_path TEXT NOT NULL,
+      original_name TEXT NOT NULL,
+      CHECK ((note_id IS NULL) <> (brief_id IS NULL)),
+      UNIQUE (note_id, file_path)
+    );
+    CREATE INDEX idx_attachments_note_id ON attachments(note_id);
+    CREATE INDEX idx_attachments_brief ON attachments(brief_id);
+    INSERT INTO notes (id, body) VALUES (1, 'Register');
+    INSERT INTO attachments (id, note_id, file_path, original_name) VALUES (1, 1, 'scan.pdf', 'Scan.pdf');
+    PRAGMA user_version = 6;`);
+  const { ok, error, result } = start(`{
+    columns: db.query("SELECT name, [notnull] FROM pragma_table_info('attachments')").all(),
+    indexes: db.query("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'attachments'").all().map((i) => i.name),
+    rows: db.query("SELECT id, note_id, file_path, original_name FROM attachments").all(),
+    broken: db.query("PRAGMA foreign_key_check").all(),
+  }`);
+  expect(error).toBe("");
+  expect(ok).toBe(true);
+  expect(result).toEqual({
+    columns: [
+      { name: "id", notnull: 0 },
+      { name: "note_id", notnull: 1 },
+      { name: "file_path", notnull: 1 },
+      { name: "original_name", notnull: 1 },
+    ],
+    indexes: expect.arrayContaining(["idx_attachments_note_id"]),
+    rows: [
+      { id: 1, note_id: 1, file_path: "scan.pdf", original_name: "Scan.pdf" },
+    ],
+    broken: [],
+  });
+  expect(result.indexes).not.toContain("idx_attachments_brief");
+});
+
 test("a failed update leaves the family tree unchanged", () => {
   expect(start().ok).toBe(true);
   // A view the update doesn't know about stops it from dropping the column.

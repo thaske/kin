@@ -4,6 +4,7 @@ import { simplifyNotesAndResearch } from "./003-simplify-notes-and-research";
 import { addTimestamps } from "./004-add-timestamps";
 import { addResearchStatus } from "./005-history";
 import { dropUnusedColumns } from "./006-drop-unused-columns";
+import { dropBriefAttachments } from "./007-drop-brief-attachments";
 
 /**
  * How to change tables that people already have. schema.sql describes a new
@@ -21,6 +22,7 @@ const MIGRATIONS: Array<(db: Database) => void> = [
   addTimestamps,
   addResearchStatus,
   dropUnusedColumns,
+  dropBriefAttachments,
 ];
 
 function readVersion(db: Database): number {

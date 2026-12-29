@@ -25,7 +25,7 @@ const TAGGED_PEOPLE_SQL = `(
 ) AS tagged_person_ids`;
 
 const BRIEF_TEXT_SQL = `
-  rb.title || ' ' || rb.body || ' ' || COALESCE((SELECT group_concat(original_name,' ') FROM attachments WHERE brief_id=rb.id),'') || ' ' || COALESCE((SELECT group_concat(COALESCE(h.title,'') || ' ' || h.body,' ') FROM record_history h WHERE h.brief_id=rb.id),'') || ' ' ||
+  rb.title || ' ' || rb.body || ' ' || COALESCE((SELECT group_concat(COALESCE(h.title,'') || ' ' || h.body,' ') FROM record_history h WHERE h.brief_id=rb.id),'') || ' ' ||
   COALESCE((
     SELECT GROUP_CONCAT(TRIM(p.first_name || ' ' || COALESCE(p.last_name, '')), ', ')
     FROM research_brief_people rbp JOIN people p ON p.id = rbp.person_id

@@ -258,8 +258,8 @@ function readNote(noteId: number, offset: number, revision?: number) {
 
 function readResearchBrief(briefId: number, offset: number, revision?: number) {
   const { body, ...brief } = requireResearchBrief(briefId);
-  const { files, history } = evidence("brief", briefId);
-  return { ...brief, files, ...pageRevision(body, history, offset, revision) };
+  const { history } = evidence("brief", briefId);
+  return { ...brief, ...pageRevision(body, history, offset, revision) };
 }
 
 const summarizeNote = (note: InboxNote) => summarizeNotes([note])[0];
@@ -729,10 +729,9 @@ export function createMcpServer(): McpServer {
 
   registerTypedTool(
     "read_attachment",
-    "Read the file attached to a note or research brief, or a person's photo. Shows images and text, and gives the local path of other files such as PDFs. Long text comes in pages: if next_offset is present, there is more.",
+    "Read the file attached to a note, or a person's photo. Shows images and text, and gives the local path of other files such as PDFs. Long text comes in pages: if next_offset is present, there is more.",
     z.object({
       note_id: id.optional(),
-      brief_id: id.optional(),
       person_id: id.optional(),
       attachment_id: id
         .optional()
@@ -741,12 +740,7 @@ export function createMcpServer(): McpServer {
         ),
       offset: textOffset,
     }),
-    ({ note_id, brief_id, person_id, attachment_id, offset }) => {
-      if (brief_id !== undefined) {
-        if (note_id || person_id) throw new Error("Choose only one record.");
-        return readResearchFile(brief_id, attachment_id, offset);
-      }
-
+    ({ note_id, person_id, attachment_id, offset }) => {
       if ((note_id === undefined) === (person_id === undefined)) {
         throw new Error("Give either note_id or person_id.");
       }
@@ -869,18 +863,4 @@ export function createMcpServer(): McpServer {
 export async function runMcp(): Promise<void> {
   getDb();
   await createMcpServer().connect(new StdioServerTransport());
-}
-
-function readResearchFile(
-  brief_id: number,
-  attachment_id: number | undefined,
-  offset: number,
-) {
-  const file = getDb()
-    .query<{ file_path: string }, [number, number | null]>(
-      "SELECT file_path FROM attachments WHERE brief_id=?1 AND (?2 IS NULL OR id=?2) ORDER BY id LIMIT 1",
-    )
-    .get(brief_id, attachment_id ?? null);
-  if (!file) throw new Error("There is no file attached.");
-  return readAttachment(file.file_path, offset);
 }
