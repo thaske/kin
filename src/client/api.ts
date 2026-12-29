@@ -92,6 +92,7 @@ export interface NoteQuery {
   has_attachment?: boolean;
   untagged?: boolean;
   cited?: boolean;
+  created_by?: CreatedBy;
   sort?: NoteSort;
   contains?: string;
   exclude?: number[];
@@ -161,7 +162,6 @@ export const api = {
         id: number;
         file_path: string;
         original_name: string;
-        issue: string | null;
       }[];
       citation: Record<string, string | null> | null;
       history: {

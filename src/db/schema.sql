@@ -18,8 +18,6 @@ CREATE TABLE IF NOT EXISTS people (
 );
 
 CREATE TABLE IF NOT EXISTS parent_child (
-  assessment TEXT,
-  confidence TEXT DEFAULT 'unverified' CHECK(confidence IN ('unverified','likely','verified')),
   parent_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
   child_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
   type TEXT DEFAULT 'biological' CHECK (type IN ('unspecified', 'biological', 'adoptive', 'step')),
@@ -30,8 +28,6 @@ CREATE TABLE IF NOT EXISTS parent_child (
 );
 
 CREATE TABLE IF NOT EXISTS siblings (
-  assessment TEXT,
-  confidence TEXT DEFAULT 'unverified' CHECK(confidence IN ('unverified','likely','verified')),
   person_a_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
   person_b_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
   created_by TEXT NOT NULL DEFAULT 'user' CHECK (created_by IN ('user', 'agent')),
@@ -42,8 +38,6 @@ CREATE TABLE IF NOT EXISTS siblings (
 CREATE INDEX IF NOT EXISTS idx_siblings_person_b ON siblings(person_b_id);
 
 CREATE TABLE IF NOT EXISTS partnerships (
-  assessment TEXT,
-  confidence TEXT DEFAULT 'unverified' CHECK(confidence IN ('unverified','likely','verified')),
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   person_a_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
   person_b_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
@@ -94,14 +88,12 @@ CREATE TABLE IF NOT EXISTS attachments (
   note_id INTEGER REFERENCES notes(id) ON DELETE CASCADE,
   file_path TEXT NOT NULL,
   original_name TEXT NOT NULL,
-  issue TEXT,
   CHECK ((note_id IS NULL) <> (brief_id IS NULL)),
   UNIQUE (note_id, file_path)
 );
 CREATE INDEX IF NOT EXISTS idx_attachments_note_id ON attachments(note_id);
 
 CREATE TABLE IF NOT EXISTS facts (
-  assessment TEXT,
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
   type TEXT NOT NULL,
@@ -257,7 +249,10 @@ CREATE TABLE IF NOT EXISTS record_history (
   id INTEGER PRIMARY KEY,
   note_id INTEGER REFERENCES notes(id) ON DELETE CASCADE,
   brief_id INTEGER REFERENCES research_briefs(id) ON DELETE CASCADE,
-  original_id TEXT UNIQUE, legacy_note INTEGER UNIQUE, linked_body TEXT, title TEXT, body TEXT NOT NULL, source TEXT, recorded TEXT,
+  title TEXT,
+  body TEXT NOT NULL,
+  source TEXT,
+  recorded TEXT,
   CHECK ((note_id IS NULL) <> (brief_id IS NULL))
 );
 CREATE INDEX IF NOT EXISTS history_note ON record_history(note_id);
@@ -288,8 +283,4 @@ CREATE TRIGGER IF NOT EXISTS record_history_au AFTER UPDATE ON record_history BE
   VALUES (new.id, new.title, new.body, new.source);
 END;
 
-CREATE TABLE IF NOT EXISTS person_aliases (
-  slug TEXT PRIMARY KEY,
-  person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE
-);
 CREATE INDEX IF NOT EXISTS idx_attachments_brief ON attachments(brief_id);

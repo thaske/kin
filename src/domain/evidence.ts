@@ -46,41 +46,16 @@ export function evidence(kind: "note" | "brief", id: number) {
       : null;
   const history = db
     .query(
-      `SELECT id,title,coalesce(linked_body,body) as body,source,recorded FROM record_history WHERE ${kind}_id=? ORDER BY recorded DESC,id DESC`,
+      `SELECT id,title,body,source,recorded FROM record_history WHERE ${kind}_id=? ORDER BY recorded DESC,id DESC`,
     )
     .all(id);
   const files =
     kind === "brief"
       ? db
           .query(
-            "SELECT id,file_path,original_name,issue FROM attachments WHERE brief_id=? ORDER BY original_name",
+            "SELECT id,file_path,original_name FROM attachments WHERE brief_id=? ORDER BY original_name",
           )
           .all(id)
       : [];
   return { citation, history, files };
-}
-
-/** Resolve old bookmarks only on reads, never silently retarget a write. */
-export function archiveDestination(kind: "note" | "brief", id: number) {
-  const row = getDb()
-    .query<
-      {
-        note_id: number | null;
-        brief_id: number | null;
-        category: string | null;
-        status: string | null;
-      },
-      [string, number | null]
-    >(
-      "SELECT h.note_id,h.brief_id,n.category,r.status FROM record_history h LEFT JOIN notes n ON n.id=h.note_id LEFT JOIN research_briefs r ON r.id=h.brief_id WHERE h.original_id=? OR h.legacy_note=?",
-    )
-    .get(`${kind}/${id}`, kind === "note" ? id : null);
-  if (!row) return null;
-  if (row.brief_id)
-    return kind === "brief" && row.brief_id === id
-      ? null
-      : `/inbox?tab=research&${row.status === "history" ? "filter=history&" : ""}brief=${row.brief_id}`;
-  return row.note_id === id
-    ? null
-    : `/inbox?tab=${row.category === "memory" ? "memory" : "source"}&note=${row.note_id}`;
 }

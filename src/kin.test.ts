@@ -3574,6 +3574,77 @@ describe("MCP server", () => {
     ).toEqual({ parent_id: parent.id, child_id: child.id });
   });
 
+  test("blocks near-duplicate agent facts and notes, lets agents remove own facts, and filters agent notes", async () => {
+    const { call, fail } = await connect();
+    const person = domain.createPerson({ first_name: "Dedupe Test" });
+    const userFact = domain.addFact({
+      person_id: person.id,
+      type: "occupation",
+      value: "Tailor",
+      created_by: "user",
+    });
+
+    const agentFact = await call("add_fact", {
+      person_id: person.id,
+      type: "Residence",
+      value: "New York, NY",
+      date: "1920",
+      place: "Manhattan",
+    });
+    expect(
+      await fail("add_fact", {
+        person_id: person.id,
+        type: "residence",
+        value: "new york ny",
+        date: "1920",
+        place: "  manhattan ",
+      }),
+    ).toContain(`Fact #${agentFact.id}`);
+
+    // Agents can remove their own facts, but not user-added facts.
+    await fail("remove_fact", { fact_id: userFact.id });
+    await call("remove_fact", { fact_id: agentFact.id });
+    expect(domain.listFactsForPerson(person.id).map((f) => f.id)).toEqual([
+      userFact.id,
+    ]);
+
+    const userNote = domain.addNote({
+      title: "User Memory",
+      body: "Grandma baked challah every Friday.",
+      category: "memory",
+      created_by: "user",
+    });
+    const agentNote = await call("add_note", {
+      title: "1920 Census",
+      body: "Enumerated at 42 Main St.",
+      source: "US Census 1920, Sheet 4A",
+      category: "source",
+    });
+    expect(
+      await fail("add_note", {
+        title: "Different Title",
+        body: "  enumerated at 42 main st ",
+        category: "source",
+      }),
+    ).toContain(`Note #${agentNote.id}`);
+    expect(
+      await fail("add_note", {
+        title: "1920 census",
+        body: "Slightly reworded summary of the same sheet.",
+        source: "US Census 1920, Sheet 4A",
+        category: "source",
+      }),
+    ).toContain(`Note #${agentNote.id}`);
+
+    const res = await app.request(
+      `/api/notes?created_by=agent&contains=${encodeURIComponent("42 Main St")}`,
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { items: { id: number }[] };
+    expect(body.items.map((n) => n.id)).toContain(agentNote.id);
+    expect(body.items.map((n) => n.id)).not.toContain(userNote.id);
+  });
+
   test("offers agents no way to delete people or archive notes, or import trees", async () => {
     const { createMcpServer } = await import("./mcp");
     const tools = Object.keys(

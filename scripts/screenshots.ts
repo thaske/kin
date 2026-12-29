@@ -284,7 +284,7 @@ function resolveRoute(page: string, edmundId: number): string {
       return "/people";
     case "inbox":
     case "research":
-      return "/inbox";
+      return "/archive";
     default:
       return page;
   }

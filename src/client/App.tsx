@@ -18,7 +18,7 @@ export function App() {
             <Route path="/tree" element={<TreePage />} />
             <Route path="/people" element={<PeoplePage />} />
             <Route path="/people/:slug" element={<PersonProfilePage />} />
-            <Route path="/inbox" element={<InboxPage />} />
+            <Route path="/archive" element={<InboxPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

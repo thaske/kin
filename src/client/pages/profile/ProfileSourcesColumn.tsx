@@ -42,7 +42,7 @@ function noteHref(note: Pick<Note, "id" | "category">, personId?: number) {
     note: String(note.id),
   });
   if (personId) params.set("person", String(personId));
-  return `/inbox?${params}`;
+  return `/archive?${params}`;
 }
 
 const actionClass =
@@ -279,11 +279,6 @@ function FactSources({
 
   return (
     <>
-      {fact.assessment && (
-        <p className="mb-3 text-sm leading-relaxed text-ink-soft">
-          {fact.assessment}
-        </p>
-      )}
       {fact.notes.length > 0 ? (
         <div className="divide-y divide-line-strong">
           {linked.map((note) => (
@@ -454,7 +449,7 @@ function ResearchDisclosure({
               <NoteBody text={brief.body} />
               <Link
                 className="mt-2 block text-leaf hover:underline"
-                to={`/inbox?tab=research&brief=${brief.id}`}
+                to={`/archive?tab=research&brief=${brief.id}`}
               >
                 View research history
               </Link>
@@ -675,7 +670,7 @@ export function ProfileSourcesColumn({
         <div className="flex shrink-0 items-center gap-2">
           {showNotesLink ? (
             <Link
-              to={`/inbox?tab=${defaultNotesTab(notes, researchBriefs)}&person=${personId}`}
+              to={`/archive?tab=${defaultNotesTab(notes, researchBriefs)}&person=${personId}`}
               className="inline-flex h-6 items-center gap-0.5 text-xs font-medium text-ink-subtle transition-colors hover:text-ink"
             >
               Archive

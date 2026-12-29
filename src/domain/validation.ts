@@ -55,7 +55,7 @@ export function fillBlanks<T extends object>(
   }
   if (taken.length > 0) {
     throw new Error(
-      `Nothing was saved: ${taken.join("; ")}. Use expected for owner-approved profile corrections, update_relationships for link types, or propose_fact for date corrections.`,
+      `Nothing was saved: ${taken.join("; ")}. Use expected for owner-approved profile corrections, update_relationships for link types, or add_fact for date corrections.`,
     );
   }
   return changes;

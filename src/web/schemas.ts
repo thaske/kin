@@ -116,6 +116,7 @@ export const noteFilterSchema = z.object({
   has_attachment: boolParam,
   untagged: boolParam,
   cited: boolParam,
+  created_by: z.enum(["user", "agent"]).optional(),
   sort: listSort,
   contains: z.string().optional(),
   exclude: idsParam,

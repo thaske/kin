@@ -26,7 +26,6 @@ export function Evidence({ kind, id }: { kind: "note" | "brief"; id: number }) {
                 >
                   {file.original_name}
                 </a>
-                {file.issue && <span> · {file.issue}</span>}
               </li>
             ))}
           </ul>

@@ -91,7 +91,6 @@ function FactRow({
   const place =
     fact.place && !fact.value.includes(fact.place) ? fact.place : null;
   const remarks = [
-    fact.confidence,
     sourceCount > 0
       ? `${sourceCount} citation${sourceCount === 1 ? "" : "s"}`
       : null,

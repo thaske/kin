@@ -15,7 +15,6 @@ Connect an AI agent via MCP to research for you. Review changes in the browser.
 - Tree viewer: pan and zoom, inspect, and track relationships
 - Research inbox: Markdown notes with full-text search and statuses
 - MCP server: let agents manage everything for you over MCP
-- Review queue: see proposed facts with their evidence
 - GEDCOM & backups: import and export GEDCOM files (`.ged`), download backups of your data
 
 ## Getting started

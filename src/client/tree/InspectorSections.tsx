@@ -28,12 +28,11 @@ export function Section({
   );
 }
 
-/** Quiet facts about a fact: age at the time, doubt, and backing notes. */
+/** Quiet facts about a fact: age at the time and backing notes. */
 function eventRemarks({ age, fact }: LifeEvent): string {
   const sources = fact?.notes.length ?? 0;
   return [
     age !== null ? `age ${age}` : null,
-    fact && fact.confidence === "unverified" ? fact.confidence : null,
     sources > 0 ? `${sources} source${sources === 1 ? "" : "s"}` : null,
   ]
     .filter(Boolean)

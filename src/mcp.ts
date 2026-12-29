@@ -2,7 +2,12 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { getDb } from "./db/database";
-import { addFact, linkFactToNote, updateFact } from "./domain/facts";
+import {
+  addFact,
+  linkFactToNote,
+  removeAgentFact,
+  updateFact,
+} from "./domain/facts";
 import {
   addNote,
   excerpt,
@@ -662,6 +667,16 @@ export function createMcpServer(): McpServer {
   );
 
   registerTypedTool(
+    "remove_fact",
+    "Remove a fact that an agent added (for example, a duplicate or mistake). Facts added by the user cannot be removed.",
+    z.object({ fact_id: id }),
+    ({ fact_id }) => {
+      removeAgentFact(fact_id);
+      return { ok: true, fact_id };
+    },
+  );
+
+  registerTypedTool(
     "link_note_to_relationship",
     "Link a note to an existing parent-child, partnership or direct sibling link. Does not create relationships. Inferred siblings have no direct link.",
     z.object({
@@ -775,7 +790,7 @@ export function createMcpServer(): McpServer {
 
   registerTypedTool(
     "update_people",
-    "Fill blanks or correct names, gender or bio for 1–100 people atomically. Supply exact current values in expected for each replacement. Null or blank does not clear fields. Propose date corrections with propose_fact. Back up first for bulk edits.",
+    "Fill blanks or correct names, gender or bio for 1–100 people atomically. Supply exact current values in expected for each replacement. Null or blank does not clear fields. Record date corrections with add_fact. Back up first for bulk edits.",
     z.object({ updates: z.array(personEdit).min(1).max(100) }).strict(),
     ({ updates }) => applyEdits(updates, editPerson),
   );

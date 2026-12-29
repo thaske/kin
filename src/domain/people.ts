@@ -144,9 +144,7 @@ export function pagePeople({
 
 export function personIdForSlug(slug: string): number | undefined {
   return getDb()
-    .query<{ id: number }, [string]>(
-      "SELECT id FROM people WHERE slug = ?1 UNION ALL SELECT person_id FROM person_aliases WHERE slug=?1",
-    )
+    .query<{ id: number }, [string]>("SELECT id FROM people WHERE slug = ?1")
     .get(slug.normalize("NFC"))?.id;
 }
 

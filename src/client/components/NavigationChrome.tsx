@@ -16,10 +16,10 @@ const NAV_ITEMS = [
     match: (p: string) => p.startsWith("/people"),
   },
   {
-    to: "/inbox",
+    to: "/archive",
     label: "Archive",
     icon: Inbox,
-    match: (p: string) => p.startsWith("/inbox"),
+    match: (p: string) => p.startsWith("/archive"),
   },
 ];
 
@@ -64,8 +64,6 @@ export function FloatingNavPill({
           kin
         </span>
       </Link>
-
-      <div className="mx-0.5 h-5 w-px bg-line" />
 
       <nav aria-label="Primary" className="flex items-center gap-0.5">
         {NAV_ITEMS.map(({ to, label, icon: Icon, match }) => {

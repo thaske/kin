@@ -104,6 +104,7 @@ interface NoteFilters {
   has_attachment?: boolean;
   untagged?: boolean;
   cited?: boolean;
+  created_by?: CreatedBy;
   sort?: NoteSort;
   /** Ranked search: words that begin with these. */
   q?: string;
@@ -179,6 +180,12 @@ function noteConditions(filters: NoteFilters) {
       "(EXISTS (SELECT 1 FROM fact_notes fn WHERE fn.note_id = n.id) OR EXISTS (SELECT 1 FROM relationship_notes rn WHERE rn.note_id = n.id)) = ?",
     );
     whereParams.push(Number(filters.cited));
+  }
+  if (filters.created_by) {
+    clauses.push("n.created_by = ?");
+    whereParams.push(
+      assertOneOf(filters.created_by, VALID_CREATED_BY, "created_by"),
+    );
   }
   if (filters.exclude?.length) {
     clauses.push("n.id NOT IN (SELECT value FROM json_each(?))");
@@ -378,7 +385,10 @@ export function extendNote(
     category: input.category,
   });
   const addition = cleanText(input.append);
-  if (addition && !note.body.includes(addition))
+  if (
+    addition &&
+    !normalizeNoteText(note.body).includes(normalizeNoteText(addition))
+  )
     changes.body = `${note.body}\n\n${addition}`;
   return updateNote(noteId, changes);
 }
@@ -403,22 +413,42 @@ export function deleteNote(noteId: number): void {
   getDb().query(`DELETE FROM notes WHERE id = ?`).run(noteId);
 }
 
+function normalizeNoteText(text: string | null | undefined): string {
+  return foldText(text ?? "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
 function checkDuplicate(input: CreateNoteInput, body: string) {
-  const db = getDb();
-  if (
-    db
-      .query(
-        "SELECT 1 FROM notes WHERE body=? AND title IS ? AND source IS ? AND category IS ?",
-      )
-      .get(
-        body,
-        cleanText(input.title),
-        cleanText(input.source),
-        input.category ?? null,
-      )
-  )
+  const normBody = normalizeNoteText(body);
+  const normTitle = normalizeNoteText(cleanText(input.title));
+  const normSource = normalizeNoteText(cleanText(input.source));
+  const category = input.category ?? "source";
+  const existing = getDb()
+    .query<
+      {
+        id: number;
+        title: string | null;
+        body: string;
+        source: string | null;
+        category: NoteCategory | null;
+      },
+      []
+    >("SELECT id, title, body, source, category FROM notes")
+    .all();
+  const match = existing.find((row) => {
+    if (normalizeNoteText(row.body) === normBody) return true;
+    return (
+      normTitle.length > 0 &&
+      normSource.length > 0 &&
+      (row.category ?? "source") === category &&
+      normalizeNoteText(row.title) === normTitle &&
+      normalizeNoteText(row.source) === normSource
+    );
+  });
+  if (match)
     throw new Error(
-      "This note already exists. Search notes and link the existing record.",
+      `Note #${match.id} already records this. Search notes and link the existing record.`,
     );
 }
 
