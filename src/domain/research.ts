@@ -218,12 +218,13 @@ const taggedIds = (brief: ResearchBrief | null) =>
 
 /**
  * Keeps agents to a few distinct open briefs per person. Only what this save
- * opened is checked, so briefs already over the limit can still be condensed.
+ * opened or renamed is checked, so a crowded person can still be tidied up.
  */
 function limitActiveBriefs(saved: ResearchBrief, before: ResearchBrief | null) {
   if (saved.status !== "active") return;
   const wasActive = before?.status === "active";
   const title = normalizeText(saved.title);
+  const newTitle = !wasActive || normalizeText(before?.title) !== title;
   const rejectSameTitle = (others: ResearchBrief[]) => {
     const match = others.find(
       (brief) => brief.id !== saved.id && normalizeText(brief.title) === title,
@@ -235,7 +236,7 @@ function limitActiveBriefs(saved: ResearchBrief, before: ResearchBrief | null) {
   };
 
   const people = taggedIds(saved);
-  if (!people.length && !wasActive)
+  if (!people.length && newTitle)
     rejectSameTitle(
       pageResearchBriefs(
         { status: "active", untagged: true },
@@ -243,10 +244,11 @@ function limitActiveBriefs(saved: ResearchBrief, before: ResearchBrief | null) {
       ).items,
     );
   const known = wasActive ? taggedIds(before) : [];
-  for (const personId of people.filter((id) => !known.includes(id))) {
+  for (const personId of people) {
+    const added = !known.includes(personId);
     const briefs = listResearchBriefsForPerson(personId);
-    rejectSameTitle(briefs);
-    if (briefs.length > MAX_ACTIVE_BRIEFS)
+    if (added || newTitle) rejectSameTitle(briefs);
+    if (added && briefs.length > MAX_ACTIVE_BRIEFS)
       throw new Error(
         `Person #${personId} already has ${briefs.length - 1} active research briefs (limit ${MAX_ACTIVE_BRIEFS}). Condense them, or mark resolved ones as history.`,
       );

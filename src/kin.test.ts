@@ -3754,7 +3754,19 @@ describe("MCP server", () => {
     await call("save_research_brief", loose);
     await fail("save_research_brief", { ...loose, body: "B" });
 
-    for (let i = 2; i <= 8; i++)
+    // Nor can a brief be renamed to match another one.
+    const second = await call("save_research_brief", save("Question 2"));
+    await fail(
+      "save_research_brief",
+      save("Open Questions", { brief_id: second.id }),
+    );
+    expect(domain.getResearchBriefById(second.id)?.title).toBe("Question 2");
+    await call(
+      "save_research_brief",
+      save("question 2", { brief_id: second.id, body: "Condensed" }),
+    );
+
+    for (let i = 3; i <= 8; i++)
       await call("save_research_brief", save(`Question ${i}`));
     expect(await fail("save_research_brief", save("Question 9"))).toContain(
       "limit 8",
