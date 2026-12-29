@@ -68,12 +68,30 @@
 
 :root {
   color-scheme: light;
+
+  /* Tactile control depth: raised buttons vs. recessed text fields */
+  --shadow-btn-primary:
+    inset 0 1px 0 rgb(255 255 255 / 0.18), 0 1px 2px rgb(27 67 50 / 0.28),
+    0 1px 0 rgb(27 67 50 / 0.12);
+  --shadow-btn-primary-active: inset 0 1px 2px rgb(0 0 0 / 0.24);
+  --shadow-btn-outline:
+    inset 0 1px 0 rgb(255 255 255 / 0.85), 0 1px 2px rgb(28 25 23 / 0.06);
+  --shadow-btn-outline-active: inset 0 1px 2px rgb(28 25 23 / 0.1);
+  --shadow-field: inset 0 1px 2px rgb(28 25 23 / 0.06);
 }
 
 /* Kin follows the device: there is no theme setting of its own. */
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
+
+    --shadow-btn-primary:
+      inset 0 1px 0 rgb(255 255 255 / 0.16), 0 1px 2px rgb(0 0 0 / 0.42);
+    --shadow-btn-primary-active: inset 0 1px 2px rgb(0 0 0 / 0.45);
+    --shadow-btn-outline:
+      inset 0 1px 0 rgb(255 255 255 / 0.07), 0 1px 2px rgb(0 0 0 / 0.35);
+    --shadow-btn-outline-active: inset 0 1px 2px rgb(0 0 0 / 0.45);
+    --shadow-field: inset 0 1px 2px rgb(0 0 0 / 0.32);
 
     --color-ink: #ece8e1;
     --color-ink-soft: #cfc9bf;
@@ -177,6 +195,42 @@
       opacity: 0;
     }
   }
+}
+
+@utility btn-depth-primary {
+  background-image: linear-gradient(
+    to bottom,
+    rgb(255 255 255 / 0.08),
+    rgb(0 0 0 / 0.04)
+  );
+  --tw-shadow: var(--shadow-btn-primary);
+  box-shadow:
+    var(--tw-inset-shadow), var(--tw-inset-ring-shadow),
+    var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+
+  &:active:not(:disabled) {
+    --tw-shadow: var(--shadow-btn-primary-active);
+    transform: translateY(0.5px);
+  }
+}
+
+@utility btn-depth-outline {
+  --tw-shadow: var(--shadow-btn-outline);
+  box-shadow:
+    var(--tw-inset-shadow), var(--tw-inset-ring-shadow),
+    var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+
+  &:active:not(:disabled) {
+    --tw-shadow: var(--shadow-btn-outline-active);
+    transform: translateY(0.5px);
+  }
+}
+
+@utility field-depth {
+  --tw-shadow: var(--shadow-field);
+  box-shadow:
+    var(--tw-inset-shadow), var(--tw-inset-ring-shadow),
+    var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
 }
 
 @keyframes inbox-slide-in-right {

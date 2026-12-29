@@ -18,10 +18,10 @@ type ButtonSize = "sm" | "md" | "icon";
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    "bg-leaf-fill text-white hover:bg-leaf-fill-dark shadow-xs border border-transparent",
+    "bg-leaf-fill text-white hover:bg-leaf-fill-dark border border-black/10 btn-depth-primary",
   secondary: "bg-line-soft text-ink hover:bg-line border border-transparent",
   outline:
-    "bg-surface text-ink border border-line-strong hover:bg-page dark:hover:bg-hover shadow-2xs",
+    "bg-surface text-ink border border-line-strong hover:bg-page dark:hover:bg-hover btn-depth-outline",
   ghost: "bg-transparent text-ink-muted hover:bg-line-soft hover:text-ink",
   danger:
     "bg-danger-wash text-danger border border-danger-line hover:bg-danger-wash-strong",
@@ -94,7 +94,7 @@ export function Input({
   return (
     <input
       className={cn(
-        "w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15",
+        "w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint field-depth focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15",
         className,
       )}
       {...props}
@@ -109,7 +109,7 @@ export function Textarea({
   return (
     <textarea
       className={cn(
-        "w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15",
+        "w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint field-depth focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15",
         className,
       )}
       {...props}
@@ -124,7 +124,7 @@ export function Select({
   return (
     <select
       className={cn(
-        "select-chevron w-full rounded-lg border border-line-strong bg-surface pl-3 pr-9 py-2 text-sm text-ink focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15 cursor-pointer",
+        "select-chevron w-full rounded-lg border border-line-strong bg-surface pl-3 pr-9 py-2 text-sm text-ink btn-depth-outline focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15 cursor-pointer",
         className,
       )}
       {...props}

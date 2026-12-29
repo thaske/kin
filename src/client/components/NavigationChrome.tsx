@@ -78,7 +78,7 @@ export function FloatingNavPill({
               className={cn(
                 "flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors",
                 active
-                  ? "bg-leaf-fill text-white shadow-2xs"
+                  ? "bg-leaf-fill text-white btn-depth-primary"
                   : "text-ink-muted hover:bg-hover hover:text-ink",
               )}
             >
