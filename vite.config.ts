@@ -5,6 +5,9 @@ import { defineConfig, loadEnv } from "vite";
 // Names private to one machine go in .env.local, which is not checked in.
 const { KIN_ALLOWED_HOSTS = "" } = loadEnv("", import.meta.dirname, "KIN_");
 
+// PORT moves src/server.ts too, so a second copy talks to its own server.
+const API_URL = `http://127.0.0.1:${process.env.PORT || 3000}`;
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: {
@@ -36,7 +39,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/api": {
-        target: "http://127.0.0.1:3000",
+        target: API_URL,
         // When the API restarts, Vite would leave /api/events open but dead.
         // Closing it makes the browser reconnect.
         configure: (proxy) => {
@@ -47,7 +50,7 @@ export default defineConfig({
           });
         },
       },
-      "/uploads": "http://127.0.0.1:3000",
+      "/uploads": API_URL,
     },
   },
 });
