@@ -520,12 +520,12 @@ function NodeExpanderButtons({
 function cardSurfaceClass(isFocus: boolean, selected: boolean): string {
   if (isFocus) {
     return selected
-      ? "border-leaf-fill-dark bg-leaf-fill-dark text-white ring-4 ring-leaf/25 shadow-lg"
-      : "border-leaf-fill-dark bg-leaf-fill-dark text-white shadow-md hover:bg-leaf-fill-dark";
+      ? "border-leaf-fill-dark bg-leaf-fill-dark text-white ring-4 ring-leaf/25 tree-focus-depth"
+      : "border-leaf-fill-dark bg-leaf-fill-dark text-white tree-focus-depth";
   }
   return selected
-    ? "border-leaf bg-surface ring-4 ring-leaf/15 shadow-lg"
-    : "border-line-strong bg-surface shadow-xs hover:border-leaf/70 hover:shadow-md";
+    ? "border-leaf bg-surface ring-4 ring-leaf/15 tree-card-depth-selected"
+    : "border-line-strong bg-surface tree-card-depth hover:border-leaf/70";
 }
 
 export function TreePersonCard({
