@@ -6,6 +6,7 @@ import type {
 } from "../../shared/types";
 import {
   buildTreeGraph,
+  type ExtraSpouse,
   getChildrenOfGroup,
   getNodeVisibility,
   getOrderedParentIds,
@@ -38,7 +39,7 @@ interface NodeExpanders {
   children?: { expanded: boolean; count: number };
   siblings?: { expanded: boolean; count: number; side: "left" | "right" };
   focusTree?: boolean;
-  extraSpouses?: Array<{ person: TreePerson; visible: boolean }>;
+  extraSpouses?: ExtraSpouse[];
 }
 
 export interface LayoutNode {
@@ -1062,6 +1063,16 @@ function hasHiddenRelatives(
   return false;
 }
 
+/** Whether this node's own button drew them, rather than someone else's. */
+function drewRelative(
+  ctx: BuildContext,
+  node: MutableNode,
+  branch: "C" | "K" | "S",
+  id: number,
+): boolean {
+  return ctx.nodeMap.has(`${node.key}${branch}:${id}`);
+}
+
 function computeExtraSpouses(
   ctx: BuildContext,
   node: MutableNode,
@@ -1075,10 +1086,17 @@ function computeExtraSpouses(
       .map((k) => ctx.nodeMap.get(k)?.personId)
       .filter((id): id is number => id !== undefined),
   );
-  return allPartners
+  const spouses = allPartners
     .map((id) => ctx.graph.peopleById.get(id))
     .filter((p): p is TreePerson => Boolean(p))
-    .map((person) => ({ person, visible: visibleSpouses.has(person.id) }));
+    .map((person) => ({
+      person,
+      visible: visibleSpouses.has(person.id),
+      stays: !drewRelative(ctx, node, "S", person.id),
+    }));
+  if (!spouses.some((spouse) => spouse.stays)) spouses[0].stays = true;
+  const canToggle = spouses.some((spouse) => !spouse.visible || !spouse.stays);
+  return canToggle ? spouses : undefined;
 }
 
 function computeChildrenExpander(
@@ -1096,13 +1114,13 @@ function computeChildrenExpander(
   }
   const groupIds = [
     node.personId,
-    ...node.spouseNodeKeys
-      .map((k) => ctx.nodeMap.get(k)?.personId)
-      .filter((id): id is number => id !== undefined),
+    ...getOrderedPartnerIds(ctx.graph, node.personId).filter((id) =>
+      drewRelative(ctx, node, "S", id),
+    ),
   ];
   // Those already drawn elsewhere, as when cousins marry, are not drawn twice.
-  const count = getChildrenOfGroup(ctx.graph, groupIds).filter(
-    (id) => expanded || !visibleIds.has(id),
+  const count = getChildrenOfGroup(ctx.graph, groupIds).filter((id) =>
+    expanded ? drewRelative(ctx, node, "C", id) : !visibleIds.has(id),
   ).length;
   return count > 0 ? { expanded, count } : undefined;
 }
@@ -1129,13 +1147,10 @@ function computeExpandersForNode(
   );
 
   if (node.role === "focus" || isParent) {
-    const collapsibleSibs = getSiblingIds(ctx.graph, node.personId).filter(
-      (sid) => {
-        const placed = ctx.nodeByPersonId.get(sid);
-        return !placed || placed.role === "sibling";
-      },
-    );
-    if (collapsibleSibs.length > 0) {
+    const count = getSiblingIds(ctx.graph, node.personId).filter((id) =>
+      vis.siblings ? drewRelative(ctx, node, "K", id) : !visibleIds.has(id),
+    ).length;
+    if (count > 0) {
       const side =
         node.role === "parent-right" ||
         (node.role === "focus" && node.person.gender === "female")
@@ -1143,7 +1158,7 @@ function computeExpandersForNode(
           : "left";
       expanders.siblings = {
         expanded: vis.siblings,
-        count: collapsibleSibs.length,
+        count,
         side,
       };
     }

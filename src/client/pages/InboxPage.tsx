@@ -27,6 +27,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { formatDate } from "../../shared/dates";
 import type {
   InboxNote,
+  Note,
   NoteSort,
   ResearchBrief,
   ResearchSort,
@@ -1224,6 +1225,7 @@ function NotesTabView({
   onStatusFilterChange,
   onSortChange,
   onAddNote,
+  onNoteSaved,
 }: {
   tab: "memory" | "source";
   query: string;
@@ -1237,6 +1239,7 @@ function NotesTabView({
   onStatusFilterChange: (value: NoteStatusFilter) => void;
   onSortChange: (value: NoteSort) => void;
   onAddNote: () => void;
+  onNoteSaved: (note: Note) => void;
 }) {
   const [editingNote, setEditingNote] = useState<InboxNote | null>(null);
   const [promotingNote, setPromotingNote] = useState<InboxNote | null>(null);
@@ -1368,6 +1371,7 @@ function NotesTabView({
       <NoteDialog
         open={editingNote !== null}
         onClose={() => setEditingNote(null)}
+        onSaved={onNoteSaved}
         note={editingNote ?? undefined}
       />
       <FactDialog
@@ -1682,6 +1686,19 @@ export function InboxPage() {
     );
   }
 
+  /** Its type decides the tab, which may not be the one it was saved from. */
+  function showNote({ id, category }: Note) {
+    const nextTab = category ?? "source";
+    updateParams(
+      {
+        tab: nextTab === "memory" ? null : nextTab,
+        filter: carryFilterToTab(noteFilter, nextTab),
+        note: String(id),
+      },
+      nextTab === tab,
+    );
+  }
+
   function handlePersonChange(id: number | null) {
     narrow({
       person: id ? String(id) : null,
@@ -1781,6 +1798,7 @@ export function InboxPage() {
                 updateParams({ sort: s === "newest" ? null : s })
               }
               onAddNote={() => setAddNoteOpen(true)}
+              onNoteSaved={showNote}
             />
           )}
         </div>
@@ -1789,6 +1807,7 @@ export function InboxPage() {
       <NoteDialog
         open={addNoteOpen}
         onClose={() => setAddNoteOpen(false)}
+        onSaved={showNote}
         defaultCategory={tab === "source" ? "source" : "memory"}
         defaultPersonId={personId ?? undefined}
       />

@@ -378,17 +378,21 @@ export function toggleNodeChildren(
   }));
 }
 
-/**
- * Shows every extra spouse of a person, or hides all but the first when they
- * are already showing.
- */
+export interface ExtraSpouse {
+  person: TreePerson;
+  visible: boolean;
+  /** Still drawn once the others are hidden. */
+  stays: boolean;
+}
+
+/** Shows every spouse of a person, or hides the extra ones. */
 export function toggleExtraSpouses(
   state: TreeViewState,
   personId: number,
-  spouses: Array<{ person: TreePerson; visible: boolean }>,
+  spouses: ExtraSpouse[],
 ): TreeViewState {
   const allVisible = spouses.every((spouse) => spouse.visible);
-  const shown = allVisible ? spouses.slice(0, 1) : spouses;
+  const shown = allVisible ? spouses.filter((s) => s.stays) : spouses;
   return {
     ...state,
     visibleSpouses: new Map(state.visibleSpouses).set(

@@ -2,12 +2,19 @@ import { X } from "lucide-react";
 import { dismissToast, useToasts } from "../lib/toast";
 import { cn } from "../lib/utils";
 
-export function Toaster() {
+/**
+ * An open dialog makes the rest of the page unclickable, so each dialog shows
+ * the toasts itself while the page hides its own.
+ */
+export function Toaster({ inDialog = false }: { inDialog?: boolean }) {
   const toasts = useToasts();
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex flex-col items-center gap-2 px-4"
+      className={cn(
+        "pointer-events-none fixed inset-x-0 z-50 flex flex-col items-center gap-2 px-4",
+        inDialog ? "bottom-4" : "bottom-24 in-[body:has(dialog[open])]:hidden",
+      )}
     >
       {toasts.map(({ id, message, tone, action }) => (
         <div

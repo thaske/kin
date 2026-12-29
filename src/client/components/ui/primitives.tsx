@@ -11,6 +11,7 @@ import {
 } from "react";
 import { isSavingForm } from "../../lib/queryClient";
 import { cn, initials } from "../../lib/utils";
+import { Toaster } from "../Toaster";
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "outline";
 type ButtonSize = "sm" | "md" | "icon";
@@ -351,6 +352,7 @@ export function ModalShell({
       )}
     >
       {children}
+      <Toaster inDialog />
     </dialog>
   );
 }

@@ -17,6 +17,7 @@ import {
 
 interface NoteFormProps {
   onClose: () => void;
+  onSaved?: (note: Note) => void;
   /** Edit this note instead of adding one. */
   note?: Note;
   defaultPersonId?: number;
@@ -50,6 +51,7 @@ function openedFields(note?: Note) {
 
 function NoteForm({
   onClose,
+  onSaved,
   note,
   defaultPersonId,
   defaultCategory,
@@ -66,7 +68,7 @@ function NoteForm({
     defaultPersonId ? [defaultPersonId] : [],
   );
 
-  const mutation = useMutation<unknown>({
+  const mutation = useMutation<Note>({
     meta: INLINE_ERROR,
     mutationFn: () => {
       const form = new FormData();
@@ -83,7 +85,10 @@ function NoteForm({
       for (const id of personIds) form.append("person_ids", String(id));
       return api.createNote(form);
     },
-    onSuccess: onClose,
+    onSuccess: (saved) => {
+      onClose();
+      onSaved?.(saved);
+    },
   });
 
   return (

@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { TreeData } from "./shared/types";
 import { version } from "./version";
 
 const tempDir = mkdtempSync(join(tmpdir(), "kin-test-"));
@@ -3850,43 +3851,74 @@ describe("found by GUI fuzzing", () => {
     );
   });
 
-  test("no button to show children who are already on the tree", () => {
-    const person = (id: number) => ({
-      id,
-      first_name: `P${id}`,
-      last_name: null,
-      birth_date: String(1900 + id * 10),
-      death_date: null,
-      photo_path: null,
-      gender: null,
-      fact_count: 0,
-      note_count: 0,
-    });
-    const link = (parent_id: number, child_id: number) => ({
-      parent_id,
-      child_id,
-      type: "step" as const,
-      created_by: "user" as const,
-    });
-    const data = {
-      people: [person(1), person(2), person(3)],
-      parent_child: [link(1, 2), link(2, 3)],
-      partnerships: [
-        {
-          id: 1,
-          person_a_id: 1,
-          person_b_id: 3,
-          type: "married" as const,
-          start_date: null,
-          end_date: null,
-          created_by: "user" as const,
-        },
-      ],
+  function smallFamily(parentChild: string[], couples: string[]): TreeData {
+    const pairs = (list: string[]) =>
+      list.map((pair) => pair.split(" ").map(Number));
+    const ids = new Set([...pairs(parentChild), ...pairs(couples)].flat());
+    return {
+      people: [...ids].sort().map((id) => ({
+        id,
+        first_name: `P${id}`,
+        last_name: null,
+        birth_date: String(1900 + id * 10),
+        death_date: null,
+        photo_path: null,
+        gender: null,
+        fact_count: 0,
+        note_count: 0,
+      })),
+      parent_child: pairs(parentChild).map(([parent_id, child_id]) => ({
+        parent_id,
+        child_id,
+        type: "step",
+        created_by: "user",
+      })),
+      partnerships: pairs(couples).map(([person_a_id, person_b_id], i) => ({
+        id: i + 1,
+        person_a_id,
+        person_b_id,
+        type: "married",
+        start_date: null,
+        end_date: null,
+        created_by: "user",
+      })),
       self_id: null,
     };
-    const layout = computeTreeLayout(data, createInitialTreeViewState(data, 3));
-    const middle = layout.nodes.find((node) => node.personId === 2);
-    expect(middle).toBeDefined();
-    expect(middle?.expanders.children).toBeUndefined();
+  }
+
+  test("no button to show or hide relatives another button drew", () => {
+    const expandersOf = (data: TreeData, focusId: number, id: number) =>
+      computeTreeLayout(
+        data,
+        createInitialTreeViewState(data, focusId),
+      ).nodes.find((node) => node.personId === id)?.expanders;
+
+    const stepfamily = smallFamily(["1 2", "2 3"], ["1 3"]);
+    expect(expandersOf(stepfamily, 3, 2)?.children).toBeUndefined();
+
+    // 5 is drawn as a sibling of 3, so 2 has no siblings left to show.
+    const tangled = smallFamily(["1 2", "2 3", "3 4", "1 5", "2 5"], []);
+    expect(expandersOf(tangled, 4, 3)?.siblings?.expanded).toBe(true);
+    expect(expandersOf(tangled, 4, 2)?.siblings).toBeUndefined();
+  });
+
+  test("hiding a parent's extra partner keeps the other parent", () => {
+    // 1 was with 2 first, then had 4 with 3.
+    const data = smallFamily(["1 4", "3 4"], ["1 2", "1 3"]);
+    let state = createInitialTreeViewState(data, 4);
+    const press = () => {
+      const layout = computeTreeLayout(data, state);
+      const parent = layout.nodes.find((node) => node.personId === 1);
+      state = toggleExtraSpouses(
+        state,
+        1,
+        parent?.expanders.extraSpouses ?? [],
+      );
+      return computeTreeLayout(data, state)
+        .nodes.map((node) => node.personId)
+        .sort();
+    };
+    expect(press()).toEqual([1, 2, 3, 4]);
+    expect(press()).toEqual([1, 3, 4]);
   });
 });
