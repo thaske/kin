@@ -16,7 +16,7 @@ import { api } from "../../api";
 import { PARENT_TYPE_OPTIONS } from "../../components/RelationshipTypes";
 import { Dropdown } from "../../components/ui/Dropdown";
 import { AddButton, Avatar, Remarks } from "../../components/ui/primitives";
-import { useUndoableRemoval } from "../../lib/useUndoableRemoval";
+import { relinkNotes, useUndoableRemoval } from "../../lib/useUndoableRemoval";
 import { formatLifespan, fullName } from "../../lib/utils";
 import { ProfileSection } from "./ProfileSection";
 
@@ -178,11 +178,11 @@ export function ProfileFamilyColumn({
     ) =>
     async () => {
       await restore();
-      for (const note of relative.evidence ?? []) {
-        await api.linkNoteToRelationship(
+      await relinkNotes(relative.evidence ?? [], (note) =>
+        api.linkNoteToRelationship(
           relationshipNoteForUndo(personId, relative, relation, note),
-        );
-      }
+        ),
+      );
     };
 
   const removeSibling = (s: RelatedPerson) =>

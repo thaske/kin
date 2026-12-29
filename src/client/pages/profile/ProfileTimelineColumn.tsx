@@ -7,7 +7,7 @@ import { api } from "../../api";
 import { LoadMore } from "../../components/ui/LoadMore";
 import { AddButton, Remarks } from "../../components/ui/primitives";
 import { useLazyItems } from "../../lib/lazyList";
-import { useUndoableRemoval } from "../../lib/useUndoableRemoval";
+import { relinkNotes, useUndoableRemoval } from "../../lib/useUndoableRemoval";
 import { ageAtEvent, cn, formatFactType } from "../../lib/utils";
 import { ProfileSection } from "./ProfileSection";
 
@@ -62,6 +62,11 @@ function TimelineAnchor({
 /** Imported records run "Label: value; Label: value" together; give each a line. */
 function splitDetails(value: string): string {
   return value.replace(/;\s+(?=[A-Z][^:;]*:\s)/g, "\n");
+}
+
+/** Enough of a fact to tell it from others of its type. */
+function shorten(value: string): string {
+  return value.length > 50 ? `${value.slice(0, 50).trimEnd()}…` : value;
 }
 
 function FactRow({
@@ -219,18 +224,21 @@ export function ProfileTimelineColumn({
   const deleteFact = (fact: FactWithNotes) => {
     onSelectFact(null);
     removal.mutate({
-      message: `Deleted ${formatFactType(fact.type).toLowerCase()} fact`,
+      message: `Deleted ${formatFactType(fact.type).toLowerCase()}: ${shorten(fact.value)}`,
       remove: () => api.deleteFact(fact.id),
-      restore: () =>
-        api.addFact(person.id, {
+      restore: async () => {
+        const restored = await api.addFact(person.id, {
           type: fact.type,
           value: fact.value,
           date: fact.date,
           place: fact.place,
           confidence: fact.confidence,
           created_by: fact.created_by,
-          note_ids: fact.notes.map((n) => n.id),
-        }),
+        });
+        await relinkNotes(fact.notes, (note) =>
+          api.linkFactToNote(restored.id, note.id),
+        );
+      },
     });
   };
 

@@ -19,7 +19,7 @@ import {
 import { Dropdown, type DropdownOption } from "../components/ui/Dropdown";
 import { ErrorAlert, Field } from "../components/ui/primitives";
 import { INLINE_ERROR } from "../lib/queryClient";
-import { fullName } from "../lib/utils";
+import { changedFields, fullName } from "../lib/utils";
 import { Section } from "./InspectorSections";
 
 /** One relative: who they are on the left, what the link is on the right. */
@@ -123,10 +123,13 @@ function PartnershipDatesForm({
   onClose: () => void;
 }) {
   const labels = PARTNERSHIP_DATE_LABELS[details.type];
-  const [startDate, setStartDate] = useState(
-    formatDate(details.start_date, "short"),
-  );
-  const [endDate, setEndDate] = useState(formatDate(details.end_date, "short"));
+  // `details` keeps up with live updates, while the fields do not.
+  const [opened] = useState({
+    start_date: formatDate(details.start_date, "short"),
+    end_date: formatDate(details.end_date, "short"),
+  });
+  const [startDate, setStartDate] = useState(opened.start_date);
+  const [endDate, setEndDate] = useState(opened.end_date);
   // The field already says how to fix a date it can't read.
   const unreadable = [startDate, endDate].some(
     (date) => date.trim() !== "" && !formatDate(parseDateInput(date)),
@@ -135,18 +138,16 @@ function PartnershipDatesForm({
     meta: INLINE_ERROR,
     mutationFn: () =>
       onSave({
-        type: details.type,
-        start_date: startDate,
-        end_date: endDate,
+        ...details,
+        ...changedFields(opened, { start_date: startDate, end_date: endDate }),
       }),
-    onSuccess: onClose,
   });
   return (
     <form
       className="space-y-2 pb-2 pt-1"
       onSubmit={(e) => {
         e.preventDefault();
-        save.mutate();
+        save.mutate(undefined, { onSuccess: onClose });
       }}
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;

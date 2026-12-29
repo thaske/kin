@@ -11,7 +11,7 @@ import type { InboxNote } from "../../shared/types";
 import { api } from "../api";
 import { usePagedList } from "../lib/lazyList";
 import { notePreview } from "../lib/notePreview";
-import { cn } from "../lib/utils";
+import { cn, markEdited } from "../lib/utils";
 import { LoadMore } from "./ui/LoadMore";
 import { PickerPopover } from "./ui/PickerPopover";
 import { Button, Input } from "./ui/primitives";
@@ -105,6 +105,7 @@ export function NotePicker({
       inPopover={popover}
       excludeIds={[...excludeIds, ...value.map((note) => note.id)]}
       onPick={(note) => {
+        markEdited(addButton.current);
         onChange(multiple ? [...value, note] : [note]);
         if (multiple) stopAdding();
       }}
@@ -127,7 +128,10 @@ export function NotePicker({
               <button
                 type="button"
                 aria-label={`Remove ${titleOf(note)}`}
-                onClick={() => onChange(value.filter((n) => n.id !== note.id))}
+                onClick={(e) => {
+                  markEdited(e.currentTarget);
+                  onChange(value.filter((n) => n.id !== note.id));
+                }}
                 className="shrink-0 cursor-pointer rounded-full p-0.5 hover:bg-line"
               >
                 <X className="h-3 w-3" />
@@ -178,12 +182,13 @@ function NoteSearch({
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const contains = query.trim();
-  const { items, isPending, error, more } = usePagedList({
-    queryKey: ["notes", "picker", contains, excludeIds],
-    fetchPage: (range, signal) =>
-      api.listNotes({ contains, exclude: excludeIds, ...range }, signal),
-    idOf: (note) => note.id,
-  });
+  const { items, isPending, isPlaceholderData, error, refetch, more } =
+    usePagedList({
+      queryKey: ["notes", "picker", contains, excludeIds],
+      fetchPage: (range, signal) =>
+        api.listNotes({ contains, exclude: excludeIds, ...range }, signal),
+      idOf: (note) => note.id,
+    });
   // The last results stay up while the next ones load.
   const notes = items.filter((note) => !excludeIds.includes(note.id));
   const active = Math.min(activeIndex, Math.max(notes.length - 1, 0));
@@ -191,6 +196,17 @@ function NoteSearch({
   function moveActive(step: number) {
     if (notes.length === 0) return;
     setActiveIndex((active + step + notes.length) % notes.length);
+  }
+
+  async function pickActive() {
+    if (!isPending && !isPlaceholderData) {
+      if (notes[active]) onPick(notes[active]);
+      return;
+    }
+    // Enter came before the results: wait for them, not for what they replace.
+    const { data: fresh } = await refetch({ cancelRefetch: false });
+    const first = fresh?.pages[0]?.items[0];
+    if (first) onPick(first);
   }
 
   function handleKeyDown(e: KeyboardEvent) {
@@ -201,7 +217,7 @@ function NoteSearch({
     } else if (e.key === "Enter") {
       // Never submit the surrounding form from the search box.
       e.preventDefault();
-      if (notes[active]) onPick(notes[active]);
+      void pickActive();
     }
   }
 

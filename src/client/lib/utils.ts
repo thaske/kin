@@ -6,6 +6,11 @@ export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
 }
 
+/** Tells the dialog around a custom control that there is something to lose. */
+export function markEdited(control: HTMLElement | null): void {
+  control?.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 export function noteLabel({ category }: Partial<Pick<Note, "category">>) {
   return category ? category[0].toUpperCase() + category.slice(1) : "";
 }

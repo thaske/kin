@@ -12,7 +12,7 @@ import {
 import { Link } from "react-router-dom";
 import type { PersonSummary } from "../../shared/types";
 import { api } from "../api";
-import { cn, formatLifespan, fullName } from "../lib/utils";
+import { cn, formatLifespan, fullName, markEdited } from "../lib/utils";
 import { PickerPopover } from "./ui/PickerPopover";
 import { Avatar, Button, Input } from "./ui/primitives";
 
@@ -295,6 +295,7 @@ export function PersonPicker({
       autoFocus={multiple}
       excludeIds={[...excludeIds, ...value]}
       onPick={(p) => {
+        markEdited(addButton.current);
         onChange(multiple ? [...value, p.id] : [p.id]);
         if (multiple) stopAdding();
       }}
@@ -370,7 +371,10 @@ function PersonChip({
       <button
         type="button"
         aria-label={`Remove ${fullName(person)}`}
-        onClick={onRemove}
+        onClick={(e) => {
+          markEdited(e.currentTarget);
+          onRemove();
+        }}
         className="cursor-pointer rounded-full p-0.5 text-ink-subtle transition-colors hover:bg-danger-wash hover:text-danger"
       >
         <X className="h-3 w-3" />

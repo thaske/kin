@@ -65,7 +65,6 @@ interface FactFormProps {
   suggestedPersonIds?: number[];
   /** A note to link the new fact to. */
   note?: InboxNote;
-  onAdded?: () => void;
 }
 
 export function FactDialog({
@@ -89,7 +88,6 @@ function FactForm({
   personId,
   suggestedPersonIds = [],
   note,
-  onAdded,
 }: FactFormProps) {
   const [person, setPerson] = useState<number[]>(
     suggestedPersonIds.length === 1 ? suggestedPersonIds : [],
@@ -129,17 +127,13 @@ function FactForm({
             note_ids: notes.map((n) => n.id),
           });
     },
-    onSuccess: () => {
-      onClose();
-      if (!fact) onAdded?.();
-    },
   });
 
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        mutation.mutate();
+        mutation.mutate(undefined, { onSuccess: onClose });
       }}
       className="space-y-2.5"
     >

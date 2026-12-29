@@ -13,7 +13,10 @@ export const INLINE_ERROR = { inlineError: true };
  */
 export const queryClient: QueryClient = new QueryClient({
   defaultOptions: {
+    // The server is often this machine, which answers without a network.
+    mutations: { networkMode: "always" },
     queries: {
+      networkMode: "always",
       refetchOnWindowFocus: false,
       // Asking again won't change a 4xx answer.
       retry: (failures, error) =>

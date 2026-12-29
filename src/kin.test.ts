@@ -2191,6 +2191,27 @@ describe("relatives", () => {
     expect(domain.listPeople()).toHaveLength(before);
   });
 
+  test("adding a known child keeps how the other parent is related", () => {
+    const mum = domain.createPerson({ first_name: "Adoptive mum" });
+    const dad = domain.createPerson({ first_name: "Dad" });
+    const kid = domain.createPerson({ first_name: "Kid" });
+    domain.addParentChild(mum.id, kid.id, "adoptive", "agent");
+    domain.addRelative(dad.id, {
+      relation: "child",
+      person_id: kid.id,
+      parent_type: "biological",
+      other_parent_id: mum.id,
+    });
+    expect(
+      domain
+        .getParentsOf(kid.id)
+        .map((p) => [p.first_name, p.relation_type, p.link_created_by]),
+    ).toEqual([
+      ["Adoptive mum", "adoptive", "agent"],
+      ["Dad", "biological", "user"],
+    ]);
+  });
+
   test("direct siblings need no parents; shared parents still imply siblings after unlink", async () => {
     const first = domain.createPerson({ first_name: "First sibling" });
     const added = await postJson(`/api/people/${first.id}/relatives`, {
@@ -4140,5 +4161,33 @@ describe("Archive provenance", () => {
       });
       expect(profile?.research_briefs).toHaveLength(0);
     }
+  });
+  test("imports inline FAM notes, multi-line event values, and warns on missing note pointers", () => {
+    const gedcom = `0 HEAD
+1 GEDC
+2 VERS 5.5.1
+0 @I1@ INDI
+1 NAME Shared /One/
+1 NOTE @GONE@
+1 OCCU Master baker
+2 CONT and pastry chef
+0 @I2@ INDI
+1 NAME Shared /Two/
+0 @F1@ FAM
+1 HUSB @I1@
+1 WIFE @I2@
+1 NOTE About them both
+0 TRLR`;
+    const { warnings } = domain.importGedcom(gedcom, { mode: "replace" });
+    expect(warnings).toEqual(["Note @GONE@ is missing from the file."]);
+    const one = domain.getPersonByExternalId("@I1@");
+    expect(domain.listFactsForPerson(one?.id ?? 0)[0]?.value).toBe(
+      "Master baker\nand pastry chef",
+    );
+    expect(domain.listResearchBriefsForPerson(one?.id ?? 0)).toHaveLength(0);
+    const notes = domain.pageNotes({}, { limit: 10, offset: 0 }).items;
+    expect(notes).toMatchObject([
+      { body: "About them both", tagged_people: "Shared One, Shared Two" },
+    ]);
   });
 });

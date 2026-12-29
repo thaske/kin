@@ -23,9 +23,12 @@ export function dismissToast(id: number) {
 
 function show(toast: Omit<Toast, "id">) {
   const id = nextId++;
-  // Repeating a message (e.g. several failed requests) replaces the old toast.
+  // Repeating a message (e.g. several failed requests) replaces the old toast,
+  // but each Undo stays, as nothing else can bring its item back.
+  const plain = toasts.filter((t) => !t.action && t.message !== toast.message);
+  const kept = plain.slice(-2);
   set([
-    ...toasts.filter((t) => t.message !== toast.message).slice(-2),
+    ...toasts.filter((t) => t.action || kept.includes(t)),
     { ...toast, id },
   ]);
   setTimeout(() => dismissToast(id), DURATION_MS);

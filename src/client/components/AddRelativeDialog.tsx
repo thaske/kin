@@ -173,17 +173,14 @@ function AddRelativeForm({
           sibling: { same_parents: sameParents },
         }[relation],
       }),
-    onSuccess: (added) => {
-      onClose();
-      toastInfo(`Added ${fullName(added)}`);
-    },
+    onSuccess: (added) => toastInfo(`Added ${fullName(added)}`),
   });
 
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        mutation.mutate();
+        mutation.mutate(undefined, { onSuccess: onClose });
       }}
       className="space-y-2.5"
     >

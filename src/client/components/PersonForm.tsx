@@ -66,14 +66,13 @@ function PersonForm({
         ? api.updatePerson(person.id, form)
         : api.createPerson(form);
     },
-    onSuccess: onSaved,
   });
 
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        mutation.mutate();
+        mutation.mutate(undefined, { onSuccess: onSaved });
       }}
       className="space-y-3"
     >

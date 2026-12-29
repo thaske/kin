@@ -460,7 +460,6 @@ function ResearchBriefDialog({
             body,
             person_ids: personIds,
           }),
-    onSuccess: onClose,
   });
 
   return (
@@ -472,7 +471,7 @@ function ResearchBriefDialog({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          mutation.mutate();
+          mutation.mutate(undefined, { onSuccess: onClose });
         }}
         className="space-y-2.5"
       >
@@ -944,15 +943,34 @@ function useItemSelectionParam(
   return { selectedId, select, clear };
 }
 
+/**
+ * The item that was first when the list opened. It stays open when an agent adds
+ * others above it, until it is `replace`d or the list changes.
+ */
+function useFirstItem(listKey: string, nextId: number | undefined) {
+  const [first, setFirst] = useState<{ listKey: string; id: number } | null>(
+    null,
+  );
+  const id = first?.listKey === listKey ? first.id : null;
+  const replace = () => {
+    if (nextId !== undefined && nextId !== id)
+      setFirst({ listKey, id: nextId });
+  };
+  if (id === null) replace();
+  return { id, replace };
+}
+
 /** The item named in the URL, even when the list does not show it; otherwise the first one. */
 function useSelection<T extends { id: number }>({
   paramName,
+  listKey,
   items,
   loaded,
   fetchOne,
   onBeforeSelect,
 }: {
   paramName: "note" | "brief";
+  listKey: string;
   items: T[];
   loaded: boolean;
   fetchOne: (id: number) => Promise<T>;
@@ -962,24 +980,29 @@ function useSelection<T extends { id: number }>({
     paramName,
     onBeforeSelect,
   );
-  const listed = items.find((item) => item.id === selectedId);
+  const first = useFirstItem(listKey, loaded ? items[0]?.id : undefined);
+  const shownId = selectedId ?? first.id;
+  const listed = items.find((item) => item.id === shownId);
   const unlisted = useQuery({
-    queryKey: [paramName, "one", selectedId],
-    queryFn: () => fetchOne(selectedId as number),
-    enabled: selectedId !== null && loaded && !listed,
+    queryKey: [paramName, "one", shownId],
+    queryFn: () => fetchOne(shownId as number),
+    enabled: shownId !== null && loaded && !listed,
   });
-  const byUrl = selectedId !== null && !listed;
+  const result = { selectedId, select, clear };
+  if (shownId === null || listed)
+    return {
+      ...result,
+      error: null,
+      loading: false,
+      selected: listed ?? items[0] ?? null,
+    };
+  // Nobody asked for the first item by name, so the next one takes its place.
+  if (selectedId === null && isNotFound(unlisted.error)) first.replace();
   return {
-    selectedId,
-    error: byUrl ? unlisted.error : null,
-    loading: byUrl && unlisted.isPending,
-    selected: byUrl
-      ? unlisted.error
-        ? null
-        : (unlisted.data ?? null)
-      : (listed ?? items[0] ?? null),
-    select,
-    clear,
+    ...result,
+    error: selectedId === null ? null : unlisted.error,
+    loading: unlisted.isPending,
+    selected: unlisted.error ? null : (unlisted.data ?? null),
   };
 }
 
@@ -1287,8 +1310,9 @@ function NotesTabView({
     clear,
   } = useSelection({
     paramName: "note",
+    listKey: JSON.stringify(filters),
     items,
-    loaded: page !== undefined,
+    loaded: page !== undefined && !isPlaceholderData,
     fetchOne: api.getNote,
     onBeforeSelect,
   });
@@ -1518,8 +1542,9 @@ function ResearchTabView({
     clear: clearBrief,
   } = useSelection({
     paramName: "brief",
+    listKey: JSON.stringify(filters),
     items,
-    loaded: page !== undefined,
+    loaded: page !== undefined && !isPlaceholderData,
     fetchOne: api.getResearchBrief,
     onBeforeSelect,
   });

@@ -51,7 +51,11 @@ export function addRelative(
         break;
       case "child":
         addParentChild(personId, relative.id, input.parent_type, createdBy);
-        if (input.other_parent_id) {
+        // Someone already their parent may be related in a different way.
+        if (
+          input.other_parent_id &&
+          !getParentsOf(relative.id).some((p) => p.id === input.other_parent_id)
+        ) {
           addParentChild(
             input.other_parent_id,
             relative.id,

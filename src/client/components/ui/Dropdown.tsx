@@ -11,7 +11,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { cn } from "../../lib/utils";
+import { cn, markEdited } from "../../lib/utils";
 
 export interface DropdownOption<T extends string = string> {
   value: T;
@@ -400,8 +400,7 @@ export function Dropdown<T extends string>({
     setOpen(false);
     if (next !== value) {
       onChange(next);
-      // Notify enclosing ModalShell dirty tracking just like a native control.
-      triggerRef.current?.dispatchEvent(new Event("input", { bubbles: true }));
+      markEdited(triggerRef.current);
     }
     triggerRef.current?.focus();
   }

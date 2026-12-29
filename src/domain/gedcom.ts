@@ -387,7 +387,7 @@ class GedcomImporter {
     title: string | null;
     body: string;
     source: string | null;
-    category: NoteCategory;
+    category: NoteCategory | null;
     personIds: number[];
   }): number {
     const key = JSON.stringify([
@@ -699,7 +699,7 @@ class GedcomImporter {
     );
     const place = getText(firstChild(child, "PLAC")) || null;
     const noteText = getText(firstChild(child, "NOTE")) || null;
-    const rawVal = child.value.trim() || null;
+    const rawVal = getText(child) || null;
     const noteIds = this.collectCitationNoteIds(child, personId);
 
     const valueParts = [
@@ -733,7 +733,7 @@ class GedcomImporter {
     const subType = (
       getText(firstChild(child, "TYPE")) || "fact"
     ).toLowerCase();
-    const noteText = getText(firstChild(child, "NOTE")) || child.value.trim();
+    const noteText = getText(firstChild(child, "NOTE")) || getText(child);
     if (!noteText) return;
     const parsedDate = this.parseDate(
       firstChild(child, "DATE")?.value,
@@ -781,7 +781,7 @@ class GedcomImporter {
 
     const factType = evType.toLowerCase().replace(/\s+/g, "_");
     const valueParts = [
-      child.value.trim() || null,
+      getText(child) || null,
       noteText,
       place,
       parsedDate.isRangeOrApprox ? `(${parsedDate.raw})` : null,
@@ -802,8 +802,14 @@ class GedcomImporter {
     personId: number,
     personName: string,
   ): void {
-    if (this.records.has(child.value)) {
-      this.linkExistingNote(this.records.get(child.value) ?? 0, [personId]);
+    const ref = child.value.trim();
+    if (this.records.has(ref)) {
+      this.linkExistingNote(this.records.get(ref) ?? 0, [personId]);
+      return;
+    }
+    if (ref === "@VOID@") return;
+    if ((child.tag === "SNOTE" || !this.fromKin) && /^@[^@\s]+@$/.test(ref)) {
+      this.warnings.push(`Note ${ref} is missing from the file.`);
       return;
     }
     const body = getText(child);
@@ -1082,6 +1088,27 @@ class GedcomImporter {
     );
     this.linkFamilyChildren(fam, parentIds);
     this.importFamilyEvidence(fam, parentIds, husbId, wifeId);
+    this.importFamilyInlineNotes(fam, parentIds);
+  }
+  private importFamilyInlineNotes(fam: GedNode, parentIds: number[]) {
+    for (const child of fam.children) {
+      if (child.tag !== "NOTE" && child.tag !== "SNOTE") continue;
+      const ref = child.value.trim();
+      if (this.records.has(ref) || ref === "@VOID@") continue;
+      if (/^@[^@\s]+@$/.test(ref)) {
+        this.warnings.push(`Note ${ref} is missing from the file.`);
+        continue;
+      }
+      const body = getText(child);
+      if (body)
+        this.ensureNote({
+          title: null,
+          body,
+          source: null,
+          category: null,
+          personIds: parentIds,
+        });
+    }
   }
   private importFamilyEvidence(
     fam: GedNode,

@@ -89,17 +89,19 @@ function NoteForm({
       for (const id of personIds) form.append("person_ids", String(id));
       return api.createNote(form);
     },
-    onSuccess: (saved) => {
-      onClose();
-      onSaved?.(saved);
-    },
   });
 
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        mutation.mutate();
+        // Skipped once cancelled, when another form may already be open.
+        mutation.mutate(undefined, {
+          onSuccess: (saved) => {
+            onClose();
+            onSaved?.(saved);
+          },
+        });
       }}
       className="space-y-2.5"
     >
