@@ -4009,6 +4009,10 @@ describe("Archive provenance", () => {
       ).total,
     ).toBe(1);
     expect(
+      domain.pageResearchBriefs({ status: "history", q: "namesake" }, opts)
+        .total,
+    ).toBe(1);
+    expect(
       domain.pageResearchBriefs(
         { status: "active", contains: "namesake" },
         opts,
@@ -4016,6 +4020,93 @@ describe("Archive provenance", () => {
     ).toBe(0);
     const res = await app.request(`/api/evidence/brief/${brief.id}`);
     expect(await res.json()).toMatchObject({ history: [{ body: brief.body }] });
+    expect((await app.request(`/api/evidence/other/${brief.id}`)).status).toBe(
+      400,
+    );
+  });
+  test("round-trips untitled source notes, @-wrapped bios, and qualified dates", async () => {
+    const { formatDate } = await import("./shared/dates");
+    const { formatLifespan } = await import("./client/lib/utils");
+    expect(formatDate("BEF 1900-05-01")).toBe("before May 1, 1900");
+    expect(formatDate("BET 1900-01-01 AND 1905-12-31")).toBe(
+      "between January 1, 1900 and December 31, 1905",
+    );
+    expect(formatLifespan("1871-05-08", "BEF 21 Oct 1931")).toBe(
+      "1871 – bef. 1931",
+    );
+
+    const p = domain.createPerson({
+      first_name: "Nora",
+      birth_date: "before May 1, 1900",
+      bio: "@handle@",
+    });
+    const undated = domain.createPerson({ first_name: "Undated" });
+    const parent = domain.createPerson({ first_name: "Parent" });
+    domain.addParentChild(parent.id, undated.id);
+    domain.addParentChild(parent.id, p.id);
+    expect(domain.getChildrenOf(parent.id).map((c) => c.first_name)).toEqual([
+      "Nora",
+      "Undated",
+    ]);
+
+    const untitled = domain.addNote({
+      body: "Original untitled transcription",
+      category: "source",
+      person_ids: [p.id],
+      citation: { title: "Parish Register", locator: "p. 12" },
+    });
+    // No-op update with empty strings for null fields should not create history
+    domain.updateNote(untitled.id, {
+      title: "",
+      source: "",
+      citation: { title: "Parish Register", locator: "p. 12" },
+    });
+    const evBefore = await (
+      await app.request(`/api/evidence/note/${untitled.id}`)
+    ).json();
+    expect(evBefore.history).toHaveLength(0);
+
+    for (const version of ["5.5.1", "7.0"] as const) {
+      const text = domain.exportGedcom(version);
+      expect(text).toContain("2 DATE BEF 1 MAY 1900");
+      domain.importGedcom(text, { mode: "replace" });
+      const reimported = domain
+        .listPeople()
+        .find((x) => x.first_name === "Nora");
+      expect(reimported?.bio).toBe("@handle@");
+      const notes = domain.pageNotes(
+        { person_id: reimported?.id },
+        { limit: 10, offset: 0 },
+      ).items;
+      expect(notes).toHaveLength(1);
+      expect(notes[0].body).toBe("Original untitled transcription");
+      const ev = await (
+        await app.request(`/api/evidence/note/${notes[0].id}`)
+      ).json();
+      expect(ev.citation).toMatchObject({
+        title: "Parish Register",
+        locator: "p. 12",
+      });
+    }
+
+    // Clearing citation preserves the previous one and removes active citation; FTS finds history
+    const nora = domain.listPeople().find((x) => x.first_name === "Nora");
+    const noteId = domain.pageNotes(
+      { person_id: nora?.id },
+      { limit: 10, offset: 0 },
+    ).items[0].id;
+    domain.updateNote(noteId, {
+      body: "Condensed transcription",
+      citation: null,
+    });
+    expect(
+      domain.pageNotes({ q: "untitled" }, { limit: 10, offset: 0 }).total,
+    ).toBe(1);
+    const evAfter = await (
+      await app.request(`/api/evidence/note/${noteId}`)
+    ).json();
+    expect(evAfter.citation).toBeNull();
+    expect(evAfter.history.length).toBeGreaterThanOrEqual(2);
   });
   test("round-trips shared memories and family citations without creating research tasks", () => {
     const [a, b] = ["Orla", "Faye"].map((first_name) =>

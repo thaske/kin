@@ -338,11 +338,12 @@ function registerNotesApi(api: Hono): void {
 }
 
 function registerResearchApi(api: Hono): void {
-  api.get("/evidence/:kind/:id", (c) =>
-    c.json(
-      evidence(c.req.param("kind") === "note" ? "note" : "brief", idParam(c)),
-    ),
-  );
+  api.get("/evidence/:kind/:id", (c) => {
+    const kind = c.req.param("kind");
+    if (kind !== "note" && kind !== "brief")
+      return c.json({ error: "Invalid evidence kind" }, 400);
+    return c.json(evidence(kind, idParam(c)));
+  });
   api.get("/research-briefs", (c) => {
     const query = c.req.query();
     return c.json(

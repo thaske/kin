@@ -263,6 +263,31 @@ CREATE TABLE IF NOT EXISTS record_history (
 CREATE INDEX IF NOT EXISTS history_note ON record_history(note_id);
 CREATE INDEX IF NOT EXISTS history_brief ON record_history(brief_id);
 
+CREATE VIRTUAL TABLE IF NOT EXISTS record_history_fts USING fts5(
+  title,
+  body,
+  source,
+  content='record_history',
+  content_rowid='id'
+);
+
+CREATE TRIGGER IF NOT EXISTS record_history_ai AFTER INSERT ON record_history BEGIN
+  INSERT INTO record_history_fts(rowid, title, body, source)
+  VALUES (new.id, new.title, new.body, new.source);
+END;
+
+CREATE TRIGGER IF NOT EXISTS record_history_ad AFTER DELETE ON record_history BEGIN
+  INSERT INTO record_history_fts(record_history_fts, rowid, title, body, source)
+  VALUES ('delete', old.id, old.title, old.body, old.source);
+END;
+
+CREATE TRIGGER IF NOT EXISTS record_history_au AFTER UPDATE ON record_history BEGIN
+  INSERT INTO record_history_fts(record_history_fts, rowid, title, body, source)
+  VALUES ('delete', old.id, old.title, old.body, old.source);
+  INSERT INTO record_history_fts(rowid, title, body, source)
+  VALUES (new.id, new.title, new.body, new.source);
+END;
+
 CREATE TABLE IF NOT EXISTS person_aliases (
   slug TEXT PRIMARY KEY,
   person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE

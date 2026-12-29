@@ -1,4 +1,5 @@
 import { getDb } from "../db/database";
+import { dateSortKey } from "../shared/dates";
 import type {
   CreatedBy,
   Fact,
@@ -37,9 +38,13 @@ export function listFactsForPerson(personId: number): FactWithNotes[] {
   const db = getDb();
   const rawFacts = db
     .query<Fact, [number]>(
-      `SELECT * FROM facts WHERE person_id = ? ORDER BY COALESCE(date, '9999'), id DESC`,
+      `SELECT * FROM facts WHERE person_id = ? ORDER BY id DESC`,
     )
-    .all(personId);
+    .all(personId)
+    .sort((a, b) => {
+      const byDate = dateSortKey(a.date).localeCompare(dateSortKey(b.date));
+      return byDate || b.id - a.id;
+    });
 
   if (rawFacts.length === 0) return [];
 

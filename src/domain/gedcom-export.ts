@@ -1,4 +1,5 @@
 import { getDb } from "../db/database";
+import { parseSingleDate } from "../shared/dates";
 import type {
   Fact,
   ParentChildType,
@@ -30,10 +31,15 @@ interface Family {
 }
 
 function gedcomDate(stored: string): string {
-  if (/^[A-Z]/i.test(stored))
-    return stored
-      .toUpperCase()
-      .replace(/\b\d{4}-\d{2}(?:-\d{2})?\b/g, gedcomDate);
+  const formatPart = (part: string) => {
+    const iso = parseSingleDate(part);
+    return iso ? gedcomDate(iso) : part.toUpperCase();
+  };
+  const bounds = stored.match(/^(BEF|AFT|CAL|EST) (.+)$/i);
+  if (bounds) return `${bounds[1].toUpperCase()} ${formatPart(bounds[2])}`;
+  const range = stored.match(/^(BET|FROM) (.+?) (AND|TO) (.+)$/i);
+  if (range)
+    return `${range[1].toUpperCase()} ${formatPart(range[2])} ${range[3].toUpperCase()} ${formatPart(range[4])}`;
   const [year, month, day] = stored.replace(/~$/, "").split("-");
   const parts = [
     day ? String(Number(day)) : null,
@@ -91,10 +97,10 @@ class GedcomWriter {
     const row = this.documents.get(id);
     if (!row) return;
     if (row.category === "memory") {
-      this.add(level, this.seven ? "SNOTE" : "NOTE", `@M${id}@`);
+      this.push(level, this.seven ? "SNOTE" : "NOTE", `@M${id}@`, true);
       return;
     }
-    this.add(level, "SOUR", `@S${id}@`);
+    this.push(level, "SOUR", `@S${id}@`, true);
     this.addIf(
       level + 1,
       "PAGE",
@@ -186,11 +192,18 @@ class GedcomWriter {
     return `${this.lines.join("\n")}\n`;
   }
 
-  private push(level: number, tag: string, value: string): void {
+  private push(
+    level: number,
+    tag: string,
+    value: string,
+    isPointer = false,
+  ): void {
     const pointer =
-      /^(FAMS|FAMC|SUBM|HUSB|WIFE|CHIL|SOUR|SNOTE|ASSO|_PARENT|_CHILD|NOTE)$/.test(
+      isPointer ||
+      (/^(FAMS|FAMC|SUBM|HUSB|WIFE|CHIL|SOUR|SNOTE|ASSO|_PARENT|_CHILD)$/.test(
         tag,
-      ) && /^@[^@]+@$/.test(value);
+      ) &&
+        /^@[^@]+@$/.test(value));
     if (!pointer)
       value = this.seven
         ? value.replace(/^@/, "@@")
@@ -420,11 +433,20 @@ function writePartnership(out: GedcomWriter, partnership: Partnership): void {
   }
 }
 
+interface FamilyEvidenceRow {
+  note_id: number;
+  parent_id: number | null;
+  child_id: number | null;
+  partnership_id: number | null;
+  explanation: string | null;
+}
+
 function writeFamily(
   out: GedcomWriter,
   family: Family,
   people: Map<number, Person>,
   xrefs: Map<number, string>,
+  familyEvidence: FamilyEvidenceRow[],
 ): void {
   out.add(0, family.xref, "FAM");
   const [first, second] = family.parents;
@@ -438,34 +460,25 @@ function writeFamily(
   for (const child of family.children) out.add(1, "CHIL", xrefs.get(child.id));
 
   if (family.partnership) writePartnership(out, family.partnership);
-  writeFamilyEvidence(out, family, xrefs);
+  writeFamilyEvidence(out, family, xrefs, familyEvidence);
 }
 function writeFamilyEvidence(
   out: GedcomWriter,
   family: Family,
   xrefs: Map<number, string>,
+  familyEvidence: FamilyEvidenceRow[],
 ) {
-  for (const row of getDb()
-    .query<
-      {
-        note_id: number;
-        parent_id: number;
-        child_id: number;
-        partnership_id: number;
-        explanation: string;
-      },
-      []
-    >("SELECT * FROM relationship_notes WHERE sibling_a_id IS NULL")
-    .all()) {
+  for (const row of familyEvidence) {
     if (
       row.partnership_id
         ? row.partnership_id !== family.partnership?.id
-        : !family.parents.includes(row.parent_id) ||
+        : !row.parent_id ||
+          !family.parents.includes(row.parent_id) ||
           !family.children.some((child) => child.id === row.child_id)
     )
       continue;
     out.citation(1, row.note_id);
-    if (row.parent_id) {
+    if (row.parent_id && row.child_id) {
       out.add(2, "_PARENT", xrefs.get(row.parent_id));
       out.add(2, "_CHILD", xrefs.get(row.child_id));
     }
@@ -515,7 +528,13 @@ export function exportGedcom(version: "5.5.1" | "7.0" = "5.5.1"): string {
   for (const person of people) {
     writePerson(out, person, xrefs.get(person.id) ?? "", xrefs, families);
   }
-  for (const family of families) writeFamily(out, family, peopleById, xrefs);
+  const familyEvidence = getDb()
+    .query<FamilyEvidenceRow, []>(
+      "SELECT note_id, parent_id, child_id, partnership_id, explanation FROM relationship_notes WHERE sibling_a_id IS NULL",
+    )
+    .all();
+  for (const family of families)
+    writeFamily(out, family, peopleById, xrefs, familyEvidence);
   out.add(0, "TRLR");
   return out.toString();
 }

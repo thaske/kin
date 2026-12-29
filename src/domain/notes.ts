@@ -135,16 +135,24 @@ function idsContaining(
 
 function noteConditions(filters: NoteFilters) {
   const fts = toFtsPrefixQuery(filters.q ?? "");
+  const joinParams: (string | number)[] = [];
   const clauses: string[] = [];
-  const params: (string | number)[] = [];
+  const whereParams: (string | number)[] = [];
   if (fts) {
-    clauses.push("notes_fts MATCH ?");
-    params.push(fts);
+    joinParams.push(fts);
+    clauses.push(
+      `(fts.id IS NOT NULL OR EXISTS (
+        SELECT 1 FROM record_history h
+        JOIN record_history_fts ON record_history_fts.rowid = h.id
+        WHERE h.note_id = n.id AND record_history_fts MATCH ?
+      ))`,
+    );
+    whereParams.push(fts);
   }
   if (filters.category) {
     // Notes without a type count as sources, as they do on a profile.
     clauses.push("COALESCE(n.category, 'source') = ?");
-    params.push(
+    whereParams.push(
       assertOneOf(filters.category, VALID_CATEGORIES, "note category"),
     );
   }
@@ -152,47 +160,48 @@ function noteConditions(filters: NoteFilters) {
     clauses.push(
       "EXISTS (SELECT 1 FROM note_people np WHERE np.note_id = n.id AND np.person_id = ?)",
     );
-    params.push(filters.person_id);
+    whereParams.push(filters.person_id);
   }
   if (filters.has_attachment !== undefined) {
     clauses.push(
       "EXISTS (SELECT 1 FROM attachments a WHERE a.note_id = n.id) = ?",
     );
-    params.push(Number(filters.has_attachment));
+    whereParams.push(Number(filters.has_attachment));
   }
   if (filters.untagged !== undefined) {
     clauses.push(
       "EXISTS (SELECT 1 FROM note_people np WHERE np.note_id = n.id) = ?",
     );
-    params.push(Number(!filters.untagged));
+    whereParams.push(Number(!filters.untagged));
   }
   if (filters.cited !== undefined) {
     clauses.push(
       "(EXISTS (SELECT 1 FROM fact_notes fn WHERE fn.note_id = n.id) OR EXISTS (SELECT 1 FROM relationship_notes rn WHERE rn.note_id = n.id)) = ?",
     );
-    params.push(Number(filters.cited));
+    whereParams.push(Number(filters.cited));
   }
   if (filters.exclude?.length) {
     clauses.push("n.id NOT IN (SELECT value FROM json_each(?))");
-    params.push(JSON.stringify(filters.exclude));
+    whereParams.push(JSON.stringify(filters.exclude));
   }
   const source = () => `FROM notes n
-     ${fts ? "JOIN notes_fts ON n.id = notes_fts.rowid" : ""}
+     ${fts ? "LEFT JOIN (SELECT rowid AS id, bm25(notes_fts) AS rank FROM notes_fts WHERE notes_fts MATCH ?) fts ON fts.id = n.id" : ""}
      ${clauses.length ? `WHERE ${clauses.join(" AND ")}` : ""}`;
   const words = searchWords(filters.contains ?? "");
   if (words.length) {
-    const ids = idsContaining(words, source(), params);
+    const ids = idsContaining(words, source(), [...joinParams, ...whereParams]);
     clauses.push("n.id IN (SELECT value FROM json_each(?))");
-    params.push(JSON.stringify(ids));
+    whereParams.push(JSON.stringify(ids));
   }
   const from = source();
+  const params = [...joinParams, ...whereParams];
   const sortOrder: Record<NoteSort, string> = {
     newest: "n.created_at DESC, n.id DESC",
     oldest: "n.created_at ASC, n.id ASC",
     title:
       "CASE WHEN TRIM(COALESCE(n.title, '')) = '' THEN 1 ELSE 0 END, LOWER(COALESCE(n.title, '')) ASC, n.id DESC",
   };
-  const order = `${fts ? "bm25(notes_fts)," : ""} ${sortOrder[filters.sort ?? "newest"]}`;
+  const order = `${fts ? "fts.rank IS NULL, fts.rank," : ""} ${sortOrder[filters.sort ?? "newest"]}`;
   return { from, order, params };
 }
 
@@ -309,7 +318,8 @@ export function addNote(
     if (!note) throw new Error("Failed to create note.");
 
     tagPeople(note.id, input.person_ids);
-    if (input.citation) cite(note.id, input.citation);
+    if (input.citation && note.category !== "memory")
+      cite(note.id, input.citation);
     insertAttachments(note.id, files);
     return withAttachments(note);
   })();
@@ -317,8 +327,7 @@ export function addNote(
 
 export type UpdateNoteInput = Partial<
   Pick<Note, "title" | "body" | "source" | "category">
-> &
-  Pick<CreateNoteInput, "citation">;
+> & { citation?: CreateNoteInput["citation"] | null };
 
 export function updateNote(
   noteId: number,
@@ -327,43 +336,26 @@ export function updateNote(
 ): InboxNote {
   return getDb().transaction(() => {
     const old = requireNote(noteId);
-    const next = { ...old, ...input };
-    if (
-      input.citation ||
-      (old.category === "source" && next.category === "memory")
-    )
-      preserveCitation(noteId);
-    if (input.citation && next.category === "source")
-      cite(noteId, input.citation);
-    if (
-      old.title !== next.title ||
-      old.body !== next.body ||
-      old.source !== next.source
-    )
-      getDb()
-        .query(
-          "INSERT INTO record_history(note_id,title,body,source,recorded) VALUES(?,?,?,?,?)",
-        )
-        .run(
-          noteId,
-          old.title,
-          old.body,
-          old.source,
-          old.updated_at ?? old.created_at,
-        );
-    if (next.category === "memory" && old.category !== "memory")
-      getDb().query("DELETE FROM citations WHERE note_id=?").run(noteId);
+    const next = {
+      title: input.title !== undefined ? cleanText(input.title) : old.title,
+      body:
+        input.body !== undefined
+          ? requireText(input.body, "Note body")
+          : old.body,
+      source: input.source !== undefined ? cleanText(input.source) : old.source,
+      category:
+        input.category !== undefined
+          ? noteCategory(input.category)
+          : old.category,
+    };
+
+    syncNoteCitation(noteId, old.category, next.category, input.citation);
+    recordNoteHistory(noteId, old, next);
     getDb()
       .query(
         `UPDATE notes SET title = ?, body = ?, source = ?, category = ?, updated_at = datetime('now') WHERE id = ?`,
       )
-      .run(
-        cleanText(next.title),
-        requireText(next.body, "Note body"),
-        cleanText(next.source),
-        noteCategory(next.category),
-        noteId,
-      );
+      .run(next.title, next.body, next.source, next.category, noteId);
     insertAttachments(noteId, files);
     return requireNote(noteId);
   })();
@@ -445,12 +437,78 @@ function tagPeople(id: number, people?: number[]) {
   }
 }
 
-function preserveCitation(noteId: number) {
+function syncNoteCitation(
+  noteId: number,
+  oldCategory: NoteCategory | null,
+  nextCategory: NoteCategory | null,
+  citation: UpdateNoteInput["citation"],
+) {
+  if (
+    citation === null ||
+    (nextCategory === "memory" && oldCategory !== "memory")
+  ) {
+    preserveCitation(noteId);
+    getDb().query("DELETE FROM citations WHERE note_id=?").run(noteId);
+    return;
+  }
+  if (citation && nextCategory !== "memory") {
+    preserveCitation(noteId, citation);
+    cite(noteId, citation);
+  }
+}
+
+function recordNoteHistory(
+  noteId: number,
+  old: Note,
+  next: Pick<Note, "title" | "body" | "source">,
+) {
+  if (
+    old.title === next.title &&
+    old.body === next.body &&
+    old.source === next.source
+  )
+    return;
+  getDb()
+    .query(
+      "INSERT INTO record_history(note_id,title,body,source,recorded) VALUES(?,?,?,?,?)",
+    )
+    .run(
+      noteId,
+      old.title,
+      old.body,
+      old.source,
+      old.updated_at ?? old.created_at,
+    );
+}
+
+const CITATION_FIELDS = [
+  "title",
+  "author",
+  "publication",
+  "locator",
+  "url",
+  "accessed",
+  "identifier",
+  "kind",
+] as const;
+
+function preserveCitation(
+  noteId: number,
+  incoming?: CreateNoteInput["citation"],
+) {
   const { citation } = evidence("note", noteId);
-  if (citation)
-    getDb()
-      .query(
-        "INSERT INTO record_history(note_id,title,body,recorded)VALUES(?,'Previous citation',?,datetime('now'))",
-      )
-      .run(noteId, Object.values(citation).filter(Boolean).join("\n"));
+  if (!citation) return;
+  const existing = citation as Record<string, string | null>;
+  if (
+    incoming &&
+    CITATION_FIELDS.every(
+      (k) => (existing[k] || null) === (incoming[k] || null),
+    )
+  )
+    return;
+  getDb()
+    .query(
+      "INSERT INTO record_history(note_id,title,body,recorded)VALUES(?,'Previous citation',?,datetime('now'))",
+    )
+    .run(noteId, Object.values(existing).filter(Boolean).join("\n"));
 }

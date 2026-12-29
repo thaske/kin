@@ -35,9 +35,27 @@ function extractYear(dateStr?: string | null): number | null {
 
 /** "c." marks approximate dates, which are stored with a trailing "~". */
 export function formatYear(dateStr?: string | null): string | null {
-  const year = extractYear(dateStr);
-  if (year === null) return null;
-  return dateStr?.endsWith("~") ? `c. ${year}` : String(year);
+  if (!dateStr) return null;
+  const s = dateStr.trim();
+  const year = extractYear(s);
+  if (year !== null) return s.endsWith("~") ? `c. ${year}` : String(year);
+  const bounds = s.match(/^(BEF|AFT|CAL|EST) (.+)$/i);
+  if (bounds) {
+    const y = bounds[2].match(/\b(\d{4})\b/)?.[1];
+    if (!y) return null;
+    const prefix = { BEF: "bef.", AFT: "aft.", CAL: "c.", EST: "c." }[
+      bounds[1].toUpperCase()
+    ];
+    return `${prefix} ${y}`;
+  }
+  const range = s.match(/^(?:BET|FROM) (.+?) (?:AND|TO) (.+)$/i);
+  if (range) {
+    const y1 = range[1].match(/\b(\d{4})\b/)?.[1];
+    const y2 = range[2].match(/\b(\d{4})\b/)?.[1];
+    if (y1 && y2) return y1 === y2 ? y1 : `${y1}–${y2}`;
+    return y1 ?? y2 ?? null;
+  }
+  return null;
 }
 
 export function formatLifespan(

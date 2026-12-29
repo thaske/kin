@@ -68,48 +68,57 @@ export function pageResearchBriefs(
 ): Page<ResearchBrief> {
   const db = getDb();
   const fts = toFtsPrefixQuery(filters.q ?? "");
+  const joinParams: (string | number)[] = [];
   const clauses: string[] = [];
-  const params: (string | number)[] = [];
+  const whereParams: (string | number)[] = [];
 
   if (filters.status) {
     clauses.push("rb.status=?");
-    params.push(filters.status);
+    whereParams.push(filters.status);
   }
   if (fts) {
-    clauses.push("research_briefs_fts MATCH ?");
-    params.push(fts);
+    joinParams.push(fts);
+    clauses.push(
+      `(fts.id IS NOT NULL OR EXISTS (
+        SELECT 1 FROM record_history h
+        JOIN record_history_fts ON record_history_fts.rowid = h.id
+        WHERE h.brief_id = rb.id AND record_history_fts MATCH ?
+      ))`,
+    );
+    whereParams.push(fts);
   }
   if (filters.person_id !== undefined) {
     clauses.push(
       "EXISTS (SELECT 1 FROM research_brief_people rbp WHERE rbp.brief_id = rb.id AND rbp.person_id = ?)",
     );
-    params.push(filters.person_id);
+    whereParams.push(filters.person_id);
   }
   if (filters.untagged !== undefined) {
     clauses.push(
       "EXISTS (SELECT 1 FROM research_brief_people rbp WHERE rbp.brief_id = rb.id) = ?",
     );
-    params.push(Number(!filters.untagged));
+    whereParams.push(Number(!filters.untagged));
   }
 
   const source = () => `FROM research_briefs rb
-     ${fts ? "JOIN research_briefs_fts ON rb.id = research_briefs_fts.rowid" : ""}
+     ${fts ? "LEFT JOIN (SELECT rowid AS id, bm25(research_briefs_fts) AS rank FROM research_briefs_fts WHERE research_briefs_fts MATCH ?) fts ON fts.id = rb.id" : ""}
      ${clauses.length ? `WHERE ${clauses.join(" AND ")}` : ""}`;
 
   const words = searchWords(filters.contains ?? "");
   if (words.length) {
-    const ids = idsContaining(words, source(), params);
+    const ids = idsContaining(words, source(), [...joinParams, ...whereParams]);
     clauses.push("rb.id IN (SELECT value FROM json_each(?))");
-    params.push(JSON.stringify(ids));
+    whereParams.push(JSON.stringify(ids));
   }
 
   const from = source();
+  const params = [...joinParams, ...whereParams];
   const sortOrder: Record<ResearchSort, string> = {
     newest: "rb.updated_at DESC, rb.id DESC",
     oldest: "rb.updated_at ASC, rb.id ASC",
     title: "LOWER(rb.title) ASC, rb.id DESC",
   };
-  const order = `${fts ? "bm25(research_briefs_fts)," : ""} ${sortOrder[filters.sort ?? "newest"]}`;
+  const order = `${fts ? "fts.rank IS NULL, fts.rank," : ""} ${sortOrder[filters.sort ?? "newest"]}`;
 
   const items = db
     .query<ResearchBrief, (string | number)[]>(

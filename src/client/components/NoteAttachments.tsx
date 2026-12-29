@@ -26,7 +26,6 @@ export function NoteAttachments({
               <a
                 href={url}
                 title={file.original_name}
-                download={file.issue ? file.original_name : undefined}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="block"

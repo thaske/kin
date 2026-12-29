@@ -480,7 +480,10 @@ class GedcomImporter {
     const field = (tag: string) => getText(firstChild(node, tag)) || null;
     if (
       !memory &&
-      !(node.tag === "SOUR" && (field("_TITLE") || field("_SOURCE")))
+      !(
+        node.tag === "SOUR" &&
+        (this.fromKin || field("_TITLE") || field("_SOURCE"))
+      )
     )
       return;
     const body = memory ? getText(node) : field("TEXT");

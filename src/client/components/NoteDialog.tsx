@@ -83,8 +83,7 @@ function NoteForm({
       };
       for (const [name, value] of Object.entries(changedFields(opened, fields)))
         form.set(name, value);
-      if (category === "source" && citation)
-        form.set("citation", JSON.stringify(citation));
+      appendCitation(form, category, citation, Boolean(note));
       for (const file of files) form.append("file", file);
       if (note) return api.updateNote(note.id, form);
       for (const id of personIds) form.append("person_ids", String(id));
@@ -178,6 +177,17 @@ const citationLabels = {
   kind: "Record type",
 };
 type CitationDraft = Record<string, string | null>;
+function appendCitation(
+  form: FormData,
+  category: string,
+  citation: CitationDraft | undefined,
+  isEditing: boolean,
+) {
+  if (category !== "source" || !citation) return;
+  const hasValues = Object.values(citation).some((v) => v?.trim());
+  if (hasValues) form.set("citation", JSON.stringify(citation));
+  else if (isEditing) form.set("citation", "null");
+}
 function CitationFields({
   id,
   draft,

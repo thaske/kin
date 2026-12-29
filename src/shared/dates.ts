@@ -129,7 +129,7 @@ function isRealDate(iso: string): boolean {
   return day >= 1 && day <= daysInMonth[month - 1];
 }
 
-function parseSingleDate(raw: string): string | null {
+export function parseSingleDate(raw: string): string | null {
   const s = raw.trim();
   const iso = /^\d{4}(-\d{2}(-\d{2})?)?$/.test(s)
     ? s
@@ -193,6 +193,17 @@ const MONTH_NAMES = [
   "December",
 ];
 
+/** Sortable ISO-like key so qualified dates sort chronologically, before undated rows. */
+export function dateSortKey(stored?: string | null): string {
+  if (!stored) return "9999";
+  const s = stored.trim();
+  const bounds = s.match(/^(?:BEF|AFT|CAL|EST) (.+)$/i);
+  if (bounds) return parseSingleDate(bounds[1]) ?? "9999";
+  const range = s.match(/^(?:BET|FROM) (.+?) (?:AND|TO) (.+)$/i);
+  if (range) return parseSingleDate(range[1]) ?? "9999";
+  return s.replace(/~$/, "");
+}
+
 /**
  * "June 12, 1950", "June 1950" or "1950", as precise as what is stored.
  * Use "short" months ("Jun 12, 1950") where dates line up in a column.
@@ -202,9 +213,27 @@ export function formatDate(
   months: "long" | "short" = "long",
 ): string {
   if (!stored) return "";
-  if (/^BEF /.test(stored)) return `before ${stored.slice(4)}`;
-  if (/^AFT /.test(stored)) return `after ${stored.slice(4)}`;
-  if (/^[A-Z]/i.test(stored)) return stored;
+  const formatPart = (part: string) => {
+    const iso = parseSingleDate(part);
+    return iso ? formatDate(iso, months) : part;
+  };
+  const bounds = stored.match(/^(BEF|AFT|CAL|EST) (.+)$/i);
+  if (bounds) {
+    const label = {
+      BEF: "before",
+      AFT: "after",
+      CAL: "cal.",
+      EST: "est.",
+    }[bounds[1].toUpperCase()];
+    return `${label} ${formatPart(bounds[2])}`;
+  }
+  const range = stored.match(/^(BET|FROM) (.+?) (AND|TO) (.+)$/i);
+  if (range) {
+    const [prefix, joiner] = /^bet/i.test(range[1])
+      ? ["between", "and"]
+      : ["from", "to"];
+    return `${prefix} ${formatPart(range[2])} ${joiner} ${formatPart(range[4])}`;
+  }
   const isApproximate = stored.endsWith("~");
   const [year, month, day] = stored.replace(/~$/, "").split("-");
   const fullName = month ? (MONTH_NAMES[Number(month) - 1] ?? month) : null;

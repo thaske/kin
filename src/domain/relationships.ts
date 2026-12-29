@@ -1,4 +1,5 @@
 import { getDb } from "../db/database";
+import { dateSortKey } from "../shared/dates";
 import type {
   CreatedBy,
   ParentChildEdge,
@@ -52,9 +53,15 @@ export function getChildrenOf(personId: number): RelatedPerson[] {
        FROM parent_child pc
        JOIN people p ON p.id = pc.child_id
        WHERE pc.parent_id = ?
-       ORDER BY COALESCE(p.birth_date, '9999'), p.first_name, p.id`,
+       ORDER BY p.first_name, p.id`,
     )
-    .all(personId);
+    .all(personId)
+    .sort(
+      (a, b) =>
+        dateSortKey(a.birth_date).localeCompare(dateSortKey(b.birth_date)) ||
+        a.first_name.localeCompare(b.first_name) ||
+        a.id - b.id,
+    );
 }
 
 export function getPartnersOf(personId: number): RelatedPerson[] {
@@ -65,9 +72,14 @@ export function getPartnersOf(personId: number): RelatedPerson[] {
        FROM partnerships pr
        JOIN people p ON p.id = CASE WHEN pr.person_a_id = ? THEN pr.person_b_id ELSE pr.person_a_id END
        WHERE pr.person_a_id = ? OR pr.person_b_id = ?
-       ORDER BY COALESCE(pr.start_date, '9999'), p.first_name`,
+       ORDER BY p.first_name`,
     )
-    .all(personId, personId, personId);
+    .all(personId, personId, personId)
+    .sort(
+      (a, b) =>
+        dateSortKey(a.start_date).localeCompare(dateSortKey(b.start_date)) ||
+        a.first_name.localeCompare(b.first_name),
+    );
 }
 
 export function getSiblingsOf(personId: number): RelatedPerson[] {
@@ -85,9 +97,15 @@ export function getSiblingsOf(personId: number): RelatedPerson[] {
        SELECT p.*, MAX(r.confidence) AS link_confidence,MAX(r.assessment) AS assessment, 'sibling' AS relation_type, MAX(r.created_by) AS link_created_by
        FROM relatives r JOIN people p ON p.id = r.id
        GROUP BY p.id
-       ORDER BY COALESCE(p.birth_date, '9999'), p.first_name, p.id`,
+       ORDER BY p.first_name, p.id`,
     )
-    .all(personId, personId, personId, personId);
+    .all(personId, personId, personId, personId)
+    .sort(
+      (a, b) =>
+        dateSortKey(a.birth_date).localeCompare(dateSortKey(b.birth_date)) ||
+        a.first_name.localeCompare(b.first_name) ||
+        a.id - b.id,
+    );
 }
 
 export function addSibling(

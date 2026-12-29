@@ -40,6 +40,9 @@ export function getDb(): Database {
     const hadResearchIndex = db
       .query("SELECT 1 FROM sqlite_master WHERE name = 'research_briefs_fts'")
       .get();
+    const hadHistoryIndex = db
+      .query("SELECT 1 FROM sqlite_master WHERE name = 'record_history_fts'")
+      .get();
     db.exec(schemaSql);
     // Older rows must be indexed before an UPDATE trigger can remove their old tokens.
     if (!hadNotesIndex)
@@ -47,6 +50,10 @@ export function getDb(): Database {
     if (!hadResearchIndex)
       db.exec(
         "INSERT INTO research_briefs_fts(research_briefs_fts) VALUES('rebuild')",
+      );
+    if (!hadHistoryIndex)
+      db.exec(
+        "INSERT INTO record_history_fts(record_history_fts) VALUES('rebuild')",
       );
     backfillSlugs(db);
   }).immediate();
