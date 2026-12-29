@@ -54,6 +54,8 @@ export interface RelationshipNoteInput {
 }
 
 export interface RelatedPerson extends Person {
+  link_confidence?: FactConfidence | null;
+  assessment?: string | null;
   relation_type: string;
   /** Who added the link, as opposed to the person. Inferred siblings have no link. */
   link_created_by?: CreatedBy | null;
@@ -64,6 +66,7 @@ export interface RelatedPerson extends Person {
 }
 
 export interface Fact {
+  assessment?: string | null;
   id: number;
   person_id: number;
   type: string;
@@ -84,6 +87,7 @@ export interface FactWithNotes extends Fact {
 }
 
 export interface Attachment {
+  issue?: string | null;
   id: number;
   note_id: number;
   file_path: string;
@@ -108,6 +112,7 @@ export interface InboxNote extends Note {
 }
 
 export interface ResearchBrief {
+  status?: "active" | "history";
   id: number;
   title: string;
   body: string;

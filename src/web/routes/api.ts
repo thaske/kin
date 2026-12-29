@@ -1,4 +1,5 @@
 import { type Context, Hono } from "hono";
+import { evidence } from "../../domain/evidence";
 import {
   addFact,
   deleteFact,
@@ -133,7 +134,8 @@ function registerPeopleApi(api: Hono): void {
 
   api.get("/people/:id", (c) => {
     const key = c.req.param("id");
-    const id = /^\d+$/.test(key) ? idParam(c) : personIdForSlug(key);
+    const id =
+      personIdForSlug(key) ?? (/^\d+$/.test(key) ? idParam(c) : undefined);
     const profile = id ? getPersonProfile(id) : null;
     if (!profile) return c.json({ error: "Person not found" }, 404);
     return c.json(profile);
@@ -336,6 +338,12 @@ function registerNotesApi(api: Hono): void {
 }
 
 function registerResearchApi(api: Hono): void {
+  api.get("/evidence/:kind/:id", (c) => {
+    const kind = c.req.param("kind");
+    if (kind !== "note" && kind !== "brief")
+      return c.json({ error: "Invalid evidence kind" }, 400);
+    return c.json(evidence(kind, idParam(c)));
+  });
   api.get("/research-briefs", (c) => {
     const query = c.req.query();
     return c.json(
@@ -384,8 +392,12 @@ function registerDataApi(api: Hono): void {
     );
   });
 
-  api.get("/export/gedcom", () =>
-    download(exportGedcom(), "text/vnd.familysearch.gedcom", "ged"),
+  api.get("/export/gedcom", (c) =>
+    download(
+      exportGedcom(c.req.query("version") === "7" ? "7.0" : "5.5.1"),
+      "text/vnd.familysearch.gedcom",
+      "ged",
+    ),
   );
 
   api.get("/backup", async (c) =>

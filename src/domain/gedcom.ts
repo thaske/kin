@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
 import { getDb } from "../db/database";
 import {
@@ -14,10 +15,17 @@ import type {
   ParentChildType,
   PartnershipType,
 } from "../shared/types";
+import { cite } from "./evidence";
 import { addFact, linkFactToNote } from "./facts";
 import { addNote, linkNoteToPerson } from "./notes";
-import { createPerson, getPersonByExternalId, updatePerson } from "./people";
-import { addParentChild, addPartnership, isAncestorOf } from "./relationships";
+import { createPerson, getPersonByExternalId } from "./people";
+import {
+  addParentChild,
+  addPartnership,
+  addSibling,
+  isAncestorOf,
+  linkNoteToRelationship,
+} from "./relationships";
 import { saveResearchBrief } from "./research";
 
 export interface GedcomImportOptions {
@@ -98,7 +106,7 @@ export function extractGedcomFromBuffer(
   bytes: Uint8Array,
   fileName?: string,
 ): string {
-  const decoder = new TextDecoder("utf-8");
+  const decoder = new TextDecoder("utf-8", { fatal: true });
   if (!isZipSignature(bytes)) {
     if (fileName?.toLowerCase().endsWith(".zip")) {
       throw new Error("Invalid ZIP archive.");
@@ -143,25 +151,37 @@ export function extractGedcomFromBuffer(
   throw new Error("ZIP archive does not contain a .ged file.");
 }
 
+function parseLine(line: string, seen: Set<string>, seven: boolean) {
+  const match = line.match(/^(\d+)\s+(?:(@[^@]+@)\s+)?(\S+)(?: (.*))?$/);
+  if (!match) {
+    throw new Error(`Invalid GEDCOM line: ${line.slice(0, 80)}`);
+  }
+  const level = Number(match[1]);
+  if (match[2] && seen.has(match[2]))
+    throw new Error(`Duplicate GEDCOM identifier ${match[2]}`);
+  if (match[2]) seen.add(match[2]);
+
+  const node: GedNode = {
+    level,
+    xref: match[2] ?? null,
+    tag: match[3],
+    value: (match[4] ?? "").replace(seven ? /^@@/ : /@@/g, "@"),
+    children: [],
+  };
+  return node;
+}
 function parseGedcomTree(text: string): GedNode[] {
   const roots: GedNode[] = [];
+  const seen = new Set<string>();
+  const seven = /^2 VERS 7(?:\.|$)/m.test(text);
   const stack: GedNode[] = [];
 
   for (const rawLine of text.split(/\r?\n/)) {
-    const line = rawLine.trimEnd();
+    const line = rawLine.replace(/\r$/, "");
     if (!line.trim()) continue;
-    const match = line.match(/^(\d+)\s+(?:(@[^@]+@)\s+)?(\S+)(?: (.*))?$/);
-    if (!match) {
-      throw new Error(`Invalid GEDCOM line: ${line.slice(0, 80)}`);
-    }
-    const level = Number(match[1]);
-    const node: GedNode = {
-      level,
-      xref: match[2] ?? null,
-      tag: match[3],
-      value: match[4] ?? "",
-      children: [],
-    };
+    const node = parseLine(line, seen, seven);
+    const { level } = node;
+    if (level > stack.length) throw new Error("Skipped GEDCOM level.");
     while (stack.length > 0 && stack[stack.length - 1].level >= level) {
       stack.pop();
     }
@@ -224,7 +244,8 @@ function parseNameNode(node: GedNode): {
 
 /** Keeps "about 1890" as approximate; other qualifiers live on in the vital fact. */
 function personDate(parsed: ParsedGedcomDate): string | null {
-  return parseDateInput(parsed.raw) ?? parsed.iso;
+  const value = parsed.raw.replace(/^(BEF|AFT)\. /i, "$1 ");
+  return parseDateInput(value) ?? (parsed.isRangeOrApprox ? null : parsed.iso);
 }
 
 /** Date of a Kin-exported family event, or undefined when it is absent. */
@@ -250,13 +271,18 @@ function clearDatabaseTables(): void {
     DELETE FROM partnerships;
     DELETE FROM parent_child;
     DELETE FROM people;
-    DELETE FROM sqlite_sequence;
+    DELETE FROM sources;
+    DELETE FROM imports;
   `);
 }
 
 class GedcomImporter {
+  digest = "";
+  fromKin = false;
   readonly mode: GedcomImportMode;
   readonly dryRun: boolean;
+  readonly records = new Map<string, number>();
+  readonly sourceNodes = new Map<string, GedNode>();
   readonly sources = new Map<string, SourceInfo>();
   readonly noteCache = new Map<string, number>();
   readonly factCache = new Map<string, number>();
@@ -273,6 +299,11 @@ class GedcomImporter {
     dryRun: boolean,
     unbundledMedia: number,
   ) {
+    this.fromKin =
+      firstChild(
+        roots.find((n) => n.tag === "HEAD"),
+        "SOUR",
+      )?.value === "KIN";
     this.mode = mode;
     this.dryRun = dryRun;
     this.summary = {
@@ -293,6 +324,7 @@ class GedcomImporter {
 
     for (const node of roots) {
       if (node.tag === "SOUR" && node.xref) {
+        this.sourceNodes.set(node.xref, node);
         this.sources.set(node.xref, {
           title: getText(firstChild(node, "TITL")) || node.xref,
           author: getText(firstChild(node, "AUTH")) || null,
@@ -310,12 +342,16 @@ class GedcomImporter {
           title: string | null;
           body: string;
           source: string | null;
+          category: string | null;
         },
         []
-      >(`SELECT id, title, body, source FROM notes`)
+      >(`SELECT id, title, body, source,category FROM notes`)
       .all();
     for (const n of existingNotes) {
-      this.noteCache.set(`${n.title ?? ""}|${n.body}|${n.source ?? ""}`, n.id);
+      this.noteCache.set(
+        JSON.stringify([n.title, n.body, n.source, n.category]),
+        n.id,
+      );
     }
 
     const existingFacts = db
@@ -354,7 +390,12 @@ class GedcomImporter {
     category: NoteCategory;
     personIds: number[];
   }): number {
-    const key = `${input.title ?? ""}|${input.body}|${input.source ?? ""}`;
+    const key = JSON.stringify([
+      input.title,
+      input.body,
+      input.source,
+      input.category,
+    ]);
     const existingId = this.noteCache.get(key);
     if (existingId !== undefined) {
       this.linkExistingNote(existingId, input.personIds);
@@ -428,36 +469,146 @@ class GedcomImporter {
     }
   }
 
-  ensureCitationNote(sourNode: GedNode, personId: number): number | null {
-    const src = this.sources.get(sourNode.value.trim());
-    if (!src) return null;
-
-    const page = getText(firstChild(sourNode, "PAGE"));
-    const www = getText(firstChild(firstChild(sourNode, "DATA"), "WWW"));
-    const apid = getText(firstChild(sourNode, "_APID"));
-
-    const bodyParts = [
-      page || null,
-      www && !page.includes(www) ? `URL: ${www}` : null,
-      apid ? `Ancestry APID: ${apid}` : null,
-    ].filter((v): v is string => v !== null);
-
-    return this.ensureNote({
-      title: src.title,
-      body: bodyParts.join("\n") || `Cited source: ${src.title}`,
-      source: src.author ? `${src.author} — ${src.title}` : src.title,
-      category: "source",
-      personIds: [personId],
+  loadDocuments(roots: GedNode[]) {
+    for (const node of roots) {
+      if (node.xref) this.loadDocument(node, node.xref);
+    }
+  }
+  private loadDocument(node: GedNode, xref: string) {
+    const memory = node.tag === "NOTE" || node.tag === "SNOTE";
+    const work = getText(firstChild(node, "TITL"));
+    const field = (tag: string) => getText(firstChild(node, tag)) || null;
+    if (
+      !memory &&
+      !(
+        node.tag === "SOUR" &&
+        (this.fromKin || field("_TITLE") || field("_SOURCE"))
+      )
+    )
+      return;
+    const body = memory ? getText(node) : field("TEXT");
+    if (!body) return;
+    const id = this.ensureNote({
+      title: field("_TITLE") ?? (work || null),
+      body,
+      source: field("_SOURCE"),
+      category: memory ? "memory" : "source",
+      personIds: [],
     });
+    this.records.set(xref, id);
+    if (!memory && !this.dryRun)
+      cite(id, {
+        title: work,
+        author: field("AUTH"),
+        publication: field("PUBL"),
+        url: field("_URL"),
+        locator: field("_LOC"),
+        identifier: field("_ID"),
+        kind: field("_KIND"),
+        accessed: field("_ACCESS"),
+      });
+  }
+
+  ensureCitationNote(sourNode: GedNode, personId: number): number | null {
+    const ref = sourNode.value.trim();
+    const known = this.records.get(ref);
+    if (known !== undefined) {
+      if (personId) this.linkExistingNote(known, [personId]);
+      return known;
+    }
+    return this.createCitation(sourNode, personId, ref);
+  }
+  private createCitation(sourNode: GedNode, personId: number, ref: string) {
+    const src = this.sources.get(ref);
+    if (!src && (!ref || ref.startsWith("@"))) {
+      this.warnings.push(`Unresolved source ${ref}`);
+      return null;
+    }
+    const title = src?.title ?? getText(sourNode);
+    const page = getText(firstChild(sourNode, "PAGE"));
+    const data = firstChild(sourNode, "DATA");
+    const url =
+      getText(firstChild(data, "WWW")) || getText(firstChild(sourNode, "WWW"));
+    const identifier = getText(firstChild(sourNode, "_APID"));
+    const publication = getText(firstChild(this.sourceNodes.get(ref), "PUBL"));
+    const body =
+      [
+        page,
+        ...(data ? allChildren(data, "TEXT").map(getText) : []),
+        ...allChildren(sourNode, "NOTE").map(getText),
+        url && !page.includes(url) ? url : null,
+        identifier ? `Ancestry APID: ${identifier}` : null,
+      ]
+        .filter(Boolean)
+        .join("\n") || title;
+    const id = this.ensureNote({
+      title,
+      body,
+      source: src?.author ? [src.author, title].join(" — ") : title,
+      category: "source",
+      personIds: personId ? [personId] : [],
+    });
+    if (!this.dryRun)
+      cite(id, {
+        title,
+        author: src?.author,
+        publication,
+        locator: page,
+        url,
+        identifier,
+      });
+    return id;
   }
 
   collectCitationNoteIds(parentNode: GedNode, personId: number): number[] {
-    const ids: number[] = [];
-    for (const s of allChildren(parentNode, "SOUR")) {
-      const noteId = this.ensureCitationNote(s, personId);
-      if (noteId !== null && !ids.includes(noteId)) ids.push(noteId);
+    const ids = new Set<number>();
+    for (const child of parentNode.children) {
+      if (child.tag !== "SOUR" && !this.records.has(child.value)) continue;
+      if (!["SOUR", "NOTE", "SNOTE", "_MEMORY"].includes(child.tag)) continue;
+      const id = this.ensureCitationNote(
+        child,
+        this.records.has(child.value) ? 0 : personId,
+      );
+      if (id !== null) ids.add(id);
     }
-    return ids;
+    return [...ids];
+  }
+
+  importLinks(node: GedNode) {
+    const person_id = this.indiToId.get(node.xref ?? "");
+    if (!person_id) return;
+    for (const link of allChildren(node, "ASSO")) {
+      const relative_id = this.indiToId.get(link.value);
+      if (
+        !relative_id ||
+        (
+          getText(firstChild(link, "RELA")) ||
+          getText(firstChild(firstChild(link, "ROLE"), "PHRASE"))
+        ).toLowerCase() !== "sibling"
+      )
+        continue;
+      if (!this.dryRun) addSibling(person_id, relative_id);
+      this.linkSiblingSources(link, person_id, relative_id);
+    }
+  }
+
+  private linkSiblingSources(
+    link: GedNode,
+    person_id: number,
+    relative_id: number,
+  ) {
+    for (const source of link.children) {
+      if (source.tag !== "SOUR" && !this.records.has(source.value)) continue;
+      const note_id = this.ensureCitationNote(source, 0);
+      if (note_id && !this.dryRun)
+        linkNoteToRelationship({
+          person_id,
+          relative_id,
+          note_id,
+          relation: "sibling",
+          explanation: getText(firstChild(source, "_WHY")) || null,
+        });
+    }
   }
 
   private upsertIndividual(
@@ -469,16 +620,18 @@ class GedcomImporter {
   ): number {
     const existing = this.mode === "merge" ? getPersonByExternalId(xref) : null;
     if (existing) {
+      const trusted = getDb()
+        .query(
+          "SELECT 1 FROM external_ids WHERE digest=? AND xref=? AND person_id=?",
+        )
+        .get(this.digest, xref, existing.id);
+      if (!trusted)
+        throw new Error(
+          "GEDCOM identifier " +
+            xref +
+            " already belongs to another import. Reconcile the two files before merging.",
+        );
       this.summary.people_updated++;
-      if (!this.dryRun) {
-        updatePerson(existing.id, {
-          first_name: name.first_name,
-          last_name: name.last_name,
-          birth_date: birthIso ?? existing.birth_date,
-          death_date: deathIso ?? existing.death_date,
-          gender: gender ?? existing.gender,
-        });
-      }
       return existing.id;
     }
 
@@ -506,7 +659,13 @@ class GedcomImporter {
     const place = getText(firstChild(node, "PLAC")) || null;
     const noteText = getText(firstChild(node, "NOTE")) || null;
     const noteIds = this.collectCitationNoteIds(node, personId);
-    if (!place && !noteText && !parsedDate.isRangeOrApprox && !noteIds.length) {
+    if (
+      !place &&
+      !noteText &&
+      (!parsedDate.isRangeOrApprox || !!personDate(parsedDate)) &&
+      !noteIds.length &&
+      !firstChild(node, "_VALUE")
+    ) {
       return;
     }
     const valueParts = [
@@ -517,10 +676,13 @@ class GedcomImporter {
     this.ensureFact({
       personId,
       type,
-      value: valueParts.join(" — ") || (type === "birth" ? "Birth" : "Death"),
-      date: parsedDate.iso,
+      value:
+        getText(firstChild(node, "_VALUE")) ||
+        valueParts.join(" — ") ||
+        (type === "birth" ? "Birth" : "Death"),
+      date: personDate(parsedDate),
       place,
-      confidence: parsedDate.isRangeOrApprox ? "likely" : "verified",
+      confidence: "unverified",
       noteIds,
     });
   }
@@ -552,10 +714,13 @@ class GedcomImporter {
     this.ensureFact({
       personId,
       type: factType,
-      value: valueParts.join(" — ") || factType,
-      date: parsedDate.iso,
+      value:
+        getText(firstChild(child, "_VALUE")) ||
+        valueParts.join(" — ") ||
+        factType,
+      date: personDate(parsedDate),
       place,
-      confidence: "verified",
+      confidence: "unverified",
       noteIds,
     });
   }
@@ -577,12 +742,10 @@ class GedcomImporter {
     this.ensureFact({
       personId,
       type: subType,
-      value: noteText,
-      date: parsedDate.iso,
+      value: getText(firstChild(child, "_VALUE")) || noteText,
+      date: personDate(parsedDate),
       place: getText(firstChild(child, "PLAC")) || null,
-      confidence: noteText.toLowerCase().includes("unconfirmed")
-        ? "unverified"
-        : "verified",
+      confidence: "unverified",
       noteIds: this.collectCitationNoteIds(child, personId),
     });
   }
@@ -627,9 +790,9 @@ class GedcomImporter {
       personId,
       type: factType,
       value: valueParts.join(" — ") || evType,
-      date: parsedDate.iso,
+      date: personDate(parsedDate),
       place,
-      confidence: "verified",
+      confidence: "unverified",
       noteIds: this.collectCitationNoteIds(child, personId),
     });
   }
@@ -639,8 +802,19 @@ class GedcomImporter {
     personId: number,
     personName: string,
   ): void {
+    if (this.records.has(child.value)) {
+      this.linkExistingNote(this.records.get(child.value) ?? 0, [personId]);
+      return;
+    }
     const body = getText(child);
     if (!body) return;
+    if (this.fromKin) {
+      if (!this.dryRun)
+        getDb()
+          .query("UPDATE people SET bio=? WHERE id=? AND bio IS NULL")
+          .run(body, personId);
+      return;
+    }
     if (!this.dryRun) {
       saveResearchBrief({
         title: `Research notes — ${personName}`,
@@ -683,6 +857,8 @@ class GedcomImporter {
       case "EVEN":
         this.importEvenTag(child, personId, personName);
         break;
+      case "_MEMORY":
+      case "SNOTE":
       case "NOTE":
         this.importNoteTag(child, personId, personName);
         break;
@@ -698,7 +874,9 @@ class GedcomImporter {
   /** Notes explicit pedigree types, applied when the family is imported. */
   private rememberPedigrees(indi: GedNode): void {
     for (const famc of allChildren(indi, "FAMC")) {
-      const pedigree = getText(firstChild(famc, "PEDI")).toLowerCase();
+      const pedigree =
+        getText(firstChild(famc, "PEDI")).toLowerCase() ||
+        (getText(firstChild(famc, "NOTE")) === "Stepchild" ? "step" : "");
       if (
         pedigree === "birth" ||
         pedigree === "adopted" ||
@@ -735,16 +913,7 @@ class GedcomImporter {
       `${primaryName.full} death`,
     );
 
-    const sexRaw = firstChild(indi, "SEX")?.value?.trim().toUpperCase();
-    const gender =
-      sexRaw === "M"
-        ? "male"
-        : sexRaw === "F"
-          ? "female"
-          : sexRaw === "X"
-            ? "other"
-            : null;
-
+    const gender = individualGender(indi);
     const personId = this.upsertIndividual(
       indi.xref,
       primaryName,
@@ -753,9 +922,36 @@ class GedcomImporter {
       gender,
     );
     this.indiToId.set(indi.xref, personId);
+    if (!this.dryRun)
+      getDb()
+        .query(
+          "INSERT OR IGNORE INTO external_ids(person_id,digest,xref) VALUES(?,?,?)",
+        )
+        .run(personId, this.digest, indi.xref);
+    if (nameNodes[0]) this.collectCitationNoteIds(nameNodes[0], personId);
     this.rememberPedigrees(indi);
 
-    const seenNames = new Set<string>([primaryName.full.toLowerCase()]);
+    this.importAliases(personId, nameNodes, primaryName.full);
+    this.importVitalFact(birt, "birth", birtDate, personId);
+    this.importVitalFact(deat, "death", deatDate, personId);
+
+    for (const child of indi.children) {
+      if (
+        (child.tag === "BIRT" && child !== birt) ||
+        (child.tag === "DEAT" && child !== deat)
+      )
+        this.importVitalFact(
+          child,
+          child.tag === "BIRT" ? "birth" : "death",
+          this.parseDate(firstChild(child, "DATE")?.value, primaryName.full),
+          personId,
+        );
+      else this.importIndiChild(child, personId, primaryName.full);
+    }
+  }
+
+  private importAliases(personId: number, nameNodes: GedNode[], full: string) {
+    const seenNames = new Set<string>([full.toLowerCase()]);
     for (const altNode of nameNodes.slice(1)) {
       const alt = parseNameNode(altNode);
       const key = alt.full.toLowerCase();
@@ -764,20 +960,12 @@ class GedcomImporter {
       this.ensureFact({
         personId,
         type: "aka",
-        value: alt.full,
-        confidence: "verified",
+        value: getText(firstChild(altNode, "_VALUE")) || alt.full,
+        confidence: "unverified",
         noteIds: this.collectCitationNoteIds(altNode, personId),
       });
     }
-
-    this.importVitalFact(birt, "birth", birtDate, personId);
-    this.importVitalFact(deat, "death", deatDate, personId);
-
-    for (const child of indi.children) {
-      this.importIndiChild(child, personId, primaryName.full);
-    }
   }
-
   private importFamilyMarriage(
     marr: GedNode | undefined,
     husbId: number,
@@ -808,9 +996,9 @@ class GedcomImporter {
         personId,
         type: "marriage",
         value,
-        date: marrDate.iso,
+        date: personDate(marrDate),
         place: marrPlace,
-        confidence: "verified",
+        confidence: "unverified",
         noteIds,
       });
     }
@@ -855,7 +1043,10 @@ class GedcomImporter {
     if (this.dryRun) return;
 
     const partneredOn = familyEventDate(fam, PARTNERSHIP_EVENT);
-    let type: PartnershipType = "married";
+    let type: PartnershipType =
+      firstChild(fam, "MARR") && firstChild(fam, "MARR")?.value !== "N"
+        ? "married"
+        : "partner";
     if (divorced) type = "divorced";
     else if (!firstChild(fam, "MARR") && partneredOn !== undefined)
       type = "partner";
@@ -890,6 +1081,64 @@ class GedcomImporter {
       (id): id is number => id !== undefined,
     );
     this.linkFamilyChildren(fam, parentIds);
+    this.importFamilyEvidence(fam, parentIds, husbId, wifeId);
+  }
+  private importFamilyEvidence(
+    fam: GedNode,
+    parentIds: number[],
+    husbId?: number,
+    wifeId?: number,
+  ) {
+    for (const group of [
+      fam,
+      firstChild(fam, "MARR"),
+      firstChild(fam, "DIV"),
+    ]) {
+      if (!group) continue;
+      for (const source of group.children.filter(
+        (c) =>
+          c.tag === "SOUR" ||
+          (["NOTE", "SNOTE"].includes(c.tag) && this.records.has(c.value)),
+      )) {
+        this.importRelationshipSource(source, fam, parentIds, husbId, wifeId);
+      }
+    }
+  }
+  private importRelationshipSource(
+    source: GedNode,
+    fam: GedNode,
+    parentIds: number[],
+    husbId?: number,
+    wifeId?: number,
+  ) {
+    const parent = this.indiToId.get(
+      firstChild(source, "_PARENT")?.value ?? "",
+    );
+    const child = this.indiToId.get(firstChild(source, "_CHILD")?.value ?? "");
+    const note_id = this.ensureCitationNote(source, 0);
+    if (!note_id || this.dryRun) return;
+    const explanation = getText(firstChild(source, "_WHY")) || null;
+    if (
+      parent &&
+      child &&
+      parentIds.includes(parent) &&
+      allChildren(fam, "CHIL").some((c) => this.indiToId.get(c.value) === child)
+    )
+      linkNoteToRelationship({
+        person_id: child,
+        relative_id: parent,
+        relation: "parent",
+        note_id,
+        explanation,
+      });
+    else if (husbId && wifeId && !firstChild(source, "_PARENT"))
+      linkNoteToRelationship({
+        person_id: husbId,
+        relative_id: wifeId,
+        relation: "partner",
+        note_id,
+        explanation,
+      });
   }
 }
 
@@ -912,8 +1161,29 @@ export function importGedcom(
 
   const run = () => {
     if (!dryRun && mode === "replace") clearDatabaseTables();
+    importer.digest = createHash("sha256").update(gedcomText).digest("hex");
+    if (!dryRun)
+      getDb()
+        .query("INSERT OR IGNORE INTO imports(digest,original) VALUES(?,?)")
+        .run(importer.digest, gedcomText);
+    if (
+      mode === "merge" &&
+      getDb()
+        .query("SELECT 1 FROM external_ids WHERE digest=?")
+        .get(importer.digest)
+    ) {
+      importer.summary.people_updated = indiNodes.length;
+      importer.warnings.push(
+        "This file has already been imported. No changes made.",
+      );
+      return;
+    }
     if (mode === "merge") importer.seedMergeCaches();
+    importer.loadDocuments(roots);
     for (const indi of indiNodes) importer.importIndividual(indi);
+    indiNodes.forEach((indi) => {
+      importer.importLinks(indi);
+    });
     for (const fam of famNodes) importer.importFamily(fam);
   };
 
@@ -929,4 +1199,16 @@ export function importGedcom(
     summary: importer.summary,
     warnings: importer.warnings,
   };
+}
+
+function individualGender(indi: GedNode) {
+  const sexRaw =
+    firstChild(indi, "_SEX")?.value ??
+    firstChild(indi, "SEX")?.value?.trim().toUpperCase();
+  const gender =
+    ({ M: "male", F: "female", X: "other" } as Record<string, string>)[
+      sexRaw ?? ""
+    ] ?? null;
+
+  return gender;
 }

@@ -22,9 +22,10 @@ export function NoteAttachments({
         const url = `/uploads/${encodeURIComponent(file.file_path)}`;
         return (
           <li key={file.id}>
-            {isImageFile(file.file_path) ? (
+            {!file.issue && isImageFile(file.file_path) ? (
               <a
                 href={url}
+                title={file.original_name}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="block"
@@ -40,12 +41,17 @@ export function NoteAttachments({
             <div className="flex items-center gap-2">
               <a
                 href={url}
+                title={file.original_name}
+                download={file.issue ? file.original_name : undefined}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-leaf hover:underline [overflow-wrap:anywhere]"
               >
                 <Paperclip className="h-3.5 w-3.5 shrink-0" />
-                {file.original_name}
+                {/^S\d+\.md$/i.test(file.original_name)
+                  ? "Original text"
+                  : file.original_name}
+                {file.issue ? ` · ${file.issue}` : ""}
               </a>
               {editable ? (
                 <button

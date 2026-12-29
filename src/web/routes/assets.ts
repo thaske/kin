@@ -1,5 +1,6 @@
 import { join, resolve } from "node:path";
 import { Hono } from "hono";
+import { archiveDestination } from "../../domain/evidence";
 import { resolveUploadPath } from "../../storage/uploads";
 
 const CLIENT_DIST_DIR = resolve(import.meta.dir, "../../../dist/client");
@@ -24,6 +25,15 @@ function uploadHeaders(type: string): Record<string, string> {
 
 export function createAssetsRoutes(): Hono {
   const routes = new Hono();
+
+  routes.get("/inbox", async (c, next) => {
+    const kind = c.req.query("brief") ? "brief" : "note";
+    const id = Number(c.req.query(kind));
+    const destination =
+      Number.isSafeInteger(id) && id > 0 ? archiveDestination(kind, id) : null;
+    if (destination) return c.redirect(destination);
+    await next();
+  });
 
   routes.get("/uploads/:filename", async (c) => {
     let path: string;

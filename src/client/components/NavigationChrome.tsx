@@ -17,7 +17,7 @@ const NAV_ITEMS = [
   },
   {
     to: "/inbox",
-    label: "Notes",
+    label: "Archive",
     icon: Inbox,
     match: (p: string) => p.startsWith("/inbox"),
   },

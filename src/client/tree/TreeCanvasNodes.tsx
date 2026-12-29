@@ -574,6 +574,7 @@ export function TreePersonCard({
           onSelect(person.id);
         }}
         onDoubleClick={() => onRecentre(person.id)}
+        aria-label={fullName(person)}
         title={fullName(person)}
         className={cn(
           "group flex h-full w-full flex-col items-center rounded-xl border p-1 text-center transition-all duration-200 cursor-pointer",
@@ -594,7 +595,9 @@ export function TreePersonCard({
               isFocus ? "text-white" : "text-ink",
             )}
           >
-            {person.first_name}
+            {person.first_name.length > 12 && person.last_name
+              ? person.first_name.split(" ")[0]
+              : person.first_name}
           </div>
           {person.last_name ? (
             <div

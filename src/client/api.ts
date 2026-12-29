@@ -46,6 +46,7 @@ export interface NoteInput {
 }
 
 export interface ResearchBriefInput {
+  status?: "active" | "history";
   title: string;
   body: string;
   person_ids?: number[];
@@ -97,6 +98,7 @@ export interface NoteQuery {
 }
 
 export interface ResearchBriefQuery {
+  status?: "active" | "history";
   person_id?: number;
   untagged?: boolean;
   sort?: ResearchSort;
@@ -153,6 +155,23 @@ function jsonRequest<T>(
 }
 
 export const api = {
+  evidence: (kind: "note" | "brief", id: number) =>
+    request<{
+      files: {
+        id: number;
+        file_path: string;
+        original_name: string;
+        issue: string | null;
+      }[];
+      citation: Record<string, string | null> | null;
+      history: {
+        id: number;
+        title: string | null;
+        recorded: string | null;
+        body: string;
+        source: string | null;
+      }[];
+    }>(`/api/evidence/${kind}/${id}`),
   getTree: () => request<TreeData>("/api/tree"),
 
   listPeople: (query: PeopleQuery & PageQuery, signal?: AbortSignal) =>

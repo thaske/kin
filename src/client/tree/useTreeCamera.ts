@@ -95,15 +95,19 @@ export function useTreeCamera(
   useEffect(() => () => window.clearTimeout(animationTimer.current), []);
 
   const fitView = useCallback(
-    (animate = true) => {
+    (animate = true, focusOnPhone = false) => {
       const el = containerRef.current;
       if (!el || layout.nodes.length === 0) return;
       const h = el.clientHeight;
       const w =
         el.clientWidth - (inspectorOpen ? inspectorInset(el.clientWidth) : 0);
       const { minX, minY, maxX, maxY } = layout.bounds;
+      const focus =
+        focusOnPhone && w < 768
+          ? layout.nodes.find((node) => node.role === "focus")
+          : null;
       const scale = Math.max(
-        0.35,
+        minimumScale(focus),
         Math.min(
           1,
           (w - FIT_PADDING_PX * 2) / Math.max(maxX - minX, NODE_WIDTH),
@@ -111,8 +115,16 @@ export function useTreeCamera(
         ),
       );
       const next = {
-        x: w / 2 - ((minX + maxX) / 2) * scale,
-        y: h / 2 - ((minY + maxY) / 2) * scale,
+        x: w / 2 - (focus ? focus.x : (minX + maxX) / 2) * scale,
+        y: focus
+          ? Math.min(
+              h * 0.79 - focus.y * scale,
+              Math.max(
+                h * 0.28 - focus.y * scale,
+                h / 2 - ((minY + maxY) / 2) * scale,
+              ),
+            )
+          : h / 2 - ((minY + maxY) / 2) * scale,
         scale,
       };
       if (animate) animateTo(next);
@@ -127,7 +139,7 @@ export function useTreeCamera(
     if (fittedRequestRef.current === fitRequest) return;
     const isFirst = fittedRequestRef.current === null;
     fittedRequestRef.current = fitRequest;
-    fitView(!isFirst);
+    fitView(!isFirst, true);
   }, [layout, fitRequest, fitView]);
 
   // Keep the toggled node still on screen while the tree reflows around it.
@@ -361,4 +373,8 @@ export function useTreeCamera(
       onPointerCancel: onPointerEnd,
     },
   };
+}
+
+function minimumScale(focus: LayoutNode | null | undefined) {
+  return focus ? 0.96 : 0.35;
 }

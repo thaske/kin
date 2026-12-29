@@ -1,5 +1,6 @@
 import { getDb } from "../db/database";
 import { allocateSlug } from "../db/personSlugs";
+import { dateSortKey } from "../shared/dates";
 import { ALIAS_TYPES, rankPeople } from "../shared/peopleSearch";
 import type {
   CreatedBy,
@@ -82,7 +83,8 @@ const PEOPLE_ORDER: Record<
     const byLast = compare(aLast, bLast);
     return byLast || compare(a.first_name, b.first_name);
   },
-  birth: (a, b) => compare(a.birth_date ?? "9999", b.birth_date ?? "9999"),
+  birth: (a, b) =>
+    compare(dateSortKey(a.birth_date), dateSortKey(b.birth_date)),
   documented: (a, b) =>
     b.fact_count + b.note_count - (a.fact_count + a.note_count) ||
     b.note_count - a.note_count ||
@@ -142,7 +144,9 @@ export function pagePeople({
 
 export function personIdForSlug(slug: string): number | undefined {
   return getDb()
-    .query<{ id: number }, [string]>("SELECT id FROM people WHERE slug = ?")
+    .query<{ id: number }, [string]>(
+      "SELECT id FROM people WHERE slug = ?1 UNION ALL SELECT person_id FROM person_aliases WHERE slug=?1",
+    )
     .get(slug.normalize("NFC"))?.id;
 }
 

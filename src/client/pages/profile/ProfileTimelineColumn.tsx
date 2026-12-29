@@ -86,9 +86,9 @@ function FactRow({
   const place =
     fact.place && !fact.value.includes(fact.place) ? fact.place : null;
   const remarks = [
-    fact.confidence === "unverified" ? "unverified" : null,
+    fact.confidence,
     sourceCount > 0
-      ? `${sourceCount} source${sourceCount === 1 ? "" : "s"}`
+      ? `${sourceCount} citation${sourceCount === 1 ? "" : "s"}`
       : null,
   ];
   /** Sources opening or closing further up must not move the fact just pressed. */
