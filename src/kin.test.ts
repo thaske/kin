@@ -3349,6 +3349,13 @@ describe("MCP server", () => {
       created_by: "agent",
       confidence: "unverified",
     });
+    await fail("update_fact", { fact_id: fact.id, confidence: "verified" });
+    const register = domain.addNote({
+      title: "Register",
+      body: "Date of birth confirmed in the original register.",
+      category: "source",
+    });
+    domain.linkFactToNote(fact.id, register.id);
     const upgraded = await call("update_fact", {
       fact_id: fact.id,
       confidence: "verified",
