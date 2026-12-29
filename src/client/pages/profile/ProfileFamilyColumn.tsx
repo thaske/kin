@@ -66,7 +66,7 @@ function FamilyMemberRow({
   const remarks = [
     relation,
     subtitle ?? formatLifespan(person.birth_date, person.death_date),
-    person.link_created_by === "agent" ? "linked by agent" : null,
+    person.link_confidence,
   ];
   return (
     <div className="group -mx-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-lg px-2 py-1.5 hover:bg-hover">
@@ -99,6 +99,23 @@ function FamilyMemberRow({
         />
       ) : null}
 
+      {person.assessment && (
+        <details className="col-span-2 mt-1 pl-8.5 text-xs leading-relaxed text-ink-soft">
+          <summary className="cursor-pointer text-ink-muted hover:text-leaf">
+            Evidence
+          </summary>
+          <p>{person.assessment}</p>
+          {person.evidence?.map((note) => (
+            <Link
+              key={note.id}
+              className="mt-1 block text-leaf hover:underline"
+              to={`/inbox?tab=${note.category === "memory" ? "memory" : "source"}&note=${note.id}`}
+            >
+              {note.title || "View record"}
+            </Link>
+          ))}
+        </details>
+      )}
       {onRemove ? (
         <button
           type="button"

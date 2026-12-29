@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { NOTE_CATEGORIES, type Note } from "../../shared/types";
 import { api } from "../api";
@@ -70,6 +70,7 @@ function NoteForm({
     defaultPersonId ? [defaultPersonId] : [],
   );
 
+  const [citation, setCitation] = useState<Record<string, string | null>>();
   const mutation = useMutation<Note>({
     meta: INLINE_ERROR,
     mutationFn: () => {
@@ -82,6 +83,8 @@ function NoteForm({
       };
       for (const [name, value] of Object.entries(changedFields(opened, fields)))
         form.set(name, value);
+      if (category === "source" && citation)
+        form.set("citation", JSON.stringify(citation));
       for (const file of files) form.append("file", file);
       if (note) return api.updateNote(note.id, form);
       for (const id of personIds) form.append("person_ids", String(id));
@@ -130,6 +133,9 @@ function NoteForm({
         />
       </Field>
 
+      {category === "source" && (
+        <CitationFields id={note?.id} draft={citation} change={setCitation} />
+      )}
       <Field
         label={note ? "Add attachments" : "Attachments"}
         hint="Any type of file, up to 300 MB each."
@@ -158,5 +164,55 @@ function NoteForm({
         pending={mutation.isPending}
       />
     </form>
+  );
+}
+
+const citationLabels = {
+  title: "Work or collection",
+  author: "Author or agency",
+  publication: "Publication",
+  locator: "Page, act or reference",
+  url: "Record URL",
+  accessed: "Access date",
+  identifier: "Record identifier",
+  kind: "Record type",
+};
+type CitationDraft = Record<string, string | null>;
+function CitationFields({
+  id,
+  draft,
+  change,
+}: {
+  id?: number;
+  draft?: CitationDraft;
+  change: (d: CitationDraft) => void;
+}) {
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["evidence", "note", id],
+    queryFn: () => api.evidence("note", Number(id)),
+    enabled: !!id,
+  });
+  const fields = draft ?? data?.citation ?? {};
+  return (
+    <details>
+      <summary className="cursor-pointer py-1 text-sm text-ink-soft hover:text-leaf">
+        Source citation
+      </summary>
+      {error ? (
+        <p role="alert">Could not load the citation.</p>
+      ) : (
+        <div className="grid gap-2 py-2 sm:grid-cols-2">
+          {Object.entries(citationLabels).map(([key, label]) => (
+            <Field key={key} label={label}>
+              <Input
+                disabled={isLoading}
+                value={fields[key] ?? ""}
+                onChange={(e) => change({ ...fields, [key]: e.target.value })}
+              />
+            </Field>
+          ))}
+        </div>
+      )}
+    </details>
   );
 }

@@ -34,7 +34,7 @@ function matchesWords(text: string, words: string[]): boolean {
 }
 
 const noteTitle = (note: Pick<Note, "id" | "title">) =>
-  note.title || `Note #${note.id}`;
+  note.title || "Untitled record";
 
 function noteHref(note: Pick<Note, "id" | "category">, personId?: number) {
   const params = new URLSearchParams({
@@ -279,6 +279,11 @@ function FactSources({
 
   return (
     <>
+      {fact.assessment && (
+        <p className="mb-3 text-sm leading-relaxed text-ink-soft">
+          {fact.assessment}
+        </p>
+      )}
       {fact.notes.length > 0 ? (
         <div className="divide-y divide-line-strong">
           {linked.map((note) => (
@@ -447,6 +452,12 @@ function ResearchDisclosure({
             </summary>
             <div className="pt-1.5 pb-2 pl-4.5 text-xs leading-relaxed text-ink-soft">
               <NoteBody text={brief.body} />
+              <Link
+                className="mt-2 block text-leaf hover:underline"
+                to={`/inbox?tab=research&brief=${brief.id}`}
+              >
+                View research history
+              </Link>
             </div>
           </details>
         ))}
@@ -667,7 +678,7 @@ export function ProfileSourcesColumn({
               to={`/inbox?tab=${defaultNotesTab(notes, researchBriefs)}&person=${personId}`}
               className="inline-flex h-6 items-center gap-0.5 text-xs font-medium text-ink-subtle transition-colors hover:text-ink"
             >
-              Notes
+              Archive
               <ArrowUpRight className="h-3 w-3" />
             </Link>
           ) : null}

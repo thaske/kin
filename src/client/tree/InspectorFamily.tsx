@@ -49,6 +49,11 @@ function LinkRow<T extends string>({
           className="min-w-0 cursor-pointer py-1 text-left text-sm font-medium leading-5 text-ink [overflow-wrap:anywhere] hover:text-leaf hover:underline"
         >
           {fullName(person)}
+          {person.link_confidence && person.link_confidence !== "verified" && (
+            <span className="block text-xs font-normal text-ink-muted">
+              {person.link_confidence}
+            </span>
+          )}
         </button>
         <Dropdown
           size="sm"

@@ -38,11 +38,12 @@ import {
   type NoteQuery,
   type ResearchBriefQuery,
 } from "../api";
+import { Evidence } from "../components/Evidence";
 import { FactDialog } from "../components/FactDialog";
 import { FormActions } from "../components/FormActions";
 import { NoteAttachments } from "../components/NoteAttachments";
 import { NoteBody } from "../components/NoteBody";
-import { NoteCategoryLabel } from "../components/NoteDetails";
+import { NoteCategoryLabel, SourceText } from "../components/NoteDetails";
 import { NoteDialog } from "../components/NoteDialog";
 import { NotePreview } from "../components/NotePreview";
 import { PersonPicker, PersonSearch } from "../components/PersonSearch";
@@ -55,7 +56,6 @@ import {
   ErrorAlert,
   Field,
   Input,
-  LinkedText,
   LoadError,
   Textarea,
 } from "../components/ui/primitives";
@@ -70,7 +70,7 @@ import { cn, fullName, sourceBeyondTitle } from "../lib/utils";
 
 type NotesTab = "memory" | "source" | "research";
 type NoteStatusFilter = "all" | "untagged" | "uncited" | "cited" | "attached";
-type ResearchStatusFilter = "all" | "untagged";
+type ResearchStatusFilter = "all" | "untagged" | "history";
 
 const TABS: { value: NotesTab; label: string }[] = [
   { value: "memory", label: "Memories" },
@@ -436,6 +436,8 @@ function ResearchBriefDialog({
   brief?: ResearchBrief;
   onClose: () => void;
 }) {
+  const [history, setHistory] = useState(brief?.status === "history");
+  const status = history ? "history" : "active";
   const [title, setTitle] = useState(brief?.title ?? "");
   const [body, setBody] = useState(brief?.body ?? "");
   const [personIds, setPersonIds] = useState<number[]>(
@@ -446,8 +448,14 @@ function ResearchBriefDialog({
     meta: INLINE_ERROR,
     mutationFn: () =>
       brief
-        ? updateBrief(brief, { title: title.trim(), body, ids: personIds })
+        ? updateBrief(brief, {
+            title: title.trim(),
+            body,
+            ids: personIds,
+            status,
+          })
         : api.createResearchBrief({
+            status,
             title: title.trim(),
             body,
             person_ids: personIds,
@@ -476,6 +484,14 @@ function ResearchBriefDialog({
             onChange={(e) => setTitle(e.target.value)}
           />
         </Field>
+        <label className="flex gap-2 text-sm text-ink-soft">
+          <input
+            type="checkbox"
+            checked={history}
+            onChange={(e) => setHistory(e.target.checked)}
+          />
+          Keep in research history
+        </label>
         <Field label="Brief *" hint="Markdown supported">
           <Textarea
             required
@@ -582,25 +598,20 @@ function NoteDetailPane({
         </div>
         {source ? (
           <p className="mt-1 text-sm text-ink-soft [overflow-wrap:anywhere]">
-            <LinkedText text={source} />
+            <SourceText source={source} />
           </p>
         ) : null}
       </div>
 
       <div className="mt-4 space-y-6 lg:-mx-4 lg:mt-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-4 lg:pb-10 lg:pt-4">
-        <DetailRow title="Tagged people">
-          <PersonPicker
-            value={parseTaggedIds(note.tagged_person_ids)}
-            onChange={onTagsChange}
-            multiple
-            linkToProfile
-            popover
-          />
-        </DetailRow>
-
+        <RecordPeople
+          ids={parseTaggedIds(note.tagged_person_ids)}
+          onChange={onTagsChange}
+        />
         <div className="text-[15px] leading-relaxed text-ink">
           <NoteBody text={note.body} />
         </div>
+        <Evidence kind="note" id={note.id} />
         <NoteAttachments note={note} editable />
       </div>
     </article>
@@ -664,6 +675,7 @@ function ResearchDetailPane({
           <div className="hidden items-center gap-1 lg:flex">{actions}</div>
         </div>
         <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-ink-subtle">
+          {brief.status === "history" ? "Research history" : "Open question"}
           <time
             dateTime={updated.toISOString()}
             title={updated.toLocaleString()}
@@ -674,18 +686,14 @@ function ResearchDetailPane({
       </div>
 
       <div className="mt-4 space-y-6 lg:-mx-4 lg:mt-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-4 lg:pb-10 lg:pt-4">
-        <DetailRow title="People">
-          <PersonPicker
-            value={parseTaggedIds(brief.tagged_person_ids)}
-            onChange={onTagsChange}
-            multiple
-            linkToProfile
-            popover
-          />
-        </DetailRow>
+        <RecordPeople
+          ids={parseTaggedIds(brief.tagged_person_ids)}
+          onChange={onTagsChange}
+        />
 
         <div className="text-[15px] leading-relaxed text-ink">
           <NoteBody text={brief.body} />
+          <Evidence kind="brief" id={brief.id} />
         </div>
       </div>
     </article>
@@ -762,7 +770,7 @@ function NoteList({
                   )}
                 >
                   <div className="flex items-baseline justify-between gap-2">
-                    <h3 className="min-w-0 flex-1 text-sm font-medium text-ink line-clamp-1">
+                    <h3 className="min-w-0 flex-1 text-sm font-medium text-ink line-clamp-2 [overflow-wrap:anywhere]">
                       {note.title || `Note #${note.id}`}
                     </h3>
                     <time
@@ -861,7 +869,7 @@ function ResearchList({
                   )}
                 >
                   <div className="flex items-baseline justify-between gap-2">
-                    <h3 className="min-w-0 flex-1 text-sm font-medium text-ink line-clamp-1">
+                    <h3 className="min-w-0 flex-1 text-sm font-medium text-ink line-clamp-2 [overflow-wrap:anywhere]">
                       {brief.title}
                     </h3>
                     <time
@@ -1005,7 +1013,13 @@ async function updateBrief(
     title = shown.title,
     body = shown.body,
     ids,
-  }: { title?: string; body?: string; ids: number[] },
+    status,
+  }: {
+    title?: string;
+    body?: string;
+    ids: number[];
+    status?: ResearchBrief["status"];
+  },
 ) {
   const before = parseTaggedIds(shown.tagged_person_ids);
   const latest = await api.getResearchBrief(shown.id);
@@ -1014,6 +1028,7 @@ async function updateBrief(
   );
   const added = ids.filter((id) => !before.includes(id));
   return api.updateResearchBrief(shown.id, {
+    status,
     title: title === shown.title ? latest.title : title,
     body: body === shown.body ? latest.body : body,
     person_ids: [...new Set([...kept, ...added])],
@@ -1178,7 +1193,8 @@ const RESEARCH_SORT_OPTIONS = [
 ];
 
 const RESEARCH_FILTER_OPTIONS = [
-  { value: "all", label: "All" },
+  { value: "all", label: "Open questions" },
+  { value: "history", label: "Research history" },
   { value: "untagged", label: "Untagged" },
 ];
 
@@ -1295,7 +1311,7 @@ function NotesTabView({
 
   return (
     <>
-      <title>{`${selectedNote?.title || "Notes"} - kin`}</title>
+      <title>{`${selectedNote?.title || "Archive"} - kin`}</title>
       <InboxSplitLayout
         detailOpen={detailOpen}
         transition={transition}
@@ -1303,7 +1319,9 @@ function NotesTabView({
           <>
             <ListToolbar
               query={query}
-              placeholder="Search notes..."
+              placeholder={
+                tab === "memory" ? "Search memories…" : "Search sources…"
+              }
               searchLabel="Search notes"
               personId={personId}
               filterValue={statusFilter}
@@ -1473,6 +1491,7 @@ function ResearchTabView({
 }) {
   const trimmed = query.trim();
   const filters: ResearchBriefQuery = {
+    status: statusFilter === "history" ? "history" : "active",
     person_id: personId ?? undefined,
     untagged: statusFilter === "untagged" ? true : undefined,
     sort,
@@ -1618,7 +1637,11 @@ function parseInboxParams(params: URLSearchParams) {
       ? rawFilter
       : "all";
   const researchFilter: ResearchStatusFilter =
-    rawFilter === "untagged" ? "untagged" : "all";
+    params.get("filter") === "history"
+      ? "history"
+      : rawFilter === "untagged"
+        ? "untagged"
+        : "all";
   const rawSort = params.get("sort") as NoteSort | null;
   const sort: NoteSort =
     rawSort && VALID_SORTS.has(rawSort) ? rawSort : "newest";
@@ -1729,7 +1752,7 @@ export function InboxPage() {
         <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6">
           <div className="flex items-center justify-between gap-4">
             <h1 className="text-2xl font-bold tracking-tight text-ink">
-              Notes
+              Archive
             </h1>
             <Button
               variant="primary"
@@ -1825,4 +1848,32 @@ export function InboxPage() {
       ) : null}
     </div>
   );
+}
+
+function RecordPeople({
+  ids,
+  onChange,
+}: {
+  ids: number[];
+  onChange: (ids: number[]) => void;
+}) {
+  const picker = (
+    <PersonPicker
+      value={ids}
+      onChange={onChange}
+      multiple
+      linkToProfile
+      popover
+    />
+  );
+  if (ids.length > 4)
+    return (
+      <details>
+        <summary className="cursor-pointer text-sm text-ink-muted hover:text-leaf">
+          {ids.length} people
+        </summary>
+        <div className="mt-2">{picker}</div>
+      </details>
+    );
+  return <DetailRow title="People">{picker}</DetailRow>;
 }

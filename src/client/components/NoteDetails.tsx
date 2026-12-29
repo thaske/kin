@@ -45,9 +45,30 @@ export function NoteDetails({
       ) : null}
       {source ? (
         <p className="min-w-0 text-ink-soft [overflow-wrap:anywhere]">
-          <LinkedText text={source} />
+          <SourceText source={source} />
         </p>
       ) : null}
     </div>
   );
+}
+
+export function SourceText({ source }: { source: string }) {
+  if (/^https?:\/\/\S+$/i.test(source)) {
+    try {
+      return (
+        <a
+          href={source}
+          target="_blank"
+          rel="noreferrer"
+          title={source}
+          className="text-leaf hover:underline"
+        >
+          {new URL(source).hostname.replace(/^www\./, "")}
+        </a>
+      );
+    } catch {
+      return <span>{source}</span>;
+    }
+  }
+  return <LinkedText text={source} />;
 }
