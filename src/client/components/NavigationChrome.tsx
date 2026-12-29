@@ -54,7 +54,7 @@ export function FloatingNavPill({
   const { pathname } = useLocation();
 
   return (
-    <div className="fixed top-4 z-30 flex items-center gap-1.5 rounded-2xl border border-line-strong bg-surface/92 p-1.5 shadow-lg backdrop-blur-md max-sm:left-1/2 max-sm:-translate-x-1/2 sm:left-4">
+    <div className="fixed top-4 z-30 flex items-center gap-1.5 rounded-2xl border border-line-strong/80 bg-surface/92 p-1.5 float-depth backdrop-blur-md max-sm:left-1/2 max-sm:-translate-x-1/2 sm:left-4">
       <Link
         to="/"
         aria-label="kin"

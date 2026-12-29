@@ -87,7 +87,7 @@ function AddRelativeMenu({
         <ChevronDown className="h-3 w-3 text-ink-subtle" />
       </Button>
       {open ? (
-        <div className="absolute left-0 top-full z-10 mt-1 w-full rounded-xl border border-line-strong bg-surface p-1 shadow-xl">
+        <div className="absolute left-0 top-full z-10 mt-1 w-full rounded-xl border border-line-strong/80 bg-surface p-1 float-depth">
           {RELATIONS.map(({ relation, label }) => (
             <button
               key={relation}

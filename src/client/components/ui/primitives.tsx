@@ -347,7 +347,7 @@ export function ModalShell({
         if (e.target === e.currentTarget) dismiss();
       }}
       className={cn(
-        "m-auto w-[calc(100%-1.5rem)] border bg-transparent p-0 text-ink shadow-2xl overflow-hidden backdrop:bg-black/35",
+        "m-auto w-[calc(100%-1.5rem)] border bg-transparent p-0 text-ink overlay-depth overflow-hidden backdrop:bg-black/35",
         className,
       )}
     >
@@ -432,7 +432,7 @@ export function Sheet({
   if (!open) return null;
 
   return (
-    <aside className="fixed right-4 top-4 bottom-4 z-40 w-[390px] max-w-[calc(100vw-2rem)] flex flex-col rounded-2xl border border-line-strong bg-surface/95 backdrop-blur-md shadow-2xl overflow-hidden">
+    <aside className="fixed right-4 top-4 bottom-4 z-40 w-[390px] max-w-[calc(100vw-2rem)] flex flex-col rounded-2xl border border-line-strong/80 bg-surface/95 backdrop-blur-md overlay-depth overflow-hidden">
       <div className="flex-1 overflow-y-auto">{children}</div>
     </aside>
   );
