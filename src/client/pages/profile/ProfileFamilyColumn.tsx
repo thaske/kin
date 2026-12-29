@@ -13,13 +13,9 @@ import type {
   RelationshipNoteInput,
 } from "../../../shared/types";
 import { api } from "../../api";
-import { ParentTypeOptions } from "../../components/RelationshipTypes";
-import {
-  AddButton,
-  Avatar,
-  Remarks,
-  Select,
-} from "../../components/ui/primitives";
+import { PARENT_TYPE_OPTIONS } from "../../components/RelationshipTypes";
+import { Dropdown } from "../../components/ui/Dropdown";
+import { AddButton, Avatar, Remarks } from "../../components/ui/primitives";
 import { useUndoableRemoval } from "../../lib/useUndoableRemoval";
 import { formatLifespan, fullName } from "../../lib/utils";
 import { ProfileSection } from "./ProfileSection";
@@ -88,25 +84,19 @@ function FamilyMemberRow({
       </Link>
 
       {parentLink ? (
-        <Select
-          variant="ghost"
-          aria-label={`Relationship type with ${fullName(person)}`}
-          className="col-start-1 row-start-2 ml-9 w-auto justify-self-start py-1 pl-1.5 pr-7 text-xs text-ink-soft"
+        <Dropdown
+          size="sm"
+          label={`Relationship type with ${fullName(person)}`}
+          className="col-start-1 row-start-2 ml-8.5 justify-self-start"
           disabled={changeType.isPending}
           value={
             changeType.isPending
               ? changeType.variables.type
-              : person.relation_type
+              : (person.relation_type as ParentChildType)
           }
-          onChange={(event) =>
-            changeType.mutate({
-              ...parentLink,
-              type: event.target.value as ParentChildType,
-            })
-          }
-        >
-          <ParentTypeOptions />
-        </Select>
+          options={PARENT_TYPE_OPTIONS}
+          onChange={(type) => changeType.mutate({ ...parentLink, type })}
+        />
       ) : null}
 
       {onRemove ? (

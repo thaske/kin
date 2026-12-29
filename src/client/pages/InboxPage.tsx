@@ -485,7 +485,12 @@ function ResearchBriefDialog({
           />
         </Field>
         <Field label="People" group>
-          <PersonPicker multiple value={personIds} onChange={setPersonIds} />
+          <PersonPicker
+            multiple
+            popover
+            value={personIds}
+            onChange={setPersonIds}
+          />
         </Field>
         <FormActions
           onCancel={onClose}

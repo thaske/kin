@@ -5,17 +5,15 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
-  useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import type { PersonSummary } from "../../shared/types";
 import { api } from "../api";
 import { cn, formatLifespan, fullName } from "../lib/utils";
+import { PickerPopover } from "./ui/PickerPopover";
 import { Avatar, Button, Input } from "./ui/primitives";
 
 const MAX_RESULTS = 8;
@@ -172,7 +170,7 @@ export function PersonSearch({
             "space-y-0.5 overflow-y-auto",
             spotlight
               ? "max-h-[min(25rem,60vh)] border-t border-line p-2"
-              : "max-h-64 sm:max-h-[clamp(6rem,calc(100dvh-var(--popover-top,0px)-5rem),16rem)]",
+              : "max-h-64 sm:max-h-[var(--popover-max-h,16rem)]",
           )}
         >
           {matches.map((person, index) => (
@@ -204,83 +202,6 @@ export function PersonSearch({
   );
 }
 
-const POPOVER_WIDTH = 288;
-const VIEWPORT_MARGIN = 12;
-
-function PersonSearchPopover({
-  anchorRef,
-  popoverRef,
-  onClose,
-  children,
-}: {
-  anchorRef: RefObject<HTMLElement | null>;
-  popoverRef: RefObject<HTMLDivElement | null>;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
-
-  useLayoutEffect(() => {
-    function update() {
-      const rect = anchorRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      const maxLeft = Math.max(
-        VIEWPORT_MARGIN,
-        window.innerWidth - POPOVER_WIDTH - VIEWPORT_MARGIN,
-      );
-      setPos({
-        top: rect.bottom + 6,
-        left: Math.min(Math.max(VIEWPORT_MARGIN, rect.left), maxLeft),
-      });
-    }
-    update();
-    window.addEventListener("resize", update);
-    window.addEventListener("scroll", update, true);
-    return () => {
-      window.removeEventListener("resize", update);
-      window.removeEventListener("scroll", update, true);
-    };
-  }, [anchorRef]);
-
-  return createPortal(
-    <>
-      <div
-        aria-hidden="true"
-        onClick={onClose}
-        className="fixed inset-0 z-40 bg-black/35 backdrop-blur-[1px] sm:hidden"
-      />
-      <div
-        ref={popoverRef}
-        style={
-          pos
-            ? {
-                ["--popover-top" as string]: `${pos.top}px`,
-                ["--popover-left" as string]: `${pos.left}px`,
-              }
-            : undefined
-        }
-        className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-t border-line bg-surface p-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:inset-x-auto sm:bottom-auto sm:left-[var(--popover-left)] sm:top-[var(--popover-top)] sm:w-72 sm:rounded-xl sm:border sm:border-line-strong sm:p-2 sm:shadow-lg"
-      >
-        <div className="mb-2 flex items-center justify-between sm:hidden">
-          <span className="text-xs font-semibold text-ink-subtle">
-            Add person
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="-mr-1 flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-ink-subtle hover:bg-hover hover:text-ink"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        {children}
-      </div>
-    </>,
-    document.body,
-  );
-}
-
 function AddPersonButton({
   adding,
   popover,
@@ -297,21 +218,6 @@ function AddPersonButton({
   searchBox: ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const popoverRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!popover || !adding) return;
-    function onPointerDown(e: MouseEvent) {
-      const target = e.target as Node;
-      if (
-        !rootRef.current?.contains(target) &&
-        !popoverRef.current?.contains(target)
-      ) {
-        onClose();
-      }
-    }
-    document.addEventListener("mousedown", onPointerDown);
-    return () => document.removeEventListener("mousedown", onPointerDown);
-  }, [popover, adding, onClose]);
 
   return (
     <div ref={rootRef} className="inline-flex first:-ml-3">
@@ -331,13 +237,14 @@ function AddPersonButton({
         {adding ? "Cancel" : "Add person"}
       </Button>
       {popover && adding ? (
-        <PersonSearchPopover
+        <PickerPopover
           anchorRef={buttonRef}
-          popoverRef={popoverRef}
+          rootRef={rootRef}
+          title="Add person"
           onClose={onClose}
         >
           {searchBox}
-        </PersonSearchPopover>
+        </PickerPopover>
       ) : null}
     </div>
   );

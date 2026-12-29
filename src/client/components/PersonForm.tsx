@@ -8,13 +8,13 @@ import { INLINE_ERROR } from "../lib/queryClient";
 import { changedFields } from "../lib/utils";
 import { DateInput, LifespanWarning } from "./DateInput";
 import { FormActions } from "./FormActions";
+import { Dropdown, type DropdownOption } from "./ui/Dropdown";
 import {
   Avatar,
   Dialog,
   ErrorAlert,
   Field,
   Input,
-  Select,
   Textarea,
 } from "./ui/primitives";
 
@@ -169,6 +169,13 @@ export function PersonFormDialog({
   );
 }
 
+const GENDER_OPTIONS: readonly DropdownOption<Gender | "">[] = [
+  { value: "", label: "Unspecified" },
+  { value: "male", label: "Male" },
+  { value: "female", label: "Female" },
+  { value: "other", label: "Other" },
+];
+
 export function GenderSelect({
   value,
   onChange,
@@ -177,15 +184,13 @@ export function GenderSelect({
   onChange: (value: Gender | "") => void;
 }) {
   return (
-    <Select
+    <Dropdown
+      variant="field"
+      label="Gender"
       value={value}
-      onChange={(e) => onChange(e.target.value as Gender | "")}
-    >
-      <option value="">Unspecified</option>
-      <option value="male">Male</option>
-      <option value="female">Female</option>
-      <option value="other">Other</option>
-    </Select>
+      options={GENDER_OPTIONS}
+      onChange={onChange}
+    />
   );
 }
 

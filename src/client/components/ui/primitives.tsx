@@ -3,7 +3,6 @@ import {
   type ComponentProps,
   type InputHTMLAttributes,
   type ReactNode,
-  type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
   useEffect,
   useLayoutEffect,
@@ -110,27 +109,6 @@ export function Textarea({
     <textarea
       className={cn(
         "w-full rounded-lg border border-line-strong bg-field px-3 py-2 text-sm text-ink placeholder:text-ink-faint field-depth focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-export function Select({
-  variant = "default",
-  className,
-  ...props
-}: SelectHTMLAttributes<HTMLSelectElement> & {
-  variant?: "default" | "ghost";
-}) {
-  return (
-    <select
-      className={cn(
-        "select-chevron w-full rounded-lg border pl-3 pr-9 py-2 text-sm text-ink focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15 cursor-pointer",
-        variant === "ghost"
-          ? "border-transparent bg-transparent hover:border-line-strong"
-          : "border-line-strong bg-control btn-depth-outline",
         className,
       )}
       {...props}
@@ -284,7 +262,7 @@ export function Avatar({
 }
 
 const FIRST_FIELD =
-  "input:not([type=hidden]):not([type=file]), textarea, select";
+  "input:not([type=hidden]):not([type=file]), textarea, button[aria-haspopup=listbox]";
 
 /**
  * A modal built on the native <dialog>, which gives us the focus trap, Escape

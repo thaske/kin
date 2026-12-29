@@ -6,14 +6,16 @@ import { INLINE_ERROR } from "../lib/queryClient";
 import { changedFields } from "../lib/utils";
 import { FormActions } from "./FormActions";
 import { PersonPicker } from "./PersonSearch";
-import {
-  Dialog,
-  ErrorAlert,
-  Field,
-  Input,
-  Select,
-  Textarea,
-} from "./ui/primitives";
+import { Dropdown, type DropdownOption } from "./ui/Dropdown";
+import { Dialog, ErrorAlert, Field, Input, Textarea } from "./ui/primitives";
+
+const NOTE_TYPE_OPTIONS: readonly DropdownOption[] = [
+  { value: "", label: "None" },
+  ...NOTE_CATEGORIES.map((value) => ({
+    value,
+    label: value[0].toUpperCase() + value.slice(1),
+  })),
+];
 
 interface NoteFormProps {
   onClose: () => void;
@@ -119,14 +121,13 @@ function NoteForm({
       </Field>
 
       <Field label="Type">
-        <Select value={category} onChange={(e) => setCategory(e.target.value)}>
-          <option value="">None</option>
-          {NOTE_CATEGORIES.map((value) => (
-            <option key={value} value={value}>
-              {value[0].toUpperCase() + value.slice(1)}
-            </option>
-          ))}
-        </Select>
+        <Dropdown
+          variant="field"
+          label="Type"
+          value={category}
+          options={NOTE_TYPE_OPTIONS}
+          onChange={setCategory}
+        />
       </Field>
 
       <Field
@@ -142,7 +143,12 @@ function NoteForm({
       </Field>
       {note ? null : (
         <Field label="People" group>
-          <PersonPicker multiple value={personIds} onChange={setPersonIds} />
+          <PersonPicker
+            multiple
+            popover
+            value={personIds}
+            onChange={setPersonIds}
+          />
         </Field>
       )}
 

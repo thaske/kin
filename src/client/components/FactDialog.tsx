@@ -14,7 +14,8 @@ import { DateInput } from "./DateInput";
 import { FormActions } from "./FormActions";
 import { NotePicker } from "./NotePicker";
 import { PersonPicker } from "./PersonSearch";
-import { Dialog, ErrorAlert, Field, Input, Select } from "./ui/primitives";
+import { Dropdown, type DropdownOption } from "./ui/Dropdown";
+import { Dialog, ErrorAlert, Field, Input } from "./ui/primitives";
 
 const CUSTOM_TYPE = "__custom__";
 
@@ -39,6 +40,20 @@ function isPresetType(value: string): boolean {
 function factTypeLabel(value: string): string {
   return value === "aka" ? "AKA" : formatFactType(value);
 }
+
+const FACT_TYPE_OPTIONS: readonly DropdownOption[] = [
+  ...FACT_TYPE_PRESETS.map((preset) => ({
+    value: preset,
+    label: factTypeLabel(preset),
+  })),
+  { value: CUSTOM_TYPE, label: "Other..." },
+];
+
+const CONFIDENCE_OPTIONS: readonly DropdownOption<FactConfidence>[] = [
+  { value: "verified", label: "Verified" },
+  { value: "likely", label: "Likely" },
+  { value: "unverified", label: "Unverified" },
+];
 
 interface FactFormProps {
   onClose: () => void;
@@ -137,10 +152,12 @@ function FactForm({
       ) : null}
 
       <Field label="Type *">
-        <Select
+        <Dropdown
+          variant="field"
+          label="Type"
           value={customType ? CUSTOM_TYPE : type}
-          onChange={(e) => {
-            const next = e.target.value;
+          options={FACT_TYPE_OPTIONS}
+          onChange={(next) => {
             if (next === CUSTOM_TYPE) {
               setCustomType(true);
               if (isPresetType(type)) setType("");
@@ -149,14 +166,7 @@ function FactForm({
               setType(next);
             }
           }}
-        >
-          {FACT_TYPE_PRESETS.map((preset) => (
-            <option key={preset} value={preset}>
-              {factTypeLabel(preset)}
-            </option>
-          ))}
-          <option value={CUSTOM_TYPE}>Other...</option>
-        </Select>
+        />
       </Field>
 
       {customType ? (
@@ -187,19 +197,18 @@ function FactForm({
       </Field>
 
       <Field label="Confidence">
-        <Select
+        <Dropdown
+          variant="field"
+          label="Confidence"
           value={confidence}
-          onChange={(e) => setConfidence(e.target.value as FactConfidence)}
-        >
-          <option value="verified">Verified</option>
-          <option value="likely">Likely</option>
-          <option value="unverified">Unverified</option>
-        </Select>
+          options={CONFIDENCE_OPTIONS}
+          onChange={setConfidence}
+        />
       </Field>
 
       {!fact ? (
         <Field label="Supporting notes" group>
-          <NotePicker multiple value={notes} onChange={setNotes} />
+          <NotePicker multiple popover value={notes} onChange={setNotes} />
         </Field>
       ) : null}
 

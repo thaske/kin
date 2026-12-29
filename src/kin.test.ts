@@ -2501,9 +2501,11 @@ describe("relatives", () => {
     expect(dialog("sibling")).toContain("New person");
     expect(dialog("sibling")).not.toContain("Same parents");
     const child = dialog("child");
-    expect(child).toMatch(/<option [^>]*selected[^>]*>Biological<\/option>/);
     expect(child).toMatch(
-      /<option [^>]*selected[^>]*>Not known \/ not listed<\/option>/,
+      /aria-label="Relationship"[^>]*aria-haspopup="listbox"[^>]*>.*?Biological<\/span>/,
+    );
+    expect(child).toMatch(
+      /aria-label="Other parent"[^>]*aria-haspopup="listbox"[^>]*>.*?Not known \/ not listed<\/span>/,
     );
   });
 

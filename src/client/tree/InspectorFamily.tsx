@@ -12,17 +12,18 @@ import { api } from "../api";
 import { DateInput } from "../components/DateInput";
 import { FormActions } from "../components/FormActions";
 import {
+  PARENT_TYPE_OPTIONS,
   PARTNERSHIP_DATE_LABELS,
-  ParentTypeOptions,
-  PartnershipTypeOptions,
+  PARTNERSHIP_TYPE_OPTIONS,
 } from "../components/RelationshipTypes";
-import { ErrorAlert, Field, Select } from "../components/ui/primitives";
+import { Dropdown, type DropdownOption } from "../components/ui/Dropdown";
+import { ErrorAlert, Field } from "../components/ui/primitives";
 import { INLINE_ERROR } from "../lib/queryClient";
 import { fullName } from "../lib/utils";
 import { Section } from "./InspectorSections";
 
 /** One relative: who they are on the left, what the link is on the right. */
-function LinkRow({
+function LinkRow<T extends string>({
   person,
   type,
   pending,
@@ -32,10 +33,10 @@ function LinkRow({
   children,
 }: {
   person: RelatedPerson;
-  type: string;
+  type: T;
   pending: boolean;
-  options: ReactNode;
-  onChangeType: (type: string) => void;
+  options: readonly DropdownOption<T>[];
+  onChangeType: (type: T) => void;
   onOpenPerson: (id: number) => void;
   children?: ReactNode;
 }) {
@@ -49,16 +50,16 @@ function LinkRow({
         >
           {fullName(person)}
         </button>
-        <Select
-          variant="ghost"
-          aria-label={`Relationship type with ${fullName(person)}`}
-          className="-mr-2 w-26 shrink-0 py-1 pl-2 pr-7 text-xs leading-5 text-ink-soft"
+        <Dropdown
+          size="sm"
+          align="right"
+          label={`Relationship type with ${fullName(person)}`}
+          className="-mr-2 shrink-0"
           disabled={pending}
           value={type}
-          onChange={(e) => onChangeType(e.target.value)}
-        >
-          {options}
-        </Select>
+          options={options}
+          onChange={onChangeType}
+        />
       </div>
       {children}
     </li>
@@ -86,8 +87,8 @@ function ParentLinkRow({
       person={person}
       type={change.isPending ? change.variables : current}
       pending={change.isPending}
-      options={<ParentTypeOptions />}
-      onChangeType={(type) => change.mutate(type as ParentChildType)}
+      options={PARENT_TYPE_OPTIONS}
+      onChangeType={(type) => change.mutate(type)}
       onOpenPerson={onOpenPerson}
     />
   );
@@ -204,8 +205,8 @@ function PartnerLinkRow({
       person={person}
       type={change.isPending ? change.variables : current.type}
       pending={change.isPending}
-      options={<PartnershipTypeOptions />}
-      onChangeType={(type) => change.mutate(type as PartnershipType)}
+      options={PARTNERSHIP_TYPE_OPTIONS}
+      onChangeType={(type) => change.mutate(type)}
       onOpenPerson={onOpenPerson}
     >
       {editingDates ? (

@@ -1,15 +1,72 @@
 import { Plus, X } from "lucide-react";
-import { type KeyboardEvent, useId, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import type { InboxNote } from "../../shared/types";
 import { api } from "../api";
 import { usePagedList } from "../lib/lazyList";
 import { notePreview } from "../lib/notePreview";
 import { cn } from "../lib/utils";
 import { LoadMore } from "./ui/LoadMore";
+import { PickerPopover } from "./ui/PickerPopover";
 import { Button, Input } from "./ui/primitives";
 
 const titleOf = (note: InboxNote) =>
   note.title || notePreview(note.body).slice(0, 80) || `Note #${note.id}`;
+
+function AddNoteButton({
+  adding,
+  popover,
+  buttonRef,
+  onToggle,
+  onClose,
+  searchBox,
+}: {
+  adding: boolean;
+  popover: boolean;
+  buttonRef: RefObject<HTMLButtonElement | null>;
+  onToggle: () => void;
+  onClose: () => void;
+  searchBox: ReactNode;
+}) {
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  return (
+    <div ref={rootRef} className="inline-flex first:-ml-3">
+      <Button
+        ref={buttonRef}
+        variant="ghost"
+        size="sm"
+        className="rounded-full"
+        aria-expanded={adding}
+        onClick={onToggle}
+      >
+        {adding ? (
+          <X className="h-3.5 w-3.5" />
+        ) : (
+          <Plus className="h-3.5 w-3.5" />
+        )}
+        {adding ? "Cancel" : "Add note"}
+      </Button>
+      {popover && adding ? (
+        <PickerPopover
+          anchorRef={buttonRef}
+          rootRef={rootRef}
+          title="Add note"
+          width={416}
+          onClose={onClose}
+        >
+          {searchBox}
+        </PickerPopover>
+      ) : null}
+    </div>
+  );
+}
 
 /** Finds one note, or several when `multiple` is set. */
 export function NotePicker({
@@ -17,11 +74,14 @@ export function NotePicker({
   onChange,
   multiple = false,
   excludeIds = [],
+  popover = false,
 }: {
   value: InboxNote[];
   onChange: (notes: InboxNote[]) => void;
   multiple?: boolean;
   excludeIds?: number[];
+  /** Opens the add-note search as a floating dropdown instead of inline. */
+  popover?: boolean;
 }) {
   const [adding, setAdding] = useState(false);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -38,6 +98,20 @@ export function NotePicker({
     e.stopPropagation();
     stopAdding();
   }
+
+  const searchBox = (
+    <NoteSearch
+      autoFocus={multiple}
+      inPopover={popover}
+      excludeIds={[...excludeIds, ...value.map((note) => note.id)]}
+      onPick={(note) => {
+        onChange(multiple ? [...value, note] : [note]);
+        if (multiple) stopAdding();
+      }}
+    />
+  );
+
+  const showInline = !popover && (multiple ? adding : value.length === 0);
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: catches Escape from the search box inside
@@ -61,34 +135,18 @@ export function NotePicker({
             </span>
           ))}
           {multiple ? (
-            <Button
-              ref={addButton}
-              variant="ghost"
-              size="sm"
-              className="rounded-full first:-ml-3"
-              aria-expanded={adding}
-              onClick={() => setAdding(!adding)}
-            >
-              {adding ? (
-                <X className="h-3.5 w-3.5" />
-              ) : (
-                <Plus className="h-3.5 w-3.5" />
-              )}
-              {adding ? "Cancel" : "Add note"}
-            </Button>
+            <AddNoteButton
+              adding={adding}
+              popover={popover}
+              buttonRef={addButton}
+              onToggle={() => setAdding(!adding)}
+              onClose={stopAdding}
+              searchBox={searchBox}
+            />
           ) : null}
         </div>
       ) : null}
-      {(multiple ? adding : value.length === 0) ? (
-        <NoteSearch
-          autoFocus={multiple}
-          excludeIds={[...excludeIds, ...value.map((note) => note.id)]}
-          onPick={(note) => {
-            onChange(multiple ? [...value, note] : [note]);
-            if (multiple) stopAdding();
-          }}
-        />
-      ) : null}
+      {showInline ? searchBox : null}
     </div>
   );
 }
@@ -109,10 +167,12 @@ function NoteSearch({
   excludeIds,
   onPick,
   autoFocus = false,
+  inPopover = false,
 }: {
   excludeIds: number[];
   onPick: (note: InboxNote) => void;
   autoFocus?: boolean;
+  inPopover?: boolean;
 }) {
   const listId = useId();
   const [query, setQuery] = useState("");
@@ -174,7 +234,12 @@ function NoteSearch({
           key={contains}
           id={listId}
           role="listbox"
-          className="max-h-40 space-y-0.5 overflow-y-auto rounded-lg border border-line bg-surface p-1"
+          className={cn(
+            "space-y-0.5 overflow-y-auto",
+            inPopover
+              ? "max-h-64 sm:max-h-[var(--popover-max-h,16rem)]"
+              : "max-h-40 rounded-lg border border-line bg-surface p-1",
+          )}
         >
           {notes.map((note, index) => (
             <button

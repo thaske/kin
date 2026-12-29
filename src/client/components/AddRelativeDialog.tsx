@@ -16,11 +16,12 @@ import { FormActions } from "./FormActions";
 import { GenderSelect } from "./PersonForm";
 import { PersonPicker } from "./PersonSearch";
 import {
+  PARENT_TYPE_OPTIONS,
   PARTNERSHIP_DATE_LABELS,
-  ParentTypeOptions,
-  PartnershipTypeOptions,
+  PARTNERSHIP_TYPE_OPTIONS,
 } from "./RelationshipTypes";
-import { Dialog, ErrorAlert, Field, Input, Select } from "./ui/primitives";
+import { Dropdown } from "./ui/Dropdown";
+import { Dialog, ErrorAlert, Field, Input } from "./ui/primitives";
 
 const TITLES: Record<RelationKind, string> = {
   parent: "Add Parent",
@@ -85,12 +86,13 @@ function PartnershipFields({
     <div className="grid grid-cols-2 gap-2.5">
       <div className={divorced ? "col-span-2" : undefined}>
         <Field label="Relationship">
-          <Select
+          <Dropdown
+            variant="field"
+            label="Relationship"
             value={type}
-            onChange={(e) => onTypeChange(e.target.value as PartnershipType)}
-          >
-            <PartnershipTypeOptions />
-          </Select>
+            options={PARTNERSHIP_TYPE_OPTIONS}
+            onChange={onTypeChange}
+          />
         </Field>
       </div>
       <Field label={labels.start}>
@@ -257,28 +259,31 @@ function AddRelativeForm({
 
       {relation === "child" && partners.length > 0 ? (
         <Field label="Other parent">
-          <Select
+          <Dropdown
+            variant="field"
+            label="Other parent"
             value={otherParentId}
-            onChange={(e) => setOtherParentId(e.target.value)}
-          >
-            <option value="">Not known / not listed</option>
-            {partners.map((p) => (
-              <option key={p.id} value={p.id}>
-                {fullName(p)}
-              </option>
-            ))}
-          </Select>
+            options={[
+              { value: "", label: "Not known / not listed" },
+              ...partners.map((p) => ({
+                value: String(p.id),
+                label: fullName(p),
+              })),
+            ]}
+            onChange={setOtherParentId}
+          />
         </Field>
       ) : null}
 
       {relation === "parent" || relation === "child" ? (
         <Field label="Relationship">
-          <Select
+          <Dropdown
+            variant="field"
+            label="Relationship"
             value={parentType}
-            onChange={(e) => setParentType(e.target.value as ParentChildType)}
-          >
-            <ParentTypeOptions />
-          </Select>
+            options={PARENT_TYPE_OPTIONS}
+            onChange={setParentType}
+          />
         </Field>
       ) : (
         relation === "sibling" && (
@@ -321,17 +326,23 @@ function SharedParentsField({
           : "Appears on both profiles, but not as a link in the tree."
       }
     >
-      <Select
+      <Dropdown
+        variant="field"
+        label="Parents"
         value={shared ? "same" : "unknown"}
-        onChange={(e) => onChange(e.target.value === "same")}
-      >
-        {parents.length ? (
-          <option value="same">
-            Same parents ({parents.map((p) => fullName(p)).join(", ")})
-          </option>
-        ) : null}
-        <option value="unknown">Not known to be shared</option>
-      </Select>
+        options={[
+          ...(parents.length
+            ? [
+                {
+                  value: "same" as const,
+                  label: `Same parents (${parents.map((p) => fullName(p)).join(", ")})`,
+                },
+              ]
+            : []),
+          { value: "unknown" as const, label: "Not known to be shared" },
+        ]}
+        onChange={(next) => onChange(next === "same")}
+      />
     </Field>
   );
 }
