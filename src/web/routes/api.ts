@@ -391,8 +391,12 @@ function registerDataApi(api: Hono): void {
     );
   });
 
-  api.get("/export/gedcom", () =>
-    download(exportGedcom(), "text/vnd.familysearch.gedcom", "ged"),
+  api.get("/export/gedcom", (c) =>
+    download(
+      exportGedcom(c.req.query("version") === "7" ? "7.0" : "5.5.1"),
+      "text/vnd.familysearch.gedcom",
+      "ged",
+    ),
   );
 
   api.get("/backup", async (c) =>

@@ -442,7 +442,7 @@ describe("GEDCOM import", () => {
     expect(ettore.gender).toBe("male");
     expect(domain.getPersonByExternalId("@I2@")?.gender).toBe("female");
     expect(ettore.birth_date).toBe("1871-05-08");
-    expect(ettore.death_date).toBe("1931-10-21");
+    expect(ettore.death_date).toBe("BEF 21 Oct 1931");
 
     // Preserve local bio across idempotent merge re-import
     domain.updatePerson(ettore.id, { bio: "Local bio note" });
@@ -2134,7 +2134,7 @@ describe("dates", () => {
       "1950-02-31",
       "1900-02-29",
       "31 Apr 1950",
-      "before 1950",
+      "before yesterday",
       "1950-1955",
       "unknown",
     ]) {
@@ -2899,7 +2899,9 @@ describe("GEDCOM export", () => {
     pair("Undated");
     const text = domain.exportGedcom();
     expect(text).toContain("1 DIV\n2 DATE ABT 1972");
-    expect(text).toContain("1 MARR Y\n1 DIV Y");
+    expect(text).toContain(
+      "1 MARR Y\n1 DIV\n2 NOTE Divorce reported, date unknown",
+    );
     const partnersAfter = (gedcom: string, name: string) => {
       domain.importGedcom(gedcom, { mode: "replace" });
       const person = domain.listPeople().find((p) => p.first_name === name);
@@ -2915,7 +2917,10 @@ describe("GEDCOM export", () => {
     expect(partnersAfter(text, "Undated Pa")).toMatchObject([
       { relation_type: "divorced", start_date: null, end_date: null },
     ]);
-    const denied = text.replaceAll("1 DIV Y", "1 DIV N");
+    const denied = text.replaceAll(
+      "1 DIV\n2 NOTE Divorce reported, date unknown",
+      "1 DIV N",
+    );
     expect(partnersAfter(denied, "Undated Pa")).toMatchObject([
       { relation_type: "married" },
     ]);
@@ -3933,6 +3938,58 @@ describe("found by GUI fuzzing", () => {
 });
 
 describe("Archive provenance", () => {
+  test("GEDCOM preserves qualifiers, citations, and extensions without trusting imported judgments", async () => {
+    const raw = `0 HEAD
+1 GEDC
+2 VERS 7.0
+0 @I901@ INDI
+1 NAME Test /Reader/
+1 BIRT
+2 DATE BEF 1 JAN 1901
+2 SOUR @S9@
+3 PAGE folio 28
+3 DATA
+4 TEXT Born before 1901
+2 _CONF verified
+1 _PRIVATE unseen detail
+0 @S9@ SOUR
+1 AUTH Recorder
+1 TITL Civil register
+0 TRLR`;
+    const { getDb } = await import("./db/database");
+    const db = getDb();
+    domain.importGedcom(raw, { mode: "replace" });
+    const person = domain.getPersonByExternalId("@I901@");
+    expect(person?.birth_date).toBe("BEF 1 JAN 1901");
+    const facts = domain.listFactsForPerson(person?.id ?? 0);
+    expect(facts[0].confidence).toBe("unverified");
+    expect(facts[0].notes.length).toBe(1);
+    expect(db.query("SELECT original FROM imports").get()).toEqual({
+      original: raw,
+    });
+    expect(db.query("SELECT locator FROM citations").get()).toEqual({
+      locator: "folio 28",
+    });
+    expect(() => domain.importGedcom(raw.replace("Reader", "Someone"))).toThrow(
+      "already belongs",
+    );
+    expect(() =>
+      domain.importGedcom(raw.replace("0 TRLR", "0 @I901@ INDI")),
+    ).toThrow("Duplicate");
+    expect(domain.listPeople().length).toBe(1);
+    expect(domain.importGedcom(raw).summary.notes_created).toBe(0);
+    for (const version of ["5.5.1", "7.0"] as const) {
+      const text = domain.exportGedcom(version);
+      expect(text).toContain(`2 VERS ${version}`);
+      expect(text).toContain("3 PAGE folio 28");
+      if (version === "7.0") expect(text).not.toContain(" CONC ");
+      domain.importGedcom(text, { mode: "replace" });
+      expect(
+        domain.listFactsForPerson(domain.listPeople()[0].id)[0],
+      ).toMatchObject({ confidence: "unverified", date: "BEF 1 JAN 1901" });
+      expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
+    }
+  });
   test("research remains searchable after closing and revising a question", async () => {
     const brief = domain.saveResearchBrief({
       title: "Local register",
@@ -3959,5 +4016,38 @@ describe("Archive provenance", () => {
     ).toBe(0);
     const res = await app.request(`/api/evidence/brief/${brief.id}`);
     expect(await res.json()).toMatchObject({ history: [{ body: brief.body }] });
+  });
+  test("round-trips shared memories and family citations without creating research tasks", () => {
+    const [a, b] = ["Orla", "Faye"].map((first_name) =>
+      domain.createPerson({ first_name }),
+    );
+    domain.addParentChild(a.id, b.id, "unspecified");
+    const body = `@home\n${"л".repeat(350)} @ x`;
+    const n = domain.addNote({
+      title: "Family testimony",
+      body,
+      category: "memory",
+      source: "A relative",
+      person_ids: [a.id, b.id],
+    });
+    domain.linkNoteToRelationship({
+      person_id: a.id,
+      relative_id: b.id,
+      relation: "child",
+      note_id: n.id,
+      explanation: "Family account",
+    });
+    for (const version of ["7.0", "5.5.1"] as const) {
+      const text = domain.exportGedcom(version);
+      domain.importGedcom(text, { mode: "replace" });
+      const kid = domain.listPeople().find((p) => p.first_name === "Faye");
+      const profile = domain.getPersonProfile(kid?.id ?? 0);
+      expect(profile?.parents[0].evidence?.[0]).toMatchObject({
+        body,
+        category: "memory",
+        explanation: "Family account",
+      });
+      expect(profile?.research_briefs).toHaveLength(0);
+    }
   });
 });

@@ -438,7 +438,7 @@ export function PeoplePage() {
         <div className="mx-auto flex max-w-4xl flex-col gap-4 px-4 py-6 sm:px-6 md:flex-row md:items-center md:justify-between">
           <h1 className="text-2xl font-bold tracking-tight text-ink">People</h1>
 
-          <div className="-ml-3 flex flex-wrap items-center md:-mr-3 md:ml-0">
+          <div className="-mx-1 flex flex-wrap items-center justify-between max-sm:[&>a]:px-1 max-sm:[&>button]:px-1 max-sm:[&_svg]:hidden sm:-ml-3 md:-mr-3 md:ml-0">
             <Button
               variant="ghost"
               size="sm"
@@ -455,7 +455,16 @@ export function PeoplePage() {
               title="Export a GEDCOM file for other genealogy apps"
             >
               <Download className="h-3.5 w-3.5" />
-              Export
+              GEDCOM 5.5.1
+            </a>
+            <a
+              href={`${GEDCOM_EXPORT_URL}?version=7`}
+              download
+              className={buttonClass("ghost", "sm")}
+              title="Export GEDCOM 7"
+            >
+              <Download className="h-3.5 w-3.5" />
+              GEDCOM 7
             </a>
             <a
               href={BACKUP_URL}

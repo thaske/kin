@@ -147,6 +147,17 @@ const ABOUT_RE =
  */
 export function parseDateInput(raw: string): string | null {
   const s = raw.trim();
+  const bounds = s.match(/^(BEF|AFT|before|after|CAL|EST) (.+)$/i);
+  if (bounds && parseSingleDate(bounds[2]))
+    return `${bounds[1].toUpperCase().slice(0, 3)} ${bounds[2]}`;
+  const range = s.match(/^(BET|FROM) (.+?) (AND|TO) (.+)$/i);
+  if (
+    range &&
+    parseSingleDate(range[2]) &&
+    parseSingleDate(range[4]) &&
+    /^bet/i.test(s) === /^and$/i.test(range[3])
+  )
+    return s;
   const exact = parseSingleDate(s);
   if (exact) return exact;
   if (s.endsWith("~")) {
@@ -162,7 +173,7 @@ export function parseDateInput(raw: string): string | null {
 export function isBefore(end: string, start: string): boolean {
   const a = parseDateInput(end)?.replace(/~$/, "");
   const b = parseDateInput(start)?.replace(/~$/, "");
-  if (!a || !b) return false;
+  if (!a || !b || /[A-Z]/i.test(a + b)) return false;
   const length = Math.min(a.length, b.length);
   return a.slice(0, length) < b.slice(0, length);
 }
@@ -191,6 +202,9 @@ export function formatDate(
   months: "long" | "short" = "long",
 ): string {
   if (!stored) return "";
+  if (/^BEF /.test(stored)) return `before ${stored.slice(4)}`;
+  if (/^AFT /.test(stored)) return `after ${stored.slice(4)}`;
+  if (/^[A-Z]/i.test(stored)) return stored;
   const isApproximate = stored.endsWith("~");
   const [year, month, day] = stored.replace(/~$/, "").split("-");
   const fullName = month ? (MONTH_NAMES[Number(month) - 1] ?? month) : null;
