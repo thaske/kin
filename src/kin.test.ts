@@ -4056,9 +4056,6 @@ describe("Archive provenance", () => {
     const facts = domain.listFactsForPerson(person?.id ?? 0);
     expect(facts[0].confidence).toBe("unverified");
     expect(facts[0].notes.length).toBe(1);
-    expect(db.query("SELECT original FROM imports").get()).toEqual({
-      original: raw,
-    });
     expect(db.query("SELECT locator FROM citations").get()).toEqual({
       locator: "folio 28",
     });

@@ -153,6 +153,44 @@ test("migration 003 preserves attached or cited research notes as sources and co
   });
 });
 
+test("migration 006 drops unused columns and keeps every row", () => {
+  expect(start().ok).toBe(true);
+  edit(`
+    ALTER TABLE parent_child ADD COLUMN assessment TEXT;
+    ALTER TABLE parent_child ADD COLUMN confidence TEXT DEFAULT 'unverified' CHECK(confidence IN ('unverified','likely','verified'));
+    ALTER TABLE facts ADD COLUMN assessment TEXT;
+    ALTER TABLE attachments ADD COLUMN issue TEXT;
+    ALTER TABLE imports ADD COLUMN original TEXT NOT NULL DEFAULT '';
+    INSERT INTO people (id, slug, first_name) VALUES (1, 'a', 'A'), (2, 'b', 'B');
+    INSERT INTO parent_child (parent_id, child_id) VALUES (1, 2);
+    INSERT INTO notes (id, body) VALUES (1, 'Register');
+    INSERT INTO relationship_notes (note_id, parent_id, child_id) VALUES (1, 1, 2);
+    INSERT INTO facts (person_id, type, value, confidence) VALUES (1, 'birth', 'Lucca', 'likely');
+    INSERT INTO imports (digest, original) VALUES ('abc', 'text');
+    PRAGMA user_version = 5;`);
+  const columns = (table: string) =>
+    `db.query("SELECT name FROM pragma_table_info('${table}')").all().map((c) => c.name)`;
+  const { error, result } = start(`{
+    columns: [...${columns("parent_child")}, ...${columns("attachments")}, ...${columns("imports")}, ...${columns("facts")}],
+    evidence: db.query("SELECT parent_id, child_id FROM relationship_notes").all(),
+    fact: db.query("SELECT confidence FROM facts").get(),
+    imports: db.query("SELECT digest FROM imports").all(),
+    broken: db.query("PRAGMA foreign_key_check").all(),
+  }`);
+  expect(error).toBe("");
+  expect(result).toMatchObject({
+    evidence: [{ parent_id: 1, child_id: 2 }],
+    fact: { confidence: "likely" },
+    imports: [{ digest: "abc" }],
+    broken: [],
+  });
+  for (const gone of ["assessment", "issue", "original"])
+    expect(result.columns).not.toContain(gone);
+  expect(
+    result.columns.filter((name: string) => name === "confidence"),
+  ).toHaveLength(1);
+});
+
 test("a failed update leaves the family tree unchanged", () => {
   expect(start().ok).toBe(true);
   // A view the update doesn't know about stops it from dropping the column.

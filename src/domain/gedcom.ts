@@ -1191,8 +1191,8 @@ export function importGedcom(
     importer.digest = createHash("sha256").update(gedcomText).digest("hex");
     if (!dryRun)
       getDb()
-        .query("INSERT OR IGNORE INTO imports(digest,original) VALUES(?,?)")
-        .run(importer.digest, gedcomText);
+        .query("INSERT OR IGNORE INTO imports(digest) VALUES(?)")
+        .run(importer.digest);
     if (
       mode === "merge" &&
       getDb()

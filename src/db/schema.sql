@@ -236,7 +236,6 @@ CREATE TABLE IF NOT EXISTS citations (
 );
 CREATE TABLE IF NOT EXISTS imports (
   digest TEXT PRIMARY KEY,
-  original TEXT NOT NULL,
   imported_at TEXT DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS external_ids (
