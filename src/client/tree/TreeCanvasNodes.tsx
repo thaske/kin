@@ -584,7 +584,7 @@ export function TreePersonCard({
           person={person}
           className={cn(
             "h-[78px] w-[78px] rounded-lg text-lg",
-            isFocus && "border-white/15",
+            isFocus && "outline-white/20",
           )}
         />
         <div className="mt-1 flex w-full min-w-0 flex-1 flex-col justify-center">

@@ -126,7 +126,7 @@ export function TopNavBar({ onOpenSearch }: { onOpenSearch: () => void }) {
                   className={cn(
                     "flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors sm:px-3",
                     active
-                      ? "bg-leaf-wash text-leaf-dark"
+                      ? "bg-leaf-wash text-leaf-dark ring-1 ring-inset ring-leaf-line/70"
                       : "text-ink-muted hover:bg-hover hover:text-ink",
                   )}
                 >

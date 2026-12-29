@@ -238,7 +238,7 @@ export function Avatar({
         src={`/uploads/${person.photo_path}`}
         alt={`${person.first_name} ${person.last_name ?? ""}`.trim()}
         className={cn(
-          "rounded-full object-cover border border-line shrink-0 bg-line-soft",
+          "rounded-full object-cover outline-1 -outline-offset-1 outline-black/10 dark:outline-white/15 shrink-0 bg-line-soft",
           sizeClass,
           className,
         )}
@@ -250,7 +250,7 @@ export function Avatar({
     return (
       <div
         className={cn(
-          "rounded-full overflow-hidden flex items-end justify-center border border-black/5 dark:border-white/10 shrink-0 select-none",
+          "rounded-full overflow-hidden flex items-end justify-center outline-1 -outline-offset-1 outline-black/8 dark:outline-white/12 field-depth shrink-0 select-none",
           person.gender === "male"
             ? "bg-[#E6EFF3] dark:bg-[#25343C]"
             : "bg-[#F5E6E1] dark:bg-[#402A24]",
@@ -266,7 +266,7 @@ export function Avatar({
   return (
     <div
       className={cn(
-        "rounded-full flex items-center justify-center font-semibold border border-black/5 dark:border-white/10 shrink-0 select-none",
+        "rounded-full flex items-center justify-center font-semibold outline-1 -outline-offset-1 outline-black/8 dark:outline-white/12 field-depth shrink-0 select-none",
         sizeClass,
         colorClass,
         className,
