@@ -64,6 +64,10 @@
   --color-canvas: #f5f2eb;
   --color-dot: #d6d0c4;
   --color-hover: #f2efe9;
+  --color-field: #ffffff;
+  --color-control: #ffffff;
+  --color-control-hover: #f7f5f0;
+  --color-float: #ffffff;
 }
 
 :root {
@@ -186,6 +190,10 @@
     --color-canvas: #151311;
     --color-dot: #35312c;
     --color-hover: #2b2824;
+    --color-field: #171512;
+    --color-control: #272420;
+    --color-control-hover: #302c27;
+    --color-float: #26231f;
   }
 }
 

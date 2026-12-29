@@ -31,7 +31,7 @@ export function CommandSearch({
       label="Search people"
       className="mt-[18vh] max-w-xl rounded-2xl border-line-strong"
     >
-      <div className="bg-surface/90 backdrop-blur-xl">
+      <div className="bg-float/92 backdrop-blur-xl">
         <PersonSearch
           spotlight
           placeholder="Search people"

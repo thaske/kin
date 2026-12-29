@@ -21,7 +21,7 @@ const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
     "bg-leaf-fill text-white hover:bg-leaf-fill-dark border border-black/10 btn-depth-primary",
   secondary: "bg-line-soft text-ink hover:bg-line border border-transparent",
   outline:
-    "bg-surface text-ink border border-line-strong hover:bg-page dark:hover:bg-hover btn-depth-outline",
+    "bg-control text-ink border border-line-strong hover:bg-control-hover btn-depth-outline",
   ghost: "bg-transparent text-ink-muted hover:bg-line-soft hover:text-ink",
   danger:
     "bg-danger-wash text-danger border border-danger-line hover:bg-danger-wash-strong",
@@ -94,7 +94,7 @@ export function Input({
   return (
     <input
       className={cn(
-        "w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint field-depth focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15",
+        "w-full rounded-lg border border-line-strong bg-field px-3 py-2 text-sm text-ink placeholder:text-ink-faint field-depth focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15",
         className,
       )}
       {...props}
@@ -109,7 +109,7 @@ export function Textarea({
   return (
     <textarea
       className={cn(
-        "w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint field-depth focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15",
+        "w-full rounded-lg border border-line-strong bg-field px-3 py-2 text-sm text-ink placeholder:text-ink-faint field-depth focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15",
         className,
       )}
       {...props}
@@ -118,13 +118,19 @@ export function Textarea({
 }
 
 export function Select({
+  variant = "default",
   className,
   ...props
-}: SelectHTMLAttributes<HTMLSelectElement>) {
+}: SelectHTMLAttributes<HTMLSelectElement> & {
+  variant?: "default" | "ghost";
+}) {
   return (
     <select
       className={cn(
-        "select-chevron w-full rounded-lg border border-line-strong bg-surface pl-3 pr-9 py-2 text-sm text-ink btn-depth-outline focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15 cursor-pointer",
+        "select-chevron w-full rounded-lg border pl-3 pr-9 py-2 text-sm text-ink focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf/15 cursor-pointer",
+        variant === "ghost"
+          ? "border-transparent bg-transparent hover:border-line-strong"
+          : "border-line-strong bg-control btn-depth-outline",
         className,
       )}
       {...props}
@@ -432,7 +438,7 @@ export function Sheet({
   if (!open) return null;
 
   return (
-    <aside className="fixed right-4 top-4 bottom-4 z-40 w-[390px] max-w-[calc(100vw-2rem)] flex flex-col rounded-2xl border border-line-strong/80 bg-surface/95 backdrop-blur-md overlay-depth overflow-hidden">
+    <aside className="fixed right-4 top-4 bottom-4 z-40 w-[390px] max-w-[calc(100vw-2rem)] flex flex-col rounded-2xl border border-line-strong/80 bg-float/95 backdrop-blur-md overlay-depth overflow-hidden">
       <div className="flex-1 overflow-y-auto">{children}</div>
     </aside>
   );

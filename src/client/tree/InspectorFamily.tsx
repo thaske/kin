@@ -50,8 +50,9 @@ function LinkRow({
           {fullName(person)}
         </button>
         <Select
+          variant="ghost"
           aria-label={`Relationship type with ${fullName(person)}`}
-          className="-mr-2 w-26 shrink-0 border-transparent bg-transparent py-1 pl-2 pr-7 text-xs leading-5 text-ink-soft hover:border-line-strong"
+          className="-mr-2 w-26 shrink-0 py-1 pl-2 pr-7 text-xs leading-5 text-ink-soft"
           disabled={pending}
           value={type}
           onChange={(e) => onChangeType(e.target.value)}

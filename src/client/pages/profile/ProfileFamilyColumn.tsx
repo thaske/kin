@@ -89,8 +89,9 @@ function FamilyMemberRow({
 
       {parentLink ? (
         <Select
+          variant="ghost"
           aria-label={`Relationship type with ${fullName(person)}`}
-          className="col-start-1 row-start-2 ml-9 w-auto justify-self-start border-transparent bg-transparent py-1 pl-1.5 pr-7 text-xs text-ink-soft hover:border-line-strong"
+          className="col-start-1 row-start-2 ml-9 w-auto justify-self-start py-1 pl-1.5 pr-7 text-xs text-ink-soft"
           disabled={changeType.isPending}
           value={
             changeType.isPending

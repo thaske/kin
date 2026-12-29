@@ -752,7 +752,7 @@ function NoteList({
                   className={cn(
                     "block w-full cursor-pointer rounded-lg px-2.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-leaf",
                     active
-                      ? "hover:bg-hover lg:bg-leaf-wash lg:ring-1 lg:ring-inset lg:ring-leaf-line/70"
+                      ? "max-lg:hover:bg-hover lg:bg-leaf-wash"
                       : "hover:bg-hover",
                   )}
                 >
@@ -851,7 +851,7 @@ function ResearchList({
                   className={cn(
                     "block w-full cursor-pointer rounded-lg px-2.5 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-leaf",
                     active
-                      ? "hover:bg-hover lg:bg-leaf-wash lg:ring-1 lg:ring-inset lg:ring-leaf-line/70"
+                      ? "max-lg:hover:bg-hover lg:bg-leaf-wash"
                       : "hover:bg-hover",
                   )}
                 >

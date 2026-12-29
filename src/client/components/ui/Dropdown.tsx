@@ -116,7 +116,7 @@ function DropdownMenu<T extends string>({
         tabIndex={-1}
         onKeyDown={onKeyDown}
         className={cn(
-          "fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-t border-line bg-surface pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 overlay-depth",
+          "fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-t border-line bg-float pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 overlay-depth",
           "sm:absolute sm:inset-x-auto sm:bottom-auto sm:top-full sm:z-30 sm:mt-1.5 sm:min-w-44 sm:max-w-[calc(100vw-2rem)] sm:rounded-xl sm:border sm:border-line-strong/80 sm:p-1 sm:float-depth",
           align === "right" ? "sm:right-0" : "sm:left-0",
         )}
