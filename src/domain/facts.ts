@@ -1,6 +1,6 @@
 import { getDb } from "../db/database";
 import { dateSortKey } from "../shared/dates";
-import { foldText } from "../shared/foldText";
+import { normalizeText } from "../shared/foldText";
 import type {
   CreatedBy,
   Fact,
@@ -13,6 +13,7 @@ import { requirePerson } from "./people";
 import {
   assertOneOf,
   cleanText,
+  fillBlanks,
   parsePartialDate,
   requireText,
   VALID_CREATED_BY,
@@ -153,12 +154,6 @@ export function addFact(input: CreateFactInput): Fact {
   })();
 }
 
-function normalizeAssertion(text: string | null | undefined): string {
-  return foldText(text ?? "")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-}
-
 function rejectDuplicate(
   person: number,
   type: string,
@@ -166,7 +161,7 @@ function rejectDuplicate(
   date: string | null,
   place: string | null,
 ) {
-  const key = [type, value, date, place].map(normalizeAssertion).join("\0");
+  const key = [type, value, date, place].map(normalizeText).join("\0");
   const existing = getDb()
     .query<Pick<Fact, "id" | "type" | "value" | "date" | "place">, [number]>(
       "SELECT id, type, value, date, place FROM facts WHERE person_id = ?",
@@ -175,7 +170,7 @@ function rejectDuplicate(
   const match = existing.find(
     (row) =>
       [row.type, row.value, row.date, row.place]
-        .map(normalizeAssertion)
+        .map(normalizeText)
         .join("\0") === key,
   );
   if (match)
@@ -189,14 +184,8 @@ export type UpdateFactInput = Partial<
 >;
 
 export function updateFact(factId: number, input: UpdateFactInput): Fact {
-  const db = getDb();
-  const existing = db
-    .query<Fact, [number]>(`SELECT * FROM facts WHERE id = ?`)
-    .get(factId);
-  if (!existing) throw new Error(`Fact #${factId} not found.`);
-
-  const next = { ...existing, ...input };
-  const updated = db
+  const next = { ...requireFact(factId), ...input };
+  const updated = getDb()
     .query<
       Fact,
       [string, string, string | null, string | null, FactConfidence, number]
@@ -216,10 +205,40 @@ export function updateFact(factId: number, input: UpdateFactInput): Fact {
   return updated;
 }
 
+/** Agents may correct their own facts, but only add to those the user entered. */
+export function updateAgentFact(factId: number, input: UpdateFactInput): Fact {
+  const fact = requireFact(factId);
+  if (fact.created_by === "agent") return updateFact(factId, input);
+  const { confidence, ...details } = input;
+  const ranks = [...VALID_CONFIDENCES];
+  if (confidence && ranks.indexOf(confidence) < ranks.indexOf(fact.confidence))
+    throw new Error("Only the user can lower the confidence of their facts.");
+  return updateFact(factId, {
+    ...fillBlanks<Fact>(
+      fact,
+      {
+        type: cleanText(details.type) ?? undefined,
+        value: cleanText(details.value) ?? undefined,
+        date: parsePartialDate(details.date, "date"),
+        place: cleanText(details.place),
+      },
+      "The user entered this fact. Record different evidence with add_fact.",
+    ),
+    ...(confidence && { confidence }),
+  });
+}
+
+function requireFact(factId: number): Fact {
+  const fact = getDb()
+    .query<Fact, [number]>("SELECT * FROM facts WHERE id = ?")
+    .get(factId);
+  if (!fact) throw new Error(`Fact #${factId} not found.`);
+  return fact;
+}
+
 export function linkFactToNote(factId: number, noteId: number): void {
   requireNote(noteId);
-  const fact = getDb().query(`SELECT 1 FROM facts WHERE id = ?`).get(factId);
-  if (!fact) throw new Error(`Fact #${factId} not found.`);
+  requireFact(factId);
   getDb()
     .query(`INSERT OR IGNORE INTO fact_notes (fact_id, note_id) VALUES (?, ?)`)
     .run(factId, noteId);
@@ -237,13 +256,7 @@ export function deleteFact(factId: number): void {
 
 /** Agents may remove only facts they added; user-entered facts stay intact. */
 export function removeAgentFact(factId: number): void {
-  const row = getDb()
-    .query<{ created_by: CreatedBy }, [number]>(
-      "SELECT created_by FROM facts WHERE id = ?",
-    )
-    .get(factId);
-  if (!row) throw new Error(`Fact #${factId} not found.`);
-  if (row.created_by !== "agent")
+  if (requireFact(factId).created_by !== "agent")
     throw new Error("Only the user can remove facts they added.");
   deleteFact(factId);
 }

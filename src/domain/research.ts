@@ -1,8 +1,15 @@
 import { getDb } from "../db/database";
-import { foldText, searchWords } from "../shared/foldText";
-import type { Page, ResearchBrief, ResearchSort } from "../shared/types";
+import { normalizeText, searchWords } from "../shared/foldText";
+import type {
+  CreatedBy,
+  Page,
+  ResearchBrief,
+  ResearchSort,
+} from "../shared/types";
+import { recordHistory } from "./evidence";
 import { excerpt } from "./notes";
 import { requirePerson } from "./people";
+import { idsContaining, toFtsPrefixQuery } from "./search";
 import { requireText } from "./validation";
 
 const TAGGED_PEOPLE_SQL = `(
@@ -25,17 +32,6 @@ const BRIEF_TEXT_SQL = `
     WHERE rbp.brief_id = rb.id
   ), '')`;
 
-function toFtsPrefixQuery(raw: string): string | null {
-  const tokens = raw
-    .trim()
-    .split(/\s+/)
-    .map((token) => token.replace(/["'*():^]/g, "").trim())
-    .filter((token) => token.length > 0);
-  return tokens.length > 0
-    ? tokens.map((token) => `"${token}"*`).join(" ")
-    : null;
-}
-
 export interface ResearchBriefFilters {
   status?: "active" | "history";
   person_id?: number;
@@ -43,23 +39,6 @@ export interface ResearchBriefFilters {
   sort?: ResearchSort;
   q?: string;
   contains?: string;
-}
-
-function idsContaining(
-  words: string[],
-  from: string,
-  params: (string | number)[],
-): number[] {
-  return getDb()
-    .query<{ id: number; text: string }, (string | number)[]>(
-      `SELECT rb.id, ${BRIEF_TEXT_SQL} AS text ${from}`,
-    )
-    .all(...params)
-    .filter(({ text }) => {
-      const folded = foldText(text);
-      return words.every((word) => folded.includes(word));
-    })
-    .map(({ id }) => id);
 }
 
 export function pageResearchBriefs(
@@ -106,7 +85,11 @@ export function pageResearchBriefs(
 
   const words = searchWords(filters.contains ?? "");
   if (words.length) {
-    const ids = idsContaining(words, source(), [...joinParams, ...whereParams]);
+    const ids = idsContaining(
+      words,
+      `SELECT rb.id, ${BRIEF_TEXT_SQL} AS text ${source()}`,
+      [...joinParams, ...whereParams],
+    );
     clauses.push("rb.id IN (SELECT value FROM json_each(?))");
     whereParams.push(JSON.stringify(ids));
   }
@@ -182,6 +165,7 @@ export interface SaveResearchBriefInput {
 /** Creates a new research brief or replaces an existing one in place. */
 export function saveResearchBrief(
   input: SaveResearchBriefInput,
+  savedBy: CreatedBy = "user",
 ): ResearchBrief {
   const title = requireText(input.title, "Research brief title");
   const body = requireText(input.body, "Research brief body");
@@ -189,12 +173,16 @@ export function saveResearchBrief(
 
   return db.transaction(() => {
     let briefId: number;
+    let before: ResearchBrief | null = null;
     if (input.brief_id !== undefined) {
       const previous = requireResearchBrief(input.brief_id);
+      before = previous;
       if (previous.title !== title || previous.body !== body)
-        db.query(
-          "INSERT INTO record_history(brief_id,title,body,recorded) VALUES(?,?,?,?)",
-        ).run(previous.id, previous.title, previous.body, previous.updated_at);
+        recordHistory("brief", previous.id, {
+          title: previous.title,
+          body: previous.body,
+          recorded: previous.updated_at,
+        });
       db.query(
         `UPDATE research_briefs SET title = ?, body = ?, updated_at = datetime('now') WHERE id = ?`,
       ).run(title, body, input.brief_id);
@@ -217,8 +205,52 @@ export function saveResearchBrief(
         briefId,
       );
     tagPeople(briefId, input.person_ids);
-    return requireResearchBrief(briefId);
+    const saved = requireResearchBrief(briefId);
+    if (savedBy === "agent") limitActiveBriefs(saved, before);
+    return saved;
   })();
+}
+
+const MAX_ACTIVE_BRIEFS = 8;
+
+const taggedIds = (brief: ResearchBrief | null) =>
+  brief?.tagged_person_ids?.split(",").map(Number) ?? [];
+
+/**
+ * Keeps agents to a few distinct open briefs per person. Only what this save
+ * opened is checked, so briefs already over the limit can still be condensed.
+ */
+function limitActiveBriefs(saved: ResearchBrief, before: ResearchBrief | null) {
+  if (saved.status !== "active") return;
+  const wasActive = before?.status === "active";
+  const title = normalizeText(saved.title);
+  const rejectSameTitle = (others: ResearchBrief[]) => {
+    const match = others.find(
+      (brief) => brief.id !== saved.id && normalizeText(brief.title) === title,
+    );
+    if (match)
+      throw new Error(
+        `Research brief #${match.id} already covers "${match.title}". Update it with brief_id ${match.id}.`,
+      );
+  };
+
+  const people = taggedIds(saved);
+  if (!people.length && !wasActive)
+    rejectSameTitle(
+      pageResearchBriefs(
+        { status: "active", untagged: true },
+        { limit: -1, offset: 0 },
+      ).items,
+    );
+  const known = wasActive ? taggedIds(before) : [];
+  for (const personId of people.filter((id) => !known.includes(id))) {
+    const briefs = listResearchBriefsForPerson(personId);
+    rejectSameTitle(briefs);
+    if (briefs.length > MAX_ACTIVE_BRIEFS)
+      throw new Error(
+        `Person #${personId} already has ${briefs.length - 1} active research briefs (limit ${MAX_ACTIVE_BRIEFS}). Condense them, or mark resolved ones as history.`,
+      );
+  }
 }
 
 export function deleteResearchBrief(id: number): void {

@@ -25,3 +25,10 @@ export function foldText(text: string): string {
 export function searchWords(query: string): string[] {
   return foldText(query).split(/\s+/).filter(Boolean);
 }
+
+/** Text as duplicate checks compare it: folded, with punctuation ignored. */
+export function normalizeText(text: string | null | undefined): string {
+  return foldText(text ?? "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}

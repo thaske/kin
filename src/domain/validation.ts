@@ -44,6 +44,7 @@ export function assertOneOf<T extends string>(
 export function fillBlanks<T extends object>(
   existing: T,
   input: Partial<T>,
+  advice = "Use expected for owner-approved profile corrections, update_relationships for link types, or add_fact for date corrections.",
 ): Partial<T> {
   const changes: Partial<T> = {};
   const taken: string[] = [];
@@ -54,9 +55,7 @@ export function fillBlanks<T extends object>(
     else taken.push(`${String(key)} is already "${existing[key]}"`);
   }
   if (taken.length > 0) {
-    throw new Error(
-      `Nothing was saved: ${taken.join("; ")}. Use expected for owner-approved profile corrections, update_relationships for link types, or add_fact for date corrections.`,
-    );
+    throw new Error(`Nothing was saved: ${taken.join("; ")}. ${advice}`);
   }
   return changes;
 }

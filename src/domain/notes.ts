@@ -1,5 +1,5 @@
 import { getDb } from "../db/database";
-import { foldText, searchWords } from "../shared/foldText";
+import { normalizeText, searchWords } from "../shared/foldText";
 import {
   type Attachment,
   type CreatedBy,
@@ -10,8 +10,9 @@ import {
   type NoteSort,
   type Page,
 } from "../shared/types";
-import { cite, evidence } from "./evidence";
+import { cite, evidence, recordHistory } from "./evidence";
 import { requirePerson } from "./people";
+import { idsContaining, toFtsPrefixQuery } from "./search";
 import {
   assertOneOf,
   cleanText,
@@ -57,17 +58,6 @@ export interface CreateNoteInput {
   person_ids?: number[];
 }
 
-function toFtsPrefixQuery(raw: string): string | null {
-  const tokens = raw
-    .trim()
-    .split(/\s+/)
-    .map((token) => token.replace(/["'*():^]/g, "").trim())
-    .filter((token) => token.length > 0);
-  return tokens.length > 0
-    ? tokens.map((token) => `"${token}"*`).join(" ")
-    : null;
-}
-
 type NewAttachment = Pick<Attachment, "file_path" | "original_name">;
 
 export function withAttachments<T extends Note>(note: T): T {
@@ -111,27 +101,6 @@ interface NoteFilters {
   /** Every word, accents aside, anywhere in the note, its people or its file names. */
   contains?: string;
   exclude?: number[];
-}
-
-/**
- * Of the notes in `from`, those with every word somewhere in them. SQLite can't
- * ignore accents, so the comparing happens here.
- */
-function idsContaining(
-  words: string[],
-  from: string,
-  params: (string | number)[],
-): number[] {
-  return getDb()
-    .query<{ id: number; text: string }, (string | number)[]>(
-      `SELECT n.id, ${NOTE_TEXT_SQL} AS text ${from}`,
-    )
-    .all(...params)
-    .filter(({ text }) => {
-      const folded = foldText(text);
-      return words.every((word) => folded.includes(word));
-    })
-    .map(({ id }) => id);
 }
 
 function noteConditions(filters: NoteFilters) {
@@ -196,7 +165,11 @@ function noteConditions(filters: NoteFilters) {
      ${clauses.length ? `WHERE ${clauses.join(" AND ")}` : ""}`;
   const words = searchWords(filters.contains ?? "");
   if (words.length) {
-    const ids = idsContaining(words, source(), [...joinParams, ...whereParams]);
+    const ids = idsContaining(
+      words,
+      `SELECT n.id, ${NOTE_TEXT_SQL} AS text ${source()}`,
+      [...joinParams, ...whereParams],
+    );
     clauses.push("n.id IN (SELECT value FROM json_each(?))");
     whereParams.push(JSON.stringify(ids));
   }
@@ -385,10 +358,7 @@ export function extendNote(
     category: input.category,
   });
   const addition = cleanText(input.append);
-  if (
-    addition &&
-    !normalizeNoteText(note.body).includes(normalizeNoteText(addition))
-  )
+  if (addition && !normalizeText(note.body).includes(normalizeText(addition)))
     changes.body = `${note.body}\n\n${addition}`;
   return updateNote(noteId, changes);
 }
@@ -413,16 +383,10 @@ export function deleteNote(noteId: number): void {
   getDb().query(`DELETE FROM notes WHERE id = ?`).run(noteId);
 }
 
-function normalizeNoteText(text: string | null | undefined): string {
-  return foldText(text ?? "")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-}
-
 function checkDuplicate(input: CreateNoteInput, body: string) {
-  const normBody = normalizeNoteText(body);
-  const normTitle = normalizeNoteText(cleanText(input.title));
-  const normSource = normalizeNoteText(cleanText(input.source));
+  const normBody = normalizeText(body);
+  const normTitle = normalizeText(cleanText(input.title));
+  const normSource = normalizeText(cleanText(input.source));
   const category = input.category ?? "source";
   const existing = getDb()
     .query<
@@ -437,13 +401,13 @@ function checkDuplicate(input: CreateNoteInput, body: string) {
     >("SELECT id, title, body, source, category FROM notes")
     .all();
   const match = existing.find((row) => {
-    if (normalizeNoteText(row.body) === normBody) return true;
+    if (normalizeText(row.body) === normBody) return true;
     return (
       normTitle.length > 0 &&
       normSource.length > 0 &&
       (row.category ?? "source") === category &&
-      normalizeNoteText(row.title) === normTitle &&
-      normalizeNoteText(row.source) === normSource
+      normalizeText(row.title) === normTitle &&
+      normalizeText(row.source) === normSource
     );
   });
   if (match)
@@ -498,17 +462,10 @@ function recordNoteHistory(
     old.source === next.source
   )
     return;
-  getDb()
-    .query(
-      "INSERT INTO record_history(note_id,title,body,source,recorded) VALUES(?,?,?,?,?)",
-    )
-    .run(
-      noteId,
-      old.title,
-      old.body,
-      old.source,
-      old.updated_at ?? old.created_at,
-    );
+  recordHistory("note", noteId, {
+    ...old,
+    recorded: old.updated_at ?? old.created_at,
+  });
 }
 
 const CITATION_FIELDS = [
@@ -536,9 +493,8 @@ function preserveCitation(
     )
   )
     return;
-  getDb()
-    .query(
-      "INSERT INTO record_history(note_id,title,body,recorded)VALUES(?,'Previous citation',?,datetime('now'))",
-    )
-    .run(noteId, Object.values(existing).filter(Boolean).join("\n"));
+  recordHistory("note", noteId, {
+    title: "Previous citation",
+    body: Object.values(existing).filter(Boolean).join("\n"),
+  });
 }

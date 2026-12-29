@@ -16,6 +16,7 @@ const tempDir = mkdtempSync(join(tmpdir(), "kin-test-"));
 process.env.KIN_DATA_DIR = tempDir;
 
 const domain = {
+  ...(await import("./domain/evidence")),
   ...(await import("./domain/facts")),
   ...(await import("./domain/gedcom")),
   ...(await import("./domain/gedcom-export")),
@@ -3072,15 +3073,14 @@ describe("MCP server", () => {
       relation: "sibling",
     };
     const citation = {
-      ...link,
       note_id: note.id,
-      explanation: "Parents unknown",
+      relationship: { ...link, explanation: "Parents unknown" },
     };
-    await call("link_note_to_relationship", citation);
-    await call("link_note_to_relationship", citation);
-    await fail("link_note_to_relationship", {
+    await call("link_note", citation);
+    await call("link_note", citation);
+    await fail("link_note", {
       ...citation,
-      explanation: "Same parents",
+      relationship: { ...link, explanation: "Same parents" },
     });
     const profile = await call("get_person_profile", { person_id: first.id });
     expect(profile.parents).toEqual([]);
@@ -3097,7 +3097,7 @@ describe("MCP server", () => {
       },
     ]);
     await call("remove_relationship", link);
-    await fail("link_note_to_relationship", citation);
+    await fail("link_note", citation);
     expect(domain.getSiblingsOf(first.id)).toEqual([]);
     domain.addSibling(second.id, first.id);
     expect(domain.getPersonProfile(first.id)?.siblings[0].evidence).toEqual([]);
@@ -3264,10 +3264,9 @@ describe("MCP server", () => {
     );
     const link = { person_id: child.id, relative_id: a.id, relation: "parent" };
     const note = domain.addNote({ body: "Family record" });
-    await call("link_note_to_relationship", {
-      ...link,
+    await call("link_note", {
       note_id: note.id,
-      explanation: "Recorded parent",
+      relationship: { ...link, explanation: "Recorded parent" },
     });
     const parent = {
       ...link,
@@ -3421,8 +3420,19 @@ describe("MCP server", () => {
     expect(domain.getResearchBriefById(brief.id)?.body).toBe(
       "Parish index checked, found 1898 entry.",
     );
-    await call("delete_research_brief", { brief_id: brief.id });
-    expect(domain.getResearchBriefById(brief.id)).toBeNull();
+    expect(
+      await call("get_research_brief", { brief_id: brief.id }),
+    ).toMatchObject({
+      earlier_versions: 1,
+      body: "Parish index checked, found 1898 entry.",
+    });
+    expect(
+      await call("get_research_brief", { brief_id: brief.id, revision: 1 }),
+    ).toMatchObject({
+      revision: { title: "Lucca search" },
+      body: "Check parish index.",
+    });
+    await fail("get_research_brief", { brief_id: brief.id, revision: 2 });
 
     const text = await request("read_attachment", { note_id: note.id });
     expect(text.content[1].text).toBe("Born in Lucca");
@@ -3434,7 +3444,17 @@ describe("MCP server", () => {
       mimeType: "image/png",
     });
     await fail("read_attachment", {});
-    await fail("link_fact_to_note", { fact_id: 999999, note_id: note.id });
+    await fail("link_note", { fact_id: 999999, note_id: note.id });
+    await fail("link_note", { note_id: note.id });
+    await fail("link_note", {
+      note_id: note.id,
+      person_id: ann.id,
+      fact_id: 1,
+    });
+    await call("link_note", { note_id: note.id, person_id: ann.id });
+    expect(domain.listNotesForPerson(ann.id).map((n) => n.id)).toEqual([
+      note.id,
+    ]);
   });
 
   test("MCP imports only explicit local files and filters attached notes", async () => {
@@ -3519,16 +3539,18 @@ describe("MCP server", () => {
     const child = domain.createPerson({ first_name: "Short" });
     domain.addParentChild(parent.id, child.id);
     const body = Array.from({ length: 6000 }, (_, i) => i).join(" ");
-    const { id: note_id } = await call("add_note", {
+    const { id: note_id } = domain.addNote({
       body,
       person_ids: [parent.id],
     });
-    await call("link_note_to_relationship", {
+    await call("link_note", {
       note_id,
-      person_id: child.id,
-      relative_id: parent.id,
-      relation: "parent",
-      explanation: "Named as parent",
+      relationship: {
+        person_id: child.id,
+        relative_id: parent.id,
+        relation: "parent",
+        explanation: "Named as parent",
+      },
     });
     await call("add_fact", {
       person_id: parent.id,
@@ -3619,12 +3641,14 @@ describe("MCP server", () => {
       body: "Enumerated at 42 Main St.",
       source: "US Census 1920, Sheet 4A",
       category: "source",
+      person_ids: [person.id],
     });
     expect(
       await fail("add_note", {
         title: "Different Title",
         body: "  enumerated at 42 main st ",
         category: "source",
+        person_ids: [person.id],
       }),
     ).toContain(`Note #${agentNote.id}`);
     expect(
@@ -3633,6 +3657,7 @@ describe("MCP server", () => {
         body: "Slightly reworded summary of the same sheet.",
         source: "US Census 1920, Sheet 4A",
         category: "source",
+        person_ids: [person.id],
       }),
     ).toContain(`Note #${agentNote.id}`);
 
@@ -3653,12 +3678,157 @@ describe("MCP server", () => {
     );
     expect(tools).toContain("get_note");
     expect(tools).toContain("attach_file");
-    expect(tools).toContain("delete_research_brief");
+    expect(tools.filter((t) => /approve|delete|import/.test(t))).toEqual([]);
+  });
+
+  test("agents add to facts the user entered but can't replace them", async () => {
+    const { call, fail } = await connect();
+    const { id: person_id } = domain.createPerson({ first_name: "Guarded" });
+    const { id: fact_id } = domain.addFact({
+      person_id,
+      type: "residence",
+      value: "Maple Street",
+      date: "1950",
+      confidence: "likely",
+    });
+    const stored = () => domain.listFactsForPerson(person_id)[0];
+    for (const change of [
+      { value: "Oak Street" },
+      { type: "burial" },
+      { date: "1951", place: "Toledo" },
+      { confidence: "unverified" },
+    ])
+      await fail("update_fact", { fact_id, ...change });
+    expect(stored()).toMatchObject({ value: "Maple Street", place: null });
+
+    await call("update_fact", { fact_id, date: null, place: "Toledo" });
+    expect(stored()).toMatchObject({ date: "1950", place: "Toledo" });
+    const { id: note_id } = domain.addNote({
+      body: "Deed",
+      category: "source",
+    });
+    await call("link_note", { note_id, fact_id });
+    await call("update_fact", { fact_id, confidence: "verified" });
+    expect(stored()).toMatchObject({
+      value: "Maple Street",
+      confidence: "verified",
+      created_by: "user",
+    });
+
+    const own = await call("add_fact", {
+      person_id,
+      type: "occupation",
+      value: "Baker",
+      date: "1950",
+    });
     expect(
-      tools.filter(
-        (t) => t !== "delete_research_brief" && /approve|delete|import/.test(t),
+      await call("update_fact", { fact_id: own.id, value: "Cook", date: null }),
+    ).toMatchObject({ value: "Cook" });
+  });
+
+  test("agents keep a few distinct active briefs per person", async () => {
+    const { call, fail } = await connect();
+    const [one, two] = ["Brief One", "Brief Two"].map(
+      (first_name) => domain.createPerson({ first_name }).id,
+    );
+    const save = (title: string, more: object = {}) => ({
+      title,
+      body: `${title} details`,
+      person_ids: [one],
+      ...more,
+    });
+    const first = await call("save_research_brief", save("Open questions"));
+    expect(
+      await fail(
+        "save_research_brief",
+        save("open questions!", { body: "Other", person_ids: [two, one] }),
       ),
-    ).toEqual([]);
+    ).toContain(`brief_id ${first.id}`);
+    expect(domain.listResearchBriefsForPerson(two)).toEqual([]);
+    await call(
+      "save_research_brief",
+      save("Open questions", { person_ids: [two] }),
+    );
+
+    const loose = { title: "Loose end", body: "A" };
+    await call("save_research_brief", loose);
+    await fail("save_research_brief", { ...loose, body: "B" });
+
+    for (let i = 2; i <= 8; i++)
+      await call("save_research_brief", save(`Question ${i}`));
+    expect(await fail("save_research_brief", save("Question 9"))).toContain(
+      "limit 8",
+    );
+
+    // The user isn't limited, and a crowded person can still be tidied up.
+    domain.saveResearchBrief(save("Question 9"));
+    const update = save("Open questions", { brief_id: first.id });
+    await call("save_research_brief", { ...update, body: "Condensed" });
+    await call("save_research_brief", { ...update, status: "history" });
+    await fail("save_research_brief", { ...update, status: "active" });
+    expect(domain.listResearchBriefsForPerson(one)).toHaveLength(8);
+  });
+
+  test("agents tag sources and keep notes to one page", async () => {
+    const { call, fail } = await connect();
+    const { id } = domain.createPerson({ first_name: "Tagged" });
+    const source = { body: "Tagged in a register", person_ids: [id] };
+    await fail("add_note", { body: source.body });
+    await fail("add_note", { body: source.body, category: "source" });
+    await call("add_note", { body: "Told by Nan", category: "memory" });
+    await fail("add_note", { ...source, body: "x".repeat(12_001) });
+    const { id: note_id } = await call("add_note", source);
+    await fail("update_note", { note_id, append: "y".repeat(12_000) });
+    expect(domain.getNoteById(note_id)?.body).toBe(source.body);
+
+    // Only the text is limited, so long notes can still be described.
+    const long = domain.addNote({ body: "z".repeat(20_000) });
+    await call("update_note", { note_id: long.id, title: "Diary" });
+    await fail("update_note", { note_id: long.id, append: "More" });
+  });
+
+  test("agents can't add someone who is already in the tree", async () => {
+    const { call, fail } = await connect();
+    const existing = domain.createPerson({
+      first_name: "Zo\u00eb",
+      last_name: "Dupe",
+      birth_date: "1890-04-02",
+    });
+    const zoe = { first_name: "zoe", last_name: "Dupe" };
+    const same = { ...zoe, birth_date: "about 1890" };
+    expect(await fail("create_person", same)).toContain(
+      `Person #${existing.id}`,
+    );
+    const child = domain.createPerson({ first_name: "Dupe Child" });
+    await fail("add_relative", {
+      person_id: child.id,
+      relation: "parent",
+      new_person: same,
+    });
+    await call("create_person", { ...zoe, birth_date: "1915" });
+    await call("create_person", zoe);
+    await fail("create_person", zoe);
+    await call("create_person", { first_name: "Mary" });
+    await call("create_person", { first_name: "Mary" });
+    domain.createPerson({ ...zoe, birth_date: "1890" });
+  });
+
+  test("only the last few versions of a note or brief are kept", () => {
+    const { id } = domain.addNote({ body: "Version 0" });
+    const brief = domain.saveResearchBrief({ title: "V", body: "Version 0" });
+    for (let i = 1; i <= 9; i++) {
+      domain.updateNote(id, { body: `Version ${i}` });
+      domain.saveResearchBrief({
+        brief_id: brief.id,
+        title: "V",
+        body: `Version ${i}`,
+      });
+    }
+    const kept = [8, 7, 6, 5, 4].map((i) => `Version ${i}`);
+    const bodies = (kind: "note" | "brief", of: number) =>
+      domain.evidence(kind, of).history.map((entry) => entry.body);
+    expect(bodies("note", id)).toEqual(kept);
+    expect(bodies("brief", brief.id)).toEqual(kept);
   });
 });
 

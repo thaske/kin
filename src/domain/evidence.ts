@@ -11,6 +11,14 @@ interface Citation {
   kind?: string | null;
 }
 
+interface Revision {
+  id: number;
+  title: string | null;
+  body: string;
+  source: string | null;
+  recorded: string | null;
+}
+
 export function cite(noteId: number, citation: Citation) {
   const db = getDb();
   const fields = [
@@ -34,6 +42,29 @@ export function cite(noteId: number, citation: Citation) {
   );
 }
 
+const MAX_REVISIONS = 5;
+
+/** Keeps the text a note or brief had before a change, for its last few changes. */
+export function recordHistory(
+  kind: "note" | "brief",
+  id: number,
+  old: {
+    title: string | null;
+    body: string;
+    source?: string | null;
+    recorded?: string | null;
+  },
+) {
+  const db = getDb();
+  db.query(
+    `INSERT INTO record_history(${kind}_id,title,body,source,recorded) VALUES(?,?,?,?,COALESCE(?,datetime('now')))`,
+  ).run(id, old.title, old.body, old.source ?? null, old.recorded ?? null);
+  db.query(
+    `DELETE FROM record_history WHERE ${kind}_id=?1 AND id NOT IN
+     (SELECT id FROM record_history WHERE ${kind}_id=?1 ORDER BY id DESC LIMIT ?2)`,
+  ).run(id, MAX_REVISIONS);
+}
+
 export function evidence(kind: "note" | "brief", id: number) {
   const db = getDb();
   const citation =
@@ -45,7 +76,7 @@ export function evidence(kind: "note" | "brief", id: number) {
           .get(id)
       : null;
   const history = db
-    .query(
+    .query<Revision, [number]>(
       `SELECT id,title,body,source,recorded FROM record_history WHERE ${kind}_id=? ORDER BY recorded DESC,id DESC`,
     )
     .all(id);

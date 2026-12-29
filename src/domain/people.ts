@@ -1,6 +1,7 @@
 import { getDb } from "../db/database";
 import { allocateSlug } from "../db/personSlugs";
 import { dateSortKey } from "../shared/dates";
+import { normalizeText } from "../shared/foldText";
 import { ALIAS_TYPES, rankPeople } from "../shared/peopleSearch";
 import type {
   CreatedBy,
@@ -187,6 +188,8 @@ export function createPerson(input: CreatePersonInput): Person {
   const lastName = cleanText(input.last_name);
   return db
     .transaction(() => {
+      if (createdBy === "agent")
+        rejectDuplicatePerson(firstName, lastName, birthDate);
       const slug = allocateSlug(db, {
         first_name: firstName,
         last_name: lastName,
@@ -229,6 +232,30 @@ export function createPerson(input: CreatePersonInput): Person {
       return created;
     })
     .immediate();
+}
+
+/** Same name and birth year. Without a year, only a full name is enough to tell. */
+function rejectDuplicatePerson(
+  firstName: string,
+  lastName: string | null,
+  birthDate: string | null,
+) {
+  if (!birthDate && !lastName) return;
+  const key = (first: string, last: string | null, birth: string | null) =>
+    [
+      normalizeText(first),
+      normalizeText(last),
+      dateSortKey(birth).slice(0, 4),
+    ].join("\0");
+  const wanted = key(firstName, lastName, birthDate);
+  const match = getDb()
+    .query<Person, []>("SELECT * FROM people")
+    .all()
+    .find((p) => key(p.first_name, p.last_name, p.birth_date) === wanted);
+  if (match)
+    throw new Error(
+      `Person #${match.id} already has this name and birth year. Use that person, or ask the user to add a namesake.`,
+    );
 }
 
 export function updatePerson(id: number, input: UpdatePersonInput): Person {
