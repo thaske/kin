@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { mergeNoteKinds } from "./002-merge-note-kinds";
 import { simplifyNotesAndResearch } from "./003-simplify-notes-and-research";
 import { addTimestamps } from "./004-add-timestamps";
+import { addResearchStatus } from "./005-history";
 
 /**
  * How to change tables that people already have. schema.sql describes a new
@@ -17,6 +18,7 @@ const MIGRATIONS: Array<(db: Database) => void> = [
   mergeNoteKinds,
   simplifyNotesAndResearch,
   addTimestamps,
+  addResearchStatus,
 ];
 
 function readVersion(db: Database): number {

@@ -10,6 +10,7 @@ import {
   type NoteSort,
   type Page,
 } from "../shared/types";
+import { cite, evidence } from "./evidence";
 import { requirePerson } from "./people";
 import {
   assertOneOf,
@@ -35,7 +36,7 @@ const TAGGED_PEOPLE_SQL = `(
 
 const NOTE_TEXT_SQL = `
   COALESCE(n.category, '') || ' ' || COALESCE(n.title, '') || ' ' ||
-  n.body || ' ' || COALESCE(n.source, '') || ' ' ||
+  n.body || ' ' || COALESCE((SELECT group_concat(COALESCE(h.title,'') || ' ' || h.body,' ') FROM record_history h WHERE h.note_id=n.id),'') || ' ' || COALESCE(n.source, '') || ' ' ||
   COALESCE((
     SELECT GROUP_CONCAT(TRIM(p.first_name || ' ' || COALESCE(p.last_name, '')), ', ')
     FROM note_people np JOIN people p ON p.id = np.person_id
@@ -47,6 +48,7 @@ const NOTE_TEXT_SQL = `
   ), '')`;
 
 export interface CreateNoteInput {
+  citation?: Parameters<typeof cite>[1];
   title?: string | null;
   body: string;
   source?: string | null;
@@ -286,6 +288,7 @@ export function addNote(
 
   const db = getDb();
   return db.transaction(() => {
+    if (createdBy === "agent") checkDuplicate(input, body);
     const note = db
       .query<
         Note,
@@ -305,18 +308,8 @@ export function addNote(
 
     if (!note) throw new Error("Failed to create note.");
 
-    if (input.person_ids?.length) {
-      const linkStmt = db.query(
-        `INSERT OR IGNORE INTO note_people (note_id, person_id) VALUES (?, ?)`,
-      );
-      for (const personId of input.person_ids) {
-        if (Number.isInteger(personId) && personId > 0) {
-          requirePerson(personId);
-          linkStmt.run(note.id, personId);
-        }
-      }
-    }
-
+    tagPeople(note.id, input.person_ids);
+    if (input.citation) cite(note.id, input.citation);
     insertAttachments(note.id, files);
     return withAttachments(note);
   })();
@@ -324,7 +317,8 @@ export function addNote(
 
 export type UpdateNoteInput = Partial<
   Pick<Note, "title" | "body" | "source" | "category">
->;
+> &
+  Pick<CreateNoteInput, "citation">;
 
 export function updateNote(
   noteId: number,
@@ -332,7 +326,33 @@ export function updateNote(
   files: NewAttachment[] = [],
 ): InboxNote {
   return getDb().transaction(() => {
-    const next = { ...requireNote(noteId), ...input };
+    const old = requireNote(noteId);
+    const next = { ...old, ...input };
+    if (
+      input.citation ||
+      (old.category === "source" && next.category === "memory")
+    )
+      preserveCitation(noteId);
+    if (input.citation && next.category === "source")
+      cite(noteId, input.citation);
+    if (
+      old.title !== next.title ||
+      old.body !== next.body ||
+      old.source !== next.source
+    )
+      getDb()
+        .query(
+          "INSERT INTO record_history(note_id,title,body,source,recorded) VALUES(?,?,?,?,?)",
+        )
+        .run(
+          noteId,
+          old.title,
+          old.body,
+          old.source,
+          old.updated_at ?? old.created_at,
+        );
+    if (next.category === "memory" && old.category !== "memory")
+      getDb().query("DELETE FROM citations WHERE note_id=?").run(noteId);
     getDb()
       .query(
         `UPDATE notes SET title = ?, body = ?, source = ?, category = ?, updated_at = datetime('now') WHERE id = ?`,
@@ -366,7 +386,8 @@ export function extendNote(
     category: input.category,
   });
   const addition = cleanText(input.append);
-  if (addition) changes.body = `${note.body}\n\n${addition}`;
+  if (addition && !note.body.includes(addition))
+    changes.body = `${note.body}\n\n${addition}`;
   return updateNote(noteId, changes);
 }
 
@@ -388,4 +409,48 @@ export function unlinkNoteFromPerson(noteId: number, personId: number): void {
 
 export function deleteNote(noteId: number): void {
   getDb().query(`DELETE FROM notes WHERE id = ?`).run(noteId);
+}
+
+function checkDuplicate(input: CreateNoteInput, body: string) {
+  const db = getDb();
+  if (
+    db
+      .query(
+        "SELECT 1 FROM notes WHERE body=? AND title IS ? AND source IS ? AND category IS ?",
+      )
+      .get(
+        body,
+        cleanText(input.title),
+        cleanText(input.source),
+        input.category ?? null,
+      )
+  )
+    throw new Error(
+      "This note already exists. Search notes and link the existing record.",
+    );
+}
+
+function tagPeople(id: number, people?: number[]) {
+  const db = getDb();
+  if (people?.length) {
+    const linkStmt = db.query(
+      `INSERT OR IGNORE INTO note_people (note_id, person_id) VALUES (?, ?)`,
+    );
+    for (const personId of people) {
+      if (Number.isInteger(personId) && personId > 0) {
+        requirePerson(personId);
+        linkStmt.run(id, personId);
+      }
+    }
+  }
+}
+
+function preserveCitation(noteId: number) {
+  const { citation } = evidence("note", noteId);
+  if (citation)
+    getDb()
+      .query(
+        "INSERT INTO record_history(note_id,title,body,recorded)VALUES(?,'Previous citation',?,datetime('now'))",
+      )
+      .run(noteId, Object.values(citation).filter(Boolean).join("\n"));
 }

@@ -100,6 +100,8 @@ export function addFact(input: CreateFactInput): Fact {
 
   const db = getDb();
   return db.transaction(() => {
+    if (createdBy === "agent")
+      rejectDuplicate(input.person_id, type, value, cleanDate, cleanPlace);
     const fact = db
       .query<
         Fact,
@@ -145,6 +147,27 @@ export function addFact(input: CreateFactInput): Fact {
   })();
 }
 
+function rejectDuplicate(
+  person: number,
+  type: string,
+  value: string,
+  date: string | null,
+  place: string | null,
+) {
+  const row = getDb()
+    .query<
+      { id: number },
+      [number, string, string, string | null, string | null]
+    >(
+      "SELECT id FROM facts WHERE person_id=? AND type=? AND value=? AND date IS ? AND place IS ?",
+    )
+    .get(person, type, value, date, place);
+  if (row)
+    throw new Error(
+      `Fact #${row.id} already records this assertion. Link further evidence to it.`,
+    );
+}
+
 export type UpdateFactInput = Partial<
   Pick<Fact, "type" | "value" | "date" | "place" | "confidence">
 >;
@@ -162,7 +185,7 @@ export function updateFact(factId: number, input: UpdateFactInput): Fact {
       Fact,
       [string, string, string | null, string | null, FactConfidence, number]
     >(
-      `UPDATE facts SET type = ?, value = ?, date = ?, place = ?, confidence = ?
+      `UPDATE facts SET assessment=CASE WHEN type=?1 AND value=?2 AND date IS ?3 AND place IS ?4 AND confidence=?5 THEN assessment END, type = ?1, value = ?2, date = ?3, place = ?4, confidence = ?5
        WHERE id = ? RETURNING *`,
     )
     .get(

@@ -18,7 +18,7 @@ const TAGGED_PEOPLE_SQL = `(
 ) AS tagged_person_ids`;
 
 const BRIEF_TEXT_SQL = `
-  rb.title || ' ' || rb.body || ' ' ||
+  rb.title || ' ' || rb.body || ' ' || COALESCE((SELECT group_concat(original_name,' ') FROM attachments WHERE brief_id=rb.id),'') || ' ' || COALESCE((SELECT group_concat(COALESCE(h.title,'') || ' ' || h.body,' ') FROM record_history h WHERE h.brief_id=rb.id),'') || ' ' ||
   COALESCE((
     SELECT GROUP_CONCAT(TRIM(p.first_name || ' ' || COALESCE(p.last_name, '')), ', ')
     FROM research_brief_people rbp JOIN people p ON p.id = rbp.person_id
@@ -37,6 +37,7 @@ function toFtsPrefixQuery(raw: string): string | null {
 }
 
 export interface ResearchBriefFilters {
+  status?: "active" | "history";
   person_id?: number;
   untagged?: boolean;
   sort?: ResearchSort;
@@ -70,6 +71,10 @@ export function pageResearchBriefs(
   const clauses: string[] = [];
   const params: (string | number)[] = [];
 
+  if (filters.status) {
+    clauses.push("rb.status=?");
+    params.push(filters.status);
+  }
   if (fts) {
     clauses.push("research_briefs_fts MATCH ?");
     params.push(fts);
@@ -135,7 +140,7 @@ export function listResearchBriefsForPerson(personId: number): ResearchBrief[] {
       `SELECT rb.*, ${TAGGED_PEOPLE_SQL}
        FROM research_brief_people rbp
        JOIN research_briefs rb ON rb.id = rbp.brief_id
-       WHERE rbp.person_id = ?
+       WHERE rbp.person_id = ? AND rb.status='active'
        ORDER BY rb.updated_at DESC, rb.id DESC`,
     )
     .all(personId);
@@ -159,6 +164,7 @@ export function requireResearchBrief(id: number): ResearchBrief {
 
 export interface SaveResearchBriefInput {
   brief_id?: number;
+  status?: "active" | "history";
   title: string;
   body: string;
   person_ids?: number[];
@@ -175,12 +181,18 @@ export function saveResearchBrief(
   return db.transaction(() => {
     let briefId: number;
     if (input.brief_id !== undefined) {
-      requireResearchBrief(input.brief_id);
+      const previous = requireResearchBrief(input.brief_id);
+      if (previous.title !== title || previous.body !== body)
+        db.query(
+          "INSERT INTO record_history(brief_id,title,body,recorded) VALUES(?,?,?,?)",
+        ).run(previous.id, previous.title, previous.body, previous.updated_at);
       db.query(
         `UPDATE research_briefs SET title = ?, body = ?, updated_at = datetime('now') WHERE id = ?`,
       ).run(title, body, input.brief_id);
       briefId = input.brief_id;
     } else {
+      const found = matchingBrief(title, body, input.person_ids);
+      if (found) return found;
       const inserted = db
         .query<{ id: number }, [string, string]>(
           `INSERT INTO research_briefs (title, body) VALUES (?, ?) RETURNING id`,
@@ -190,25 +202,52 @@ export function saveResearchBrief(
       briefId = inserted.id;
     }
 
-    if (input.person_ids !== undefined) {
-      db.query(`DELETE FROM research_brief_people WHERE brief_id = ?`).run(
+    if (input.status)
+      db.query("UPDATE research_briefs SET status=? WHERE id=?").run(
+        input.status,
         briefId,
       );
-      const linkStmt = db.query(
-        `INSERT OR IGNORE INTO research_brief_people (brief_id, person_id) VALUES (?, ?)`,
-      );
-      for (const personId of input.person_ids) {
-        if (Number.isInteger(personId) && personId > 0) {
-          requirePerson(personId);
-          linkStmt.run(briefId, personId);
-        }
-      }
-    }
-
+    tagPeople(briefId, input.person_ids);
     return requireResearchBrief(briefId);
   })();
 }
 
 export function deleteResearchBrief(id: number): void {
   getDb().query(`DELETE FROM research_briefs WHERE id = ?`).run(id);
+}
+
+function matchingBrief(title: string, body: string, personIds?: number[]) {
+  const db = getDb();
+  const duplicate = db
+    .query<{ id: number }, [string, string]>(
+      "SELECT id FROM research_briefs WHERE title=? AND body=?",
+    )
+    .get(title, body);
+  if (duplicate && personIds === undefined)
+    return requireResearchBrief(duplicate.id);
+  if (
+    duplicate &&
+    personIds?.toSorted((a, b) => a - b).join(",") ===
+      (requireResearchBrief(duplicate.id).tagged_person_ids ?? "")
+  )
+    return requireResearchBrief(duplicate.id);
+  return null;
+}
+
+function tagPeople(briefId: number, people?: number[]) {
+  const db = getDb();
+  if (people !== undefined) {
+    db.query(`DELETE FROM research_brief_people WHERE brief_id = ?`).run(
+      briefId,
+    );
+    const linkStmt = db.query(
+      `INSERT OR IGNORE INTO research_brief_people (brief_id, person_id) VALUES (?, ?)`,
+    );
+    for (const personId of people) {
+      if (Number.isInteger(personId) && personId > 0) {
+        requirePerson(personId);
+        linkStmt.run(briefId, personId);
+      }
+    }
+  }
 }

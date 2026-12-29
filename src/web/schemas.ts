@@ -120,7 +120,27 @@ export const noteFilterSchema = z.object({
   contains: z.string().optional(),
   exclude: idsParam,
 });
+const citation = z
+  .preprocess(
+    (v) => (typeof v === "string" ? JSON.parse(v) : v),
+    z.object({
+      title: z
+        .string()
+        .trim()
+        .min(1, "Give the citation a work or collection title."),
+      author: text,
+      publication: text,
+      locator: text,
+      url: text,
+      accessed: text,
+      identifier: text,
+      kind: text,
+    }),
+  )
+  .optional();
+
 export const addNoteSchema = z.object({
+  citation,
   title: text,
   body: z.string(),
   source: text,
@@ -129,6 +149,7 @@ export const addNoteSchema = z.object({
 });
 export const updateNoteSchema = z
   .object({
+    citation,
     title: z.string().nullable(),
     body: z.string(),
     source: z.string().nullable(),
@@ -140,12 +161,14 @@ export const updateNoteSchema = z
 export const tagPersonSchema = z.object({ person_id: idSchema });
 
 export const researchBriefFilterSchema = z.object({
+  status: z.enum(["active", "history"]).optional(),
   person_id: idSchema.optional(),
   untagged: boolParam,
   sort: listSort,
   contains: z.string().optional(),
 });
 export const saveResearchBriefSchema = z.object({
+  status: z.enum(["active", "history"]).optional(),
   title: z.string(),
   body: z.string(),
   person_ids: idList,

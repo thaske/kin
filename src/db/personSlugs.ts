@@ -19,7 +19,9 @@ function slugBase(person: Name): string {
 
 /** Allocate inside the same write transaction as the insert. Never derive a URL on edit. */
 export function allocateSlug(db: Database, person: Name): string {
-  const taken = db.query("SELECT 1 FROM people WHERE slug = ?");
+  const taken = db.query(
+    "SELECT 1 FROM people WHERE slug = ?1 UNION ALL SELECT 1 FROM person_aliases WHERE slug=?1",
+  );
   const base = slugBase(person);
   if (!taken.get(base)) return base;
   const year = person.birth_date?.match(/^\d{4}/)?.[0];

@@ -3924,3 +3924,33 @@ describe("found by GUI fuzzing", () => {
     expect(press()).toEqual([1, 3, 4]);
   });
 });
+
+describe("Archive provenance", () => {
+  test("research remains searchable after closing and revising a question", async () => {
+    const brief = domain.saveResearchBrief({
+      title: "Local register",
+      body: "Excluded a namesake in folio twenty.",
+    });
+    domain.saveResearchBrief({
+      brief_id: brief.id,
+      title: brief.title,
+      body: "Resolved.",
+      status: "history",
+    });
+    const opts = { limit: 10, offset: 0 };
+    expect(
+      domain.pageResearchBriefs(
+        { status: "history", contains: "namesake" },
+        opts,
+      ).total,
+    ).toBe(1);
+    expect(
+      domain.pageResearchBriefs(
+        { status: "active", contains: "namesake" },
+        opts,
+      ).total,
+    ).toBe(0);
+    const res = await app.request(`/api/evidence/brief/${brief.id}`);
+    expect(await res.json()).toMatchObject({ history: [{ body: brief.body }] });
+  });
+});
