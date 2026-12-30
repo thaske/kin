@@ -9,6 +9,7 @@ import { LoadMore } from "../../components/ui/LoadMore";
 import { AddButton, Remarks } from "../../components/ui/primitives";
 import { useLazyItems } from "../../lib/lazyList";
 import { buildLifeStory, type LifeEvent } from "../../lib/lifeEvents";
+import { treePath } from "../../lib/trees";
 import { relinkNotes, useUndoableRemoval } from "../../lib/useUndoableRemoval";
 import { cn, formatFactType } from "../../lib/utils";
 import { ProfileSection } from "./ProfileSection";
@@ -55,7 +56,7 @@ function EventTitle({
         <>
           {" "}
           <Link
-            to={`/people/${person.slug}`}
+            to={treePath(`/people/${person.slug}`)}
             className={cn(
               "font-medium hover:text-leaf hover:underline",
               linkClassName,

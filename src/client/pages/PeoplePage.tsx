@@ -4,6 +4,7 @@ import {
   Download,
   GitFork,
   ListFilter,
+  Plus,
   Search,
   Upload,
   UserPlus,
@@ -14,8 +15,9 @@ import type {
   PeopleSort,
   PersonSummary,
 } from "../../shared/types";
-import { api, BACKUP_URL, GEDCOM_EXPORT_URL } from "../api";
+import { api } from "../api";
 import { useAppActions } from "../components/AppLayout";
+import { pageTitle } from "../components/TreeSwitcher";
 import { Dropdown, type DropdownOption } from "../components/ui/Dropdown";
 import { LoadMore } from "../components/ui/LoadMore";
 import {
@@ -27,6 +29,7 @@ import {
 } from "../components/ui/primitives";
 import { usePagedList } from "../lib/lazyList";
 import { groupByBucket, timeBucket } from "../lib/timeBuckets";
+import { backupUrl, gedcomExportUrl, treePath } from "../lib/trees";
 import { cn, formatLifespan, formatYear, fullName } from "../lib/utils";
 
 /** Splits people already sorted by name into runs sharing a first letter. */
@@ -73,7 +76,7 @@ function PersonRow({
       <td className={cn(cell, "rounded-l-lg")}>
         {/* The link stretches over the row, so all of it opens the profile. */}
         <Link
-          to={`/people/${person.slug}`}
+          to={treePath(`/people/${person.slug}`)}
           className="flex items-center gap-3 after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-leaf"
         >
           <Avatar person={person} size="sm" />
@@ -116,7 +119,7 @@ function PersonRow({
       </td>
       <td className={cn(cell, "rounded-r-lg text-right")}>
         <Link
-          to={`/?focus=${person.id}`}
+          to={treePath(`/?focus=${person.id}`)}
           className="reveal-on-hover relative z-10 inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-subtle hover:bg-line hover:text-leaf-dark"
           title="View in tree"
           aria-label={`View ${fullName(person)} in tree`}
@@ -393,7 +396,7 @@ function formatPeopleCount(
 }
 
 export function PeoplePage() {
-  const { addPerson, importGedcom } = useAppActions();
+  const { addPerson, importGedcom, createTree, currentTree } = useAppActions();
   const [params, setParams] = useSearchParams();
   const { query, sort, filter } = parsePeopleParams(params);
   const searching = query.trim() !== "";
@@ -433,12 +436,21 @@ export function PeoplePage() {
 
   return (
     <>
-      <title>People - kin</title>
+      <title>{pageTitle("People", currentTree)}</title>
       <div className="border-b border-line bg-page">
         <div className="mx-auto flex max-w-4xl flex-col gap-4 px-4 py-6 sm:px-6 md:flex-row md:items-center md:justify-between">
           <h1 className="text-2xl font-bold tracking-tight text-ink">People</h1>
 
           <div className="-mx-1 flex flex-wrap items-center justify-between max-sm:[&>a]:px-1 max-sm:[&>button]:px-1 max-sm:[&_svg]:hidden sm:-ml-3 md:-mr-3 md:ml-0">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={createTree}
+              title="Create a new independent family tree"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              New tree
+            </Button>
             <Button
               variant="ghost"
               size="sm"
@@ -449,7 +461,7 @@ export function PeoplePage() {
               Import
             </Button>
             <a
-              href={GEDCOM_EXPORT_URL}
+              href={gedcomExportUrl()}
               download
               className={buttonClass("ghost", "sm")}
               title="Export a GEDCOM file for other genealogy apps"
@@ -458,7 +470,7 @@ export function PeoplePage() {
               GEDCOM 5.5.1
             </a>
             <a
-              href={`${GEDCOM_EXPORT_URL}?version=7`}
+              href={gedcomExportUrl("7")}
               download
               className={buttonClass("ghost", "sm")}
               title="Export GEDCOM 7"
@@ -467,7 +479,7 @@ export function PeoplePage() {
               GEDCOM 7
             </a>
             <a
-              href={BACKUP_URL}
+              href={backupUrl()}
               download
               className={buttonClass("ghost", "sm")}
               title="Download the whole database with all photos"

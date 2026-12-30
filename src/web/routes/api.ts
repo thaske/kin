@@ -1,4 +1,12 @@
 import { type Context, Hono } from "hono";
+import {
+  createTree,
+  deleteTree,
+  getCurrentTreeSlug,
+  listTrees,
+  renameTree,
+  treeExists,
+} from "../../db/database";
 import { evidence } from "../../domain/evidence";
 import {
   addFact,
@@ -47,6 +55,7 @@ import {
   saveResearchBrief,
 } from "../../domain/research";
 import { getTreeData } from "../../domain/tree";
+import { DEFAULT_TREE_SLUG } from "../../shared/types";
 import { createBackup } from "../../storage/backup";
 import {
   deleteUpload,
@@ -54,7 +63,7 @@ import {
   saveUpload,
   withAttachments,
 } from "../../storage/uploads";
-import { notifyChange, openEventStream } from "../events";
+import { notifyAllTrees, notifyChange, openEventStream } from "../events";
 import { handleApiError, readBody, readFile } from "../http";
 import {
   addFactSchema,
@@ -73,6 +82,7 @@ import {
   saveResearchBriefSchema,
   selfSchema,
   tagPersonSchema,
+  treeNameSchema,
   updateFactSchema,
   updateNoteSchema,
   updatePartnershipSchema,
@@ -109,11 +119,13 @@ function readPhoto(body: Record<string, unknown>): File | null {
 
 function download(body: BodyInit, type: string, extension: string): Response {
   const today = new Date().toISOString().slice(0, 10);
+  const slug = getCurrentTreeSlug();
+  const prefix = slug === DEFAULT_TREE_SLUG ? "kin" : `kin-${slug}`;
   return new Response(body, {
     headers: {
       "Content-Type": type,
       "Cache-Control": "private, no-store",
-      "Content-Disposition": `attachment; filename="kin-${today}.${extension}"`,
+      "Content-Disposition": `attachment; filename="${prefix}-${today}.${extension}"`,
     },
   });
 }
@@ -407,6 +419,39 @@ function registerDataApi(api: Hono): void {
       "tar.gz",
     ),
   );
+}
+
+export function createTreesApiRoutes(): Hono {
+  const api = new Hono();
+  api.onError(handleApiError);
+
+  api.get("/", (c) => c.json({ trees: listTrees() }));
+
+  api.post("/", async (c) => {
+    const { name } = treeNameSchema.parse(await c.req.json());
+    const tree = createTree(name);
+    notifyAllTrees();
+    return c.json(tree, 201);
+  });
+
+  api.patch("/:slug", async (c) => {
+    const slug = c.req.param("slug");
+    if (!treeExists(slug)) return c.json({ error: "Tree not found" }, 404);
+    const { name } = treeNameSchema.parse(await c.req.json());
+    const tree = renameTree(slug, name);
+    notifyAllTrees();
+    return c.json(tree);
+  });
+
+  api.delete("/:slug", (c) => {
+    const slug = c.req.param("slug");
+    if (!treeExists(slug)) return c.json({ error: "Tree not found" }, 404);
+    deleteTree(slug);
+    notifyAllTrees();
+    return c.json({ ok: true });
+  });
+
+  return api;
 }
 
 export function createApiRoutes(): Hono {

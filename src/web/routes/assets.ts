@@ -1,5 +1,6 @@
 import { join, resolve } from "node:path";
 import { Hono } from "hono";
+import { treeExists, withTree } from "../../db/database";
 import { resolveUploadPath } from "../../storage/uploads";
 
 const CLIENT_DIST_DIR = resolve(import.meta.dir, "../../../dist/client");
@@ -25,16 +26,30 @@ function uploadHeaders(type: string): Record<string, string> {
 export function createAssetsRoutes(): Hono {
   const routes = new Hono();
 
-  routes.get("/uploads/:filename", async (c) => {
+  async function serveUpload(filename: string) {
     let path: string;
     try {
-      path = resolveUploadPath(c.req.param("filename"));
+      path = resolveUploadPath(filename);
     } catch {
-      return c.text("File not found", 404);
+      return null;
     }
     const file = Bun.file(path);
-    if (!(await file.exists())) return c.text("File not found", 404);
+    if (!(await file.exists())) return null;
     return new Response(file, { headers: uploadHeaders(file.type) });
+  }
+
+  routes.get("/uploads/:filename", async (c) => {
+    const response = await serveUpload(c.req.param("filename"));
+    return response ?? c.text("File not found", 404);
+  });
+
+  routes.get("/t/:tree/uploads/:filename", async (c) => {
+    const tree = c.req.param("tree");
+    if (!treeExists(tree)) return c.text("File not found", 404);
+    const response = await withTree(tree, () =>
+      serveUpload(c.req.param("filename")),
+    );
+    return response ?? c.text("File not found", 404);
   });
 
   routes.get("*", async (c) => {

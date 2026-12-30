@@ -22,11 +22,9 @@ import type {
   ResearchBrief,
   ResearchSort,
   TreeData,
+  TreeInfo,
 } from "../shared/types";
-
-/** Plain links: the browser downloads the response. */
-export const BACKUP_URL = "/api/backup";
-export const GEDCOM_EXPORT_URL = "/api/export/gedcom";
+import { apiUrl } from "./lib/trees";
 
 type Ok = { ok: boolean };
 
@@ -156,6 +154,19 @@ function jsonRequest<T>(
 }
 
 export const api = {
+  listTrees: () => request<{ trees: TreeInfo[] }>("/api/trees"),
+
+  createTree: (name: string) =>
+    jsonRequest<TreeInfo>("/api/trees", "POST", { name }),
+
+  renameTree: (slug: string, name: string) =>
+    jsonRequest<TreeInfo>(`/api/trees/${encodeURIComponent(slug)}`, "PATCH", {
+      name,
+    }),
+
+  deleteTree: (slug: string) =>
+    jsonRequest<Ok>(`/api/trees/${encodeURIComponent(slug)}`, "DELETE"),
+
   evidence: (kind: "note" | "brief", id: number) =>
     request<{
       citation: Record<string, string | null> | null;
@@ -167,37 +178,48 @@ export const api = {
         source: string | null;
         updated_by: CreatedBy | null;
       }[];
-    }>(`/api/evidence/${kind}/${id}`),
-  getTree: () => request<TreeData>("/api/tree"),
+    }>(apiUrl(`/api/evidence/${kind}/${id}`)),
+  getTree: () => request<TreeData>(apiUrl("/api/tree")),
 
   listPeople: (query: PeopleQuery & PageQuery, signal?: AbortSignal) =>
     request<Page<PersonSummary> & { everyone: number }>(
-      `/api/people?${toParams(query)}`,
+      apiUrl(`/api/people?${toParams(query)}`),
       { signal },
     ),
 
   getPerson: (key: string | number) =>
-    request<PersonProfile>(`/api/people/${encodeURIComponent(key)}`),
+    request<PersonProfile>(apiUrl(`/api/people/${encodeURIComponent(key)}`)),
 
   createPerson: (data: FormData) =>
-    request<Person>("/api/people", { method: "POST", body: data }),
+    request<Person>(apiUrl("/api/people"), { method: "POST", body: data }),
 
   updatePerson: (id: number, data: FormData) =>
-    request<Person>(`/api/people/${id}`, { method: "PATCH", body: data }),
+    request<Person>(apiUrl(`/api/people/${id}`), {
+      method: "PATCH",
+      body: data,
+    }),
 
   setSelf: (personId: number | null) =>
-    jsonRequest<Ok>("/api/self", "PUT", { person_id: personId }),
+    jsonRequest<Ok>(apiUrl("/api/self"), "PUT", { person_id: personId }),
 
   addRelative: (personId: number, data: RelativeInput) =>
-    jsonRequest<Person>(`/api/people/${personId}/relatives`, "POST", data),
+    jsonRequest<Person>(
+      apiUrl(`/api/people/${personId}/relatives`),
+      "POST",
+      data,
+    ),
 
-  deletePerson: (id: number) => jsonRequest<Ok>(`/api/people/${id}`, "DELETE"),
+  deletePerson: (id: number) =>
+    jsonRequest<Ok>(apiUrl(`/api/people/${id}`), "DELETE"),
 
   removeSibling: (personId: number, siblingId: number) =>
-    jsonRequest<Ok>(`/api/people/${personId}/siblings/${siblingId}`, "DELETE"),
+    jsonRequest<Ok>(
+      apiUrl(`/api/people/${personId}/siblings/${siblingId}`),
+      "DELETE",
+    ),
 
   linkNoteToRelationship: (input: RelationshipNoteInput) =>
-    jsonRequest<Ok>("/api/relationship-notes", "POST", input),
+    jsonRequest<Ok>(apiUrl("/api/relationship-notes"), "POST", input),
 
   changeParentType: (
     childId: number,
@@ -205,16 +227,26 @@ export const api = {
     expected: ParentChildType,
     type: ParentChildType,
   ) =>
-    jsonRequest<Ok>(`/api/people/${childId}/parents/${parentId}`, "PATCH", {
-      expected,
-      type,
-    }),
+    jsonRequest<Ok>(
+      apiUrl(`/api/people/${childId}/parents/${parentId}`),
+      "PATCH",
+      {
+        expected,
+        type,
+      },
+    ),
 
   removeParent: (childId: number, parentId: number) =>
-    jsonRequest<Ok>(`/api/people/${childId}/parents/${parentId}`, "DELETE"),
+    jsonRequest<Ok>(
+      apiUrl(`/api/people/${childId}/parents/${parentId}`),
+      "DELETE",
+    ),
 
   removeChild: (parentId: number, childId: number) =>
-    jsonRequest<Ok>(`/api/people/${parentId}/children/${childId}`, "DELETE"),
+    jsonRequest<Ok>(
+      apiUrl(`/api/people/${parentId}/children/${childId}`),
+      "DELETE",
+    ),
 
   updatePartner: (
     personId: number,
@@ -223,91 +255,103 @@ export const api = {
     next: PartnershipDetails,
   ) =>
     jsonRequest<Partnership>(
-      `/api/people/${personId}/partners/${partnershipId}`,
+      apiUrl(`/api/people/${personId}/partners/${partnershipId}`),
       "PATCH",
       { expected, ...next },
     ),
 
   removePartner: (personId: number, partnershipId: number) =>
     jsonRequest<Ok>(
-      `/api/people/${personId}/partners/${partnershipId}`,
+      apiUrl(`/api/people/${personId}/partners/${partnershipId}`),
       "DELETE",
     ),
 
   addFact: (
     personId: number,
     data: FactInput & { note_ids?: number[]; created_by?: string },
-  ) => jsonRequest<Fact>(`/api/people/${personId}/facts`, "POST", data),
+  ) => jsonRequest<Fact>(apiUrl(`/api/people/${personId}/facts`), "POST", data),
 
   updateFact: (factId: number, data: Partial<FactInput>) =>
-    jsonRequest<Fact>(`/api/facts/${factId}`, "PATCH", data),
+    jsonRequest<Fact>(apiUrl(`/api/facts/${factId}`), "PATCH", data),
 
   deleteFact: (factId: number) =>
-    jsonRequest<Ok>(`/api/facts/${factId}`, "DELETE"),
+    jsonRequest<Ok>(apiUrl(`/api/facts/${factId}`), "DELETE"),
 
   linkFactToNote: (factId: number, noteId: number) =>
-    jsonRequest<Ok>(`/api/facts/${factId}/notes`, "POST", {
+    jsonRequest<Ok>(apiUrl(`/api/facts/${factId}/notes`), "POST", {
       note_id: noteId,
     }),
 
   unlinkFactFromNote: (factId: number, noteId: number) =>
-    jsonRequest<Ok>(`/api/facts/${factId}/notes/${noteId}`, "DELETE"),
+    jsonRequest<Ok>(apiUrl(`/api/facts/${factId}/notes/${noteId}`), "DELETE"),
 
   listNotes: (query: NoteQuery & PageQuery, signal?: AbortSignal) =>
-    request<Page<InboxNote>>(`/api/notes?${toParams(query)}`, { signal }),
+    request<Page<InboxNote>>(apiUrl(`/api/notes?${toParams(query)}`), {
+      signal,
+    }),
 
-  getNote: (id: number) => request<InboxNote>(`/api/notes/${id}`),
+  getNote: (id: number) => request<InboxNote>(apiUrl(`/api/notes/${id}`)),
 
   createNote: (data: FormData) =>
-    request<Note>("/api/notes", { method: "POST", body: data }),
+    request<Note>(apiUrl("/api/notes"), { method: "POST", body: data }),
 
   updateNote: (noteId: number, data: Partial<NoteInput> | FormData) =>
     data instanceof FormData
-      ? request<InboxNote>(`/api/notes/${noteId}`, {
+      ? request<InboxNote>(apiUrl(`/api/notes/${noteId}`), {
           method: "PATCH",
           body: data,
         })
-      : jsonRequest<InboxNote>(`/api/notes/${noteId}`, "PATCH", data),
+      : jsonRequest<InboxNote>(apiUrl(`/api/notes/${noteId}`), "PATCH", data),
 
   deleteAttachment: (noteId: number, attachmentId: number) =>
     jsonRequest<Ok>(
-      `/api/notes/${noteId}/attachments/${attachmentId}`,
+      apiUrl(`/api/notes/${noteId}/attachments/${attachmentId}`),
       "DELETE",
     ),
 
   tagNotePerson: (noteId: number, personId: number) =>
-    jsonRequest<Ok>(`/api/notes/${noteId}/people`, "POST", {
+    jsonRequest<Ok>(apiUrl(`/api/notes/${noteId}/people`), "POST", {
       person_id: personId,
     }),
 
   untagNotePerson: (noteId: number, personId: number) =>
-    jsonRequest<Ok>(`/api/notes/${noteId}/people/${personId}`, "DELETE"),
+    jsonRequest<Ok>(
+      apiUrl(`/api/notes/${noteId}/people/${personId}`),
+      "DELETE",
+    ),
 
   deleteNote: (noteId: number) =>
-    jsonRequest<Ok>(`/api/notes/${noteId}`, "DELETE"),
+    jsonRequest<Ok>(apiUrl(`/api/notes/${noteId}`), "DELETE"),
 
   listResearchBriefs: (
     query: ResearchBriefQuery & PageQuery,
     signal?: AbortSignal,
   ) =>
-    request<Page<ResearchBrief>>(`/api/research-briefs?${toParams(query)}`, {
-      signal,
-    }),
+    request<Page<ResearchBrief>>(
+      apiUrl(`/api/research-briefs?${toParams(query)}`),
+      {
+        signal,
+      },
+    ),
 
   getResearchBrief: (id: number) =>
-    request<ResearchBrief>(`/api/research-briefs/${id}`),
+    request<ResearchBrief>(apiUrl(`/api/research-briefs/${id}`)),
 
   createResearchBrief: (data: ResearchBriefInput) =>
-    jsonRequest<ResearchBrief>("/api/research-briefs", "POST", data),
+    jsonRequest<ResearchBrief>(apiUrl("/api/research-briefs"), "POST", data),
 
   updateResearchBrief: (id: number, data: ResearchBriefInput) =>
-    jsonRequest<ResearchBrief>(`/api/research-briefs/${id}`, "PATCH", data),
+    jsonRequest<ResearchBrief>(
+      apiUrl(`/api/research-briefs/${id}`),
+      "PATCH",
+      data,
+    ),
 
   deleteResearchBrief: (id: number) =>
-    jsonRequest<Ok>(`/api/research-briefs/${id}`, "DELETE"),
+    jsonRequest<Ok>(apiUrl(`/api/research-briefs/${id}`), "DELETE"),
 
   importGedcom: (form: FormData) =>
-    request<GedcomImportResult>("/api/import/gedcom", {
+    request<GedcomImportResult>(apiUrl("/api/import/gedcom"), {
       method: "POST",
       body: form,
     }),

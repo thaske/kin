@@ -194,3 +194,12 @@ export interface GedcomImportResult {
 }
 
 export type RelationKind = "parent" | "child" | "partner" | "sibling";
+
+export const DEFAULT_TREE_SLUG = "default";
+
+export interface TreeInfo {
+  slug: string;
+  name: string;
+  is_default: boolean;
+  person_count: number;
+}

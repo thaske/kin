@@ -21,6 +21,7 @@ import { LoadMore } from "../../components/ui/LoadMore";
 import { AddButton, Input } from "../../components/ui/primitives";
 import { ShowMore } from "../../components/ui/ShowMore";
 import { useLazyItems } from "../../lib/lazyList";
+import { treePath } from "../../lib/trees";
 import { useUndoableRemoval } from "../../lib/useUndoableRemoval";
 import { cn, formatFactType } from "../../lib/utils";
 import { ProfileSection } from "./ProfileSection";
@@ -414,7 +415,7 @@ function ResearchDisclosure({
               <NoteBody text={brief.body} />
               <Link
                 className="mt-2 block text-leaf hover:underline"
-                to={`/archive?tab=research&brief=${brief.id}`}
+                to={treePath(`/archive?tab=research&brief=${brief.id}`)}
               >
                 View research history
               </Link>
@@ -635,7 +636,9 @@ export function ProfileSourcesColumn({
         <div className="flex shrink-0 items-center gap-2">
           {showNotesLink ? (
             <Link
-              to={`/archive?tab=${defaultNotesTab(notes, researchBriefs)}&person=${personId}`}
+              to={treePath(
+                `/archive?tab=${defaultNotesTab(notes, researchBriefs)}&person=${personId}`,
+              )}
               className="inline-flex h-6 items-center gap-0.5 text-xs font-medium text-ink-subtle transition-colors hover:text-ink"
             >
               Archive

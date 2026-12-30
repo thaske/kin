@@ -2,8 +2,9 @@ import { useMutation } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, FileUp } from "lucide-react";
 import { useRef, useState } from "react";
 import type { GedcomImportMode, GedcomImportResult } from "../../shared/types";
-import { api, BACKUP_URL } from "../api";
+import { api } from "../api";
 import { INLINE_ERROR } from "../lib/queryClient";
+import { backupUrl } from "../lib/trees";
 import { cn } from "../lib/utils";
 import { Button, Dialog, ErrorAlert, Field } from "./ui/primitives";
 
@@ -57,19 +58,42 @@ function ImportResultPanel({ result }: { result: GedcomImportResult }) {
 
 export function ImportGedcomDialog({
   open,
+  treeName,
   onClose,
 }: {
   open: boolean;
+  treeName?: string;
   onClose: () => void;
 }) {
   return (
-    <Dialog open={open} onClose={onClose} title="Import GEDCOM">
-      <ImportForm onClose={onClose} />
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={treeName ? `Import into ${treeName}` : "Import GEDCOM"}
+    >
+      <ImportForm treeName={treeName} onClose={onClose} />
     </Dialog>
   );
 }
 
-function ImportForm({ onClose }: { onClose: () => void }) {
+function replaceConfirmMessage(treeName?: string): string {
+  return treeName
+    ? `Replace "${treeName}"? Everyone in this tree, with their facts and notes, will be deleted. This can't be undone.`
+    : "Replace your whole tree? Everyone in it, with their facts and notes, will be deleted. This can't be undone.";
+}
+
+function replaceWarningText(treeName?: string): string {
+  const scope = treeName ? ` in "${treeName}"` : "";
+  return `Clears existing people, relationships, facts, and notes${scope} before importing.`;
+}
+
+function ImportForm({
+  treeName,
+  onClose,
+}: {
+  treeName?: string;
+  onClose: () => void;
+}) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [mode, setMode] = useState<GedcomImportMode>("merge");
@@ -100,9 +124,7 @@ function ImportForm({ onClose }: { onClose: () => void }) {
         if (!file) return;
         if (
           mode === "replace" &&
-          !window.confirm(
-            "Replace your whole tree? Everyone in it, with their facts and notes, will be deleted. This can't be undone.",
-          )
+          !window.confirm(replaceConfirmMessage(treeName))
         )
           return;
         mutation.mutate({ dryRun: false, file });
@@ -165,9 +187,8 @@ function ImportForm({ onClose }: { onClose: () => void }) {
         </div>
         {mode === "replace" ? (
           <p className="mt-1.5 rounded-lg bg-danger-wash px-2.5 py-1.5 text-xs text-danger ring-1 ring-inset ring-danger-line">
-            Clears existing people, relationships, facts, and notes before
-            importing.{" "}
-            <a href={BACKUP_URL} download className="font-semibold underline">
+            {replaceWarningText(treeName)}{" "}
+            <a href={backupUrl()} download className="font-semibold underline">
               Download a backup first
             </a>
           </p>

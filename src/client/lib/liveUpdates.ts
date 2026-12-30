@@ -1,11 +1,14 @@
 import { queryClient } from "./queryClient";
+import { apiUrl, treeSlugFromPath } from "./trees";
 
 const RECONNECT_MS = 1000;
 const BUSY_RETRY_MS = 100;
 
 let source: EventSource | null = null;
+let currentTree = treeSlugFromPath();
 let reconnectTimer: number | undefined;
 let refreshTimer: number | undefined;
+let started = false;
 
 /**
  * Refetches what is on screen. It waits its turn, because restarting a refetch
@@ -28,7 +31,7 @@ function disconnect(): void {
 
 function connect(): void {
   disconnect();
-  source = new EventSource("/api/events");
+  source = new EventSource(apiUrl("/api/events", currentTree));
   // Also catches up on anything missed while disconnected.
   source.onopen = refresh;
   source.addEventListener("change", refresh);
@@ -40,11 +43,20 @@ function connect(): void {
   };
 }
 
+/** Reconnects live updates when the user switches to another tree. */
+export function setLiveUpdatesTree(slug: string): void {
+  if (slug === currentTree) return;
+  currentTree = slug;
+  if (started && !document.hidden) connect();
+}
+
 /**
  * Keeps the page current when an agent or another tab changes the data. Hidden
  * tabs disconnect, as browsers allow only about six connections per server.
  */
 export function startLiveUpdates(): void {
+  started = true;
+  currentTree = treeSlugFromPath();
   const sync = () => (document.hidden ? disconnect() : connect());
   document.addEventListener("visibilitychange", sync);
   sync();

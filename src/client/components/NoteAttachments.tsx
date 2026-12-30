@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { FileText, Trash2 } from "lucide-react";
 import type { Note } from "../../shared/types";
 import { api } from "../api";
+import { uploadUrl } from "../lib/trees";
 import { cn, isImageFile } from "../lib/utils";
 
 function attachmentLabel(name: string): string {
@@ -36,7 +37,7 @@ export function NoteAttachments({
       )}
     >
       {note.attachments.map((file) => {
-        const url = `/uploads/${encodeURIComponent(file.file_path)}`;
+        const url = uploadUrl(file.file_path);
         const label = attachmentLabel(file.original_name);
         const image = isImageFile(file.file_path);
         return (

@@ -16,6 +16,7 @@ import { api } from "../../api";
 import { PARENT_TYPE_OPTIONS } from "../../components/RelationshipTypes";
 import { Dropdown } from "../../components/ui/Dropdown";
 import { AddButton, Avatar, Remarks } from "../../components/ui/primitives";
+import { treePath } from "../../lib/trees";
 import { relinkNotes, useUndoableRemoval } from "../../lib/useUndoableRemoval";
 import { formatLifespan, fullName } from "../../lib/utils";
 import { ProfileSection } from "./ProfileSection";
@@ -70,7 +71,7 @@ function FamilyMemberRow({
   return (
     <div className="group -mx-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-lg px-2 py-1.5 hover:bg-hover">
       <Link
-        to={`/people/${person.slug}`}
+        to={treePath(`/people/${person.slug}`)}
         className="flex items-center gap-2.5 min-w-0 flex-1"
       >
         <Avatar person={person} size="sm" />
