@@ -7,8 +7,8 @@ import {
   Plus,
   Users,
 } from "lucide-react";
-import { Avatar } from "../components/ui/primitives";
-import { cn, formatLifespan, fullName } from "../lib/utils";
+import { Avatar } from "../../components/ui/primitives";
+import { cn, formatLifespan, fullName } from "../../lib/utils";
 import {
   type FamilyBus,
   type LayoutNode,

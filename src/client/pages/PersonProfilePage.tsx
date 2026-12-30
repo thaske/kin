@@ -28,9 +28,9 @@ import {
   LoadError,
 } from "../components/ui/primitives";
 import { ShowMore } from "../components/ui/ShowMore";
+import { describeRelationship } from "../lib/relationship";
+import { buildTreeGraph } from "../lib/treeGraph";
 import { cn, fullName } from "../lib/utils";
-import { describeRelationship } from "../tree/relationship";
-import { buildTreeGraph } from "../tree/state";
 import { ProfileFamilyColumn } from "./profile/ProfileFamilyColumn";
 import { ProfileSourcesColumn } from "./profile/ProfileSourcesColumn";
 import { ProfileTimelineColumn } from "./profile/ProfileTimelineColumn";

@@ -3,9 +3,9 @@ import type {
   PartnershipType,
   TreeData,
   TreePerson,
-} from "../../shared/types";
+} from "../../../shared/types";
+import { buildTreeGraph, pairKey, type TreeGraph } from "../../lib/treeGraph";
 import {
-  buildTreeGraph,
   type ExtraSpouse,
   getChildrenOfGroup,
   getNodeVisibility,
@@ -13,9 +13,7 @@ import {
   getOrderedPartnerIds,
   getSiblingIds,
   getVisibleSpouseIds,
-  pairKey,
   sortByBirth,
-  type TreeGraph,
   type TreeViewState,
 } from "./state";
 
@@ -29,7 +27,12 @@ const BUS_LANE_STEP = 14;
 const BUS_BAND_PADDING = 26;
 
 type NodeRole =
-  "focus" | "parent-left" | "parent-right" | "sibling" | "child" | "spouse";
+  | "focus"
+  | "parent-left"
+  | "parent-right"
+  | "sibling"
+  | "child"
+  | "spouse";
 
 type BranchSide = "left" | "right" | "center";
 

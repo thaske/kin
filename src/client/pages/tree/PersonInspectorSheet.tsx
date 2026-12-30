@@ -14,19 +14,21 @@ import type {
   PersonProfile,
   RelationKind,
   TreeData,
-} from "../../shared/types";
-import { api } from "../api";
-import { AddRelativeDialog } from "../components/AddRelativeDialog";
-import { FactDialog } from "../components/FactDialog";
-import { PersonFormDialog } from "../components/PersonForm";
+} from "../../../shared/types";
+import { api } from "../../api";
+import { AddRelativeDialog } from "../../components/AddRelativeDialog";
+import { FactDialog } from "../../components/FactDialog";
+import { PersonFormDialog } from "../../components/PersonForm";
 import {
   Avatar,
   Button,
   LinkedText,
   LoadError,
   Sheet,
-} from "../components/ui/primitives";
-import { formatLifespan, fullName } from "../lib/utils";
+} from "../../components/ui/primitives";
+import { describeRelationship } from "../../lib/relationship";
+import { buildTreeGraph } from "../../lib/treeGraph";
+import { formatLifespan, fullName } from "../../lib/utils";
 import { InspectorFamily } from "./InspectorFamily";
 import { InspectorGaps, InspectorLife } from "./InspectorSections";
 import {
@@ -35,8 +37,6 @@ import {
   getAliases,
   type ProfileGap,
 } from "./lifeEvents";
-import { describeRelationship } from "./relationship";
-import { buildTreeGraph } from "./state";
 
 const RELATIONS: Array<{ relation: RelationKind; label: string }> = [
   { relation: "parent", label: "Parent" },

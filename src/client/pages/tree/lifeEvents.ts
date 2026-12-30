@@ -1,10 +1,10 @@
-import { ALIAS_TYPES } from "../../shared/peopleSearch";
+import { ALIAS_TYPES } from "../../../shared/peopleSearch";
 import type {
   FactWithNotes,
   PersonProfile,
   RelatedPerson,
-} from "../../shared/types";
-import { ageAtEvent, formatFactType, fullName } from "../lib/utils";
+} from "../../../shared/types";
+import { ageAtEvent, formatFactType, fullName } from "../../lib/utils";
 
 /** One row of the life story shown beside the tree. */
 export interface LifeEvent {

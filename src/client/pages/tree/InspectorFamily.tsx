@@ -1,25 +1,25 @@
 import { useMutation } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { formatDate, parseDateInput } from "../../shared/dates";
+import { formatDate, parseDateInput } from "../../../shared/dates";
 import type {
   ParentChildType,
   PartnershipDetails,
   PartnershipType,
   PersonProfile,
   RelatedPerson,
-} from "../../shared/types";
-import { api } from "../api";
-import { DateInput } from "../components/DateInput";
-import { FormActions } from "../components/FormActions";
+} from "../../../shared/types";
+import { api } from "../../api";
+import { DateInput } from "../../components/DateInput";
+import { FormActions } from "../../components/FormActions";
 import {
   PARENT_TYPE_OPTIONS,
   PARTNERSHIP_DATE_LABELS,
   PARTNERSHIP_TYPE_OPTIONS,
-} from "../components/RelationshipTypes";
-import { Dropdown, type DropdownOption } from "../components/ui/Dropdown";
-import { ErrorAlert, Field } from "../components/ui/primitives";
-import { INLINE_ERROR } from "../lib/queryClient";
-import { changedFields, fullName } from "../lib/utils";
+} from "../../components/RelationshipTypes";
+import { Dropdown, type DropdownOption } from "../../components/ui/Dropdown";
+import { ErrorAlert, Field } from "../../components/ui/primitives";
+import { INLINE_ERROR } from "../../lib/queryClient";
+import { changedFields, fullName } from "../../lib/utils";
 import { Section } from "./InspectorSections";
 
 /** One relative: who they are on the left, what the link is on the right. */

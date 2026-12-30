@@ -1,11 +1,11 @@
 import { Pencil } from "lucide-react";
 import type { ReactNode } from "react";
-import { formatDate } from "../../shared/dates";
-import type { FactWithNotes, PersonProfile } from "../../shared/types";
-import { LoadMore } from "../components/ui/LoadMore";
-import { AddButton, LinkedText } from "../components/ui/primitives";
-import { useLazyItems } from "../lib/lazyList";
-import { cn } from "../lib/utils";
+import { formatDate } from "../../../shared/dates";
+import type { FactWithNotes, PersonProfile } from "../../../shared/types";
+import { LoadMore } from "../../components/ui/LoadMore";
+import { AddButton, LinkedText } from "../../components/ui/primitives";
+import { useLazyItems } from "../../lib/lazyList";
+import { cn } from "../../lib/utils";
 import type { LifeEvent, ProfileGap } from "./lifeEvents";
 
 export function Section({

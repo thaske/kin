@@ -32,30 +32,30 @@ const { app } = await import("./server");
 const { formatDate, parseDateInput, parseGedcomDate } = await import(
   "./shared/dates"
 );
+const { buildTreeGraph } = await import("./client/lib/treeGraph");
 const {
-  buildTreeGraph,
   createInitialTreeViewState,
   pickDefaultFocusId,
   toggleNodeChildren,
   toggleNodeParents,
   toggleNodeSiblings,
   toggleExtraSpouses,
-} = await import("./client/tree/state");
+} = await import("./client/pages/tree/state");
 const { computeTreeLayout, NODE_HEIGHT, NODE_WIDTH } = await import(
-  "./client/tree/layout"
+  "./client/pages/tree/layout"
 );
-const { buildBusPaths } = await import("./client/tree/TreeCanvasNodes");
+const { buildBusPaths } = await import("./client/pages/tree/TreeCanvasNodes");
 const {
   applyPinchZoom,
   applyWheelZoom,
   getConnectorStrokeWidths,
   getVisibleNodes,
   panCardIntoView,
-} = await import("./client/tree/viewport");
+} = await import("./client/pages/tree/viewport");
 const { buildLifeStory, findGaps, getAliases } = await import(
-  "./client/tree/lifeEvents"
+  "./client/pages/tree/lifeEvents"
 );
-const { describeRelationship } = await import("./client/tree/relationship");
+const { describeRelationship } = await import("./client/lib/relationship");
 const { changedFields, formatFactType, initials } = await import(
   "./client/lib/utils"
 );

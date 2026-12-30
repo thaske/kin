@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import type { TreeData } from "../../shared/types";
+import type { TreeData } from "../../../shared/types";
 import {
   createInitialTreeViewState,
   pickDefaultFocusId,

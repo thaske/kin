@@ -14,8 +14,8 @@ import {
   type LayoutNode,
   type ParentSlot,
   type TreeLayout,
-} from "../tree/layout";
-import { PersonInspectorSheet } from "../tree/PersonInspectorSheet";
+} from "./tree/layout";
+import { PersonInspectorSheet } from "./tree/PersonInspectorSheet";
 import {
   getLineageIds,
   type TreeViewState,
@@ -23,20 +23,20 @@ import {
   toggleNodeChildren,
   toggleNodeParents,
   toggleNodeSiblings,
-} from "../tree/state";
+} from "./tree/state";
 import {
   ParentSlotCard,
   TreeEdgesSvg,
   TreePersonCard,
-} from "../tree/TreeCanvasNodes";
+} from "./tree/TreeCanvasNodes";
 import {
   MobileTreeBar,
   TreeControls,
   TreeStatusTray,
-} from "../tree/TreeOverlays";
-import { useTreeCamera } from "../tree/useTreeCamera";
-import { useTreeFocus } from "../tree/useTreeFocus";
-import { getVisibleNodes, type Point } from "../tree/viewport";
+} from "./tree/TreeOverlays";
+import { useTreeCamera } from "./tree/useTreeCamera";
+import { useTreeFocus } from "./tree/useTreeFocus";
+import { getVisibleNodes, type Point } from "./tree/viewport";
 
 const EMPTY_LAYOUT: TreeLayout = {
   nodes: [],

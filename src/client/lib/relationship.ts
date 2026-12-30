@@ -1,5 +1,5 @@
 import type { Gender, Partnership, TreePerson } from "../../shared/types";
-import type { TreeGraph } from "./state";
+import type { TreeGraph } from "./treeGraph";
 
 /** Steps up to the nearest shared ancestor, then down to the relative. */
 interface BloodLine {

@@ -9,8 +9,8 @@ import {
   UserPlus,
 } from "lucide-react";
 import { useState } from "react";
-import { Button } from "../components/ui/primitives";
-import { cn } from "../lib/utils";
+import { Button } from "../../components/ui/primitives";
+import { cn } from "../../lib/utils";
 
 /** Phones get one short row in place of the trays below; a pinch zooms. */
 export function MobileTreeBar({
