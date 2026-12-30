@@ -1,6 +1,6 @@
 {
   "name": "kin",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Family tree builder with MCP",
   "type": "module",
   "scripts": {
