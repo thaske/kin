@@ -4,7 +4,7 @@ import { useState } from "react";
 import { formatDate } from "../../../shared/dates";
 import type { InboxNote, Note, NoteSort } from "../../../shared/types";
 import { api, type NoteQuery } from "../../api";
-import { Evidence } from "../../components/Evidence";
+import { useEvidence } from "../../components/Evidence";
 import { FactDialog } from "../../components/FactDialog";
 import { NoteAttachments } from "../../components/NoteAttachments";
 import { NoteBody } from "../../components/NoteBody";
@@ -115,6 +115,9 @@ function NoteDetailPane({
 }) {
   const source = sourceBeyondTitle(note);
   const added = new Date(`${note.created_at.replace(" ", "T")}Z`);
+  const { historyButton, historyPane, citation } = useEvidence("note", note);
+  if (historyPane) return historyPane;
+
   const actions = (
     <>
       <Button
@@ -128,6 +131,7 @@ function NoteDetailPane({
           Promote<span className="hidden sm:inline"> to Fact</span>
         </span>
       </Button>
+      {historyButton}
       <Button
         variant="ghost"
         size="icon"
@@ -188,7 +192,7 @@ function NoteDetailPane({
         <div className="text-[15px] leading-relaxed text-ink">
           <NoteBody text={note.body} />
         </div>
-        <Evidence kind="note" id={note.id} />
+        {citation}
         <NoteAttachments note={note} editable />
       </div>
     </article>

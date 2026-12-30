@@ -4,7 +4,7 @@ import { useState } from "react";
 import { formatDate } from "../../../shared/dates";
 import type { ResearchBrief, ResearchSort } from "../../../shared/types";
 import { api, type ResearchBriefQuery } from "../../api";
-import { Evidence } from "../../components/Evidence";
+import { useEvidence } from "../../components/Evidence";
 import { FormActions } from "../../components/FormActions";
 import { NoteBody } from "../../components/NoteBody";
 import { NotePreview } from "../../components/NotePreview";
@@ -190,8 +190,12 @@ function ResearchDetailPane({
   deleting: boolean;
 }) {
   const updated = new Date(`${brief.updated_at.replace(" ", "T")}Z`);
+  const { historyButton, historyPane, citation } = useEvidence("brief", brief);
+  if (historyPane) return historyPane;
+
   const actions = (
     <>
+      {historyButton}
       <Button
         variant="ghost"
         size="icon"
@@ -249,7 +253,7 @@ function ResearchDetailPane({
 
         <div className="text-[15px] leading-relaxed text-ink">
           <NoteBody text={brief.body} />
-          <Evidence kind="brief" id={brief.id} />
+          {citation}
         </div>
       </div>
     </article>

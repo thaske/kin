@@ -29,17 +29,27 @@ const INLINE_PARENTS = new Set([
 ]);
 
 function plainText(node: MarkdownNode): string {
-  if (node.type === "break") return " ";
+  if (node.type === "break") return "\n";
   if (node.children)
     return node.children
       .map(plainText)
-      .join(INLINE_PARENTS.has(node.type) ? "" : " ");
+      .join(
+        INLINE_PARENTS.has(node.type)
+          ? ""
+          : node.type === "tableRow"
+            ? " "
+            : "\n",
+      );
   return node.value ?? node.alt ?? "";
+}
+
+export function noteText(body: string): string {
+  return plainText(parser.parse(body));
 }
 
 /** The start of a note as one line of plain text, without Markdown symbols. */
 export function notePreview(body: string): string {
-  return plainText(parser.parse(body.slice(0, PREVIEW_SOURCE_LENGTH)))
+  return noteText(body.slice(0, PREVIEW_SOURCE_LENGTH))
     .replace(/\s+/g, " ")
     .trim();
 }

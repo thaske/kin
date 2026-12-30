@@ -2,7 +2,50 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NoteBody } from "./client/components/NoteBody";
+import { VersionHistory } from "./client/components/VersionHistory";
 import { notePreview } from "./client/lib/notePreview";
+
+test("history compares the current note to its last draft, skipping citation snapshots", () => {
+  const html = renderToStaticMarkup(
+    createElement(VersionHistory, {
+      kind: "note",
+      record: {
+        id: 1,
+        title: "School",
+        body: "She **taught** here.",
+        source: null,
+        created_at: "2026-01-01 12:00:00",
+        created_by: "user",
+        category: null,
+        attachments: [],
+      },
+      history: [
+        {
+          id: 2,
+          title: "Previous citation",
+          body: "Gazette",
+          source: null,
+          recorded: null,
+        },
+        {
+          id: 1,
+          title: "College",
+          body: "She studied here.",
+          source: "Directory",
+          recorded: null,
+        },
+      ],
+      onBack: () => {},
+    }),
+  );
+  expect(
+    html.match(/<del[^>]*>[^<]+/g)?.map((tag) => tag.split(">")[1]),
+  ).toEqual(["College", "studied", "Directory"]);
+  expect(
+    html.match(/<ins[^>]*>[^<]+/g)?.map((tag) => tag.split(">")[1]),
+  ).toEqual(["School", "taught"]);
+  expect(html).toContain("Gazette");
+});
 
 test("NoteBody links local slugs and legacy IDs but not arbitrary routes", () => {
   const html = renderToStaticMarkup(

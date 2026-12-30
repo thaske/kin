@@ -1,21 +1,43 @@
 import { useQuery } from "@tanstack/react-query";
+import { History } from "lucide-react";
+import { useState } from "react";
+import type { Note, ResearchBrief } from "../../shared/types";
 import { api } from "../api";
-import { NoteBody } from "./NoteBody";
+import { Button } from "./ui/primitives";
+import { VersionHistory } from "./VersionHistory";
 
-export function Evidence({ kind, id }: { kind: "note" | "brief"; id: number }) {
+export function useEvidence(
+  kind: "note" | "brief",
+  record: Note | ResearchBrief,
+) {
+  const { id } = record;
+  const [showHistory, setShowHistory] = useState(false);
   const { data, error } = useQuery({
     queryKey: ["evidence", kind, id],
     queryFn: () => api.evidence(kind, id),
   });
-  if (error) return <p role="alert">Could not load record history.</p>;
-  if (!data) return null;
-  const { citation: c, history } = data;
-  const summary = "cursor-pointer font-medium text-ink-muted hover:text-leaf";
-  return (
-    <div className="space-y-4 text-sm leading-relaxed text-ink-soft [overflow-wrap:anywhere] empty:hidden">
-      {c && (
-        <details>
-          <summary className={summary}>Source citation</summary>
+  const c = data?.citation;
+  const history = data?.history ?? [];
+  return {
+    historyButton: history.length > 0 && (
+      <Button
+        variant="ghost"
+        size="icon"
+        title="Version history"
+        aria-label="Version history"
+        onClick={() => setShowHistory(true)}
+      >
+        <History className="h-3.5 w-3.5" />
+      </Button>
+    ),
+    citation: error ? (
+      <p role="alert">Could not load record history.</p>
+    ) : (
+      c && (
+        <details className="text-sm leading-relaxed text-ink-soft [overflow-wrap:anywhere]">
+          <summary className="cursor-pointer font-medium text-ink-muted hover:text-leaf">
+            Source citation
+          </summary>
           <p className="mt-2">
             {[
               c.author,
@@ -41,26 +63,15 @@ export function Evidence({ kind, id }: { kind: "note" | "brief"; id: number }) {
             </a>
           )}
         </details>
-      )}
-      {history.length > 0 && (
-        <details className="mt-5">
-          <summary className={summary}>
-            {kind === "brief" ? "Research history" : "Original records"} (
-            {history.length})
-          </summary>
-          {history.map((entry) => (
-            <details key={entry.id} className="mt-3 pl-3">
-              <summary className={summary}>
-                {entry.title || "Earlier text"} {entry.recorded?.slice(0, 10)}
-              </summary>
-              <div className="mt-2">
-                <NoteBody text={entry.body} />
-                {entry.source && <p className="mt-2">{entry.source}</p>}
-              </div>
-            </details>
-          ))}
-        </details>
-      )}
-    </div>
-  );
+      )
+    ),
+    historyPane: showHistory && history.length > 0 && (
+      <VersionHistory
+        kind={kind}
+        record={record}
+        history={history}
+        onBack={() => setShowHistory(false)}
+      />
+    ),
+  };
 }

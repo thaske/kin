@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   ArrowUpRight,
   ChevronRight,
@@ -16,7 +16,7 @@ import type { FactWithNotes, Note, ResearchBrief } from "../../../shared/types";
 import { api } from "../../api";
 import { NoteAttachments } from "../../components/NoteAttachments";
 import { NoteBody } from "../../components/NoteBody";
-import { NoteCategoryLabel, NoteDetails } from "../../components/NoteDetails";
+import { NoteDetails } from "../../components/NoteDetails";
 import { LoadMore } from "../../components/ui/LoadMore";
 import { AddButton, Input } from "../../components/ui/primitives";
 import { ShowMore } from "../../components/ui/ShowMore";
@@ -111,34 +111,6 @@ function UnlinkButton({
   );
 }
 
-/** The note's type, trading places with the note's actions on hover. */
-function CategoryOrActions({
-  category,
-  children,
-}: {
-  category?: Note["category"];
-  children: ReactNode;
-}) {
-  return (
-    <div className="relative ml-1 flex shrink-0 items-center gap-1">
-      {category ? (
-        <span className="hide-on-hover text-xs leading-5">
-          <NoteCategoryLabel category={category} />
-        </span>
-      ) : null}
-      <div
-        className={cn(
-          "reveal-on-hover -mr-1 flex",
-          category &&
-            "[@media(hover:hover)]:absolute [@media(hover:hover)]:right-0",
-        )}
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
-
 function NoteRowIcon({ category }: { category?: Note["category"] }) {
   const isMemory = category === "memory";
   const Icon = isMemory ? Quote : FileText;
@@ -149,7 +121,8 @@ function NoteRowIcon({ category }: { category?: Note["category"] }) {
       : "text-ink-faint";
   return (
     <Icon
-      aria-hidden="true"
+      aria-label={isMemory ? "Memory" : undefined}
+      aria-hidden={!isMemory}
       className={cn("mt-0.5 h-3.5 w-3.5 shrink-0", color)}
     />
   );
@@ -158,16 +131,22 @@ function NoteRowIcon({ category }: { category?: Note["category"] }) {
 function SourceNote({
   note,
   personId,
-  onEdit,
+  onEditNote,
   action,
-  showMemory = false,
 }: {
-  note: Note;
+  note: Note | FactWithNotes["notes"][number];
   personId?: number;
-  onEdit: () => void;
+  onEditNote: (note: Note) => void;
   action?: ReactNode;
-  showMemory?: boolean;
 }) {
+  // A citation outside the person's notes only includes a title and category.
+  const preview = useQuery({
+    queryKey: ["notes", "detail", note.id],
+    queryFn: () => api.getNote(note.id),
+    enabled: !("body" in note),
+  });
+  const fullNote = "body" in note ? note : preview.data;
+
   return (
     <article className="group py-3.5 first:pt-1">
       <div className="flex items-start justify-between gap-2">
@@ -182,15 +161,17 @@ function SourceNote({
             </Link>
           </h3>
         </div>
-        <CategoryOrActions
-          category={showMemory && note.category === "memory" ? "memory" : null}
-        >
-          <EditNoteButton onEdit={onEdit} />
+        <div className="reveal-on-hover -mr-1 flex shrink-0">
+          {fullNote && <EditNoteButton onEdit={() => onEditNote(fullNote)} />}
           {action}
-        </CategoryOrActions>
+        </div>
       </div>
       <div className="pl-5.5">
-        <NoteContent note={{ ...note, category: null }} />
+        {fullNote ? (
+          <NoteContent note={{ ...fullNote, category: null }} />
+        ) : preview.isError ? (
+          <p className="text-xs text-ink-subtle">Couldn’t load the preview.</p>
+        ) : null}
       </div>
     </article>
   );
@@ -286,33 +267,17 @@ function FactSources({
               key={note.id}
               note={note}
               personId={personId}
-              showMemory
-              onEdit={() => onEditNote(note)}
+              onEditNote={onEditNote}
               action={unlinkButton(note)}
             />
           ))}
           {citedOnly.map((note) => (
-            <div
+            <SourceNote
               key={note.id}
-              className="group flex items-start justify-between gap-2 py-3.5 first:pt-1"
-            >
-              <div className="flex min-w-0 flex-1 items-start gap-2">
-                <NoteRowIcon category={note.category} />
-                <h3 className="min-w-0 flex-1 text-sm font-medium text-ink leading-snug [overflow-wrap:anywhere]">
-                  <Link
-                    to={noteHref(note)}
-                    className="transition-colors hover:text-leaf hover:underline"
-                  >
-                    {noteTitle(note)}
-                  </Link>
-                </h3>
-              </div>
-              <CategoryOrActions
-                category={note.category === "memory" ? "memory" : null}
-              >
-                {unlinkButton(note)}
-              </CategoryOrActions>
-            </div>
+              note={note}
+              onEditNote={onEditNote}
+              action={unlinkButton(note)}
+            />
           ))}
         </div>
       ) : (
@@ -368,7 +333,7 @@ function NoteGroup({
             key={note.id}
             note={note}
             personId={personId}
-            onEdit={() => onEditNote(note)}
+            onEditNote={onEditNote}
           />
         ))}
       </div>

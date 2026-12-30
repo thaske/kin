@@ -422,23 +422,15 @@ export function RecordPeople({
   ids: number[];
   onChange: (ids: number[]) => void;
 }) {
-  const picker = (
-    <PersonPicker
-      value={ids}
-      onChange={onChange}
-      multiple
-      linkToProfile
-      popover
-    />
+  return (
+    <DetailRow title="People">
+      <PersonPicker
+        value={ids}
+        onChange={onChange}
+        multiple
+        linkToProfile
+        popover
+      />
+    </DetailRow>
   );
-  if (ids.length > 4)
-    return (
-      <details>
-        <summary className="cursor-pointer text-sm text-ink-muted hover:text-leaf">
-          {ids.length} people
-        </summary>
-        <div className="mt-2">{picker}</div>
-      </details>
-    );
-  return <DetailRow title="People">{picker}</DetailRow>;
 }

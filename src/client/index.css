@@ -267,18 +267,6 @@
   }
 }
 
-/* The counterpart: gives up its place to a row action where hover exists. */
-@utility hide-on-hover {
-  transition: opacity 150ms;
-
-  @media (hover: hover) {
-    .group:hover &,
-    .group:focus-within & {
-      opacity: 0;
-    }
-  }
-}
-
 @utility btn-depth-primary {
   background-image: linear-gradient(
     to bottom,
