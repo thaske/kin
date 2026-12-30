@@ -348,7 +348,7 @@ function PersonChip({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-2 rounded-full bg-hover pr-2 text-sm font-medium text-ink",
+        "inline-flex items-center gap-2 rounded-full bg-hover pr-2 text-[13px] font-medium text-ink",
         !linkToProfile && "py-1 pl-1",
       )}
     >

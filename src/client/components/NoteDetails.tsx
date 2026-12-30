@@ -11,11 +11,7 @@ const CATEGORY_META: Record<
   memory: { icon: Quote, className: "text-union" },
 };
 
-export function NoteCategoryLabel({
-  category,
-}: {
-  category?: NoteCategory | null;
-}) {
+function NoteCategoryLabel({ category }: { category?: NoteCategory | null }) {
   if (!category) return null;
   const { icon: Icon, className } = CATEGORY_META[category];
   return (

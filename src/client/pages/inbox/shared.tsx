@@ -397,6 +397,38 @@ export function ListToolbar({
   );
 }
 
+/** One key-value row in a record's front matter block. */
+export function FrontMatterRow({
+  label,
+  align = "text",
+  children,
+}: {
+  label: string;
+  align?: "text" | "chips";
+  children: ReactNode;
+}) {
+  return (
+    <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-start gap-x-3">
+      <dt
+        className={cn(
+          "text-[11px] font-medium text-ink-subtle",
+          align === "chips" ? "leading-8" : "leading-5",
+        )}
+      >
+        {label}
+      </dt>
+      <dd
+        className={cn(
+          "min-w-0 text-[13px]",
+          align === "chips" ? "min-h-8" : "leading-5",
+        )}
+      >
+        {children}
+      </dd>
+    </div>
+  );
+}
+
 /** A labelled control: beside its label when there is room, otherwise below it. */
 function DetailRow({
   title,

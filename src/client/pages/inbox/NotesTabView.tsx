@@ -1,6 +1,14 @@
 import { useMutation } from "@tanstack/react-query";
-import { Paperclip, Pencil, Plus, Sparkles, Trash2, Users } from "lucide-react";
-import { useState } from "react";
+import {
+  BookOpen,
+  Bot,
+  Paperclip,
+  Pencil,
+  Plus,
+  Trash2,
+  Users,
+} from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { formatDate } from "../../../shared/dates";
 import type { InboxNote, Note, NoteSort } from "../../../shared/types";
 import { api, type NoteQuery } from "../../api";
@@ -8,9 +16,10 @@ import { useEvidence } from "../../components/Evidence";
 import { FactDialog } from "../../components/FactDialog";
 import { NoteAttachments } from "../../components/NoteAttachments";
 import { NoteBody } from "../../components/NoteBody";
-import { NoteCategoryLabel, SourceText } from "../../components/NoteDetails";
+import { SourceText } from "../../components/NoteDetails";
 import { NoteDialog } from "../../components/NoteDialog";
 import { NotePreview } from "../../components/NotePreview";
+import { PersonPicker } from "../../components/PersonSearch";
 import { LoadMore } from "../../components/ui/LoadMore";
 import { Button } from "../../components/ui/primitives";
 import { type MoreItems, usePagedList } from "../../lib/lazyList";
@@ -23,6 +32,7 @@ import { cn, sourceBeyondTitle } from "../../lib/utils";
 import {
   DetailFallback,
   type DrilldownTransition,
+  FrontMatterRow,
   formatListCount,
   InboxSplitLayout,
   ListState,
@@ -30,7 +40,6 @@ import {
   localDay,
   MobileDetailHeader,
   parseTaggedIds,
-  RecordPeople,
   TimeGroupHeader,
   useSelection,
 } from "./shared";
@@ -94,6 +103,49 @@ function emptyNotesMessage(tab: "memory" | "source", filtered: boolean) {
   return tab === "memory" ? "No memories yet." : "No sources yet.";
 }
 
+function NoteSourceSection({
+  note,
+  citation,
+  source,
+}: {
+  note: InboxNote;
+  citation: ReactNode;
+  source: string | null;
+}) {
+  if (!citation && !source && !note.attachments.length) return null;
+  const hasCitation = Boolean(citation || source);
+  const label = hasCitation ? "Citation" : "Attachments";
+
+  return (
+    <section aria-label={label} className="mt-9 border-t border-line-soft pt-7">
+      <h3 className="mb-3 flex items-center gap-1.5 text-xs font-semibold text-ink-subtle">
+        {hasCitation ? (
+          <BookOpen className="h-3.5 w-3.5 shrink-0 text-status-inbox" />
+        ) : (
+          <Paperclip className="h-3.5 w-3.5 shrink-0 text-ink-faint" />
+        )}
+        <span>{label}</span>
+      </h3>
+      {citation}
+      {source ? (
+        <p
+          className={cn(
+            "text-xs leading-relaxed text-ink-muted [overflow-wrap:anywhere]",
+            citation && "mt-4",
+          )}
+        >
+          <SourceText source={source} />
+        </p>
+      ) : null}
+      <NoteAttachments
+        note={note}
+        editable
+        className={hasCitation ? "mt-5" : "mt-0"}
+      />
+    </section>
+  );
+}
+
 function NoteDetailPane({
   note,
   backLabel,
@@ -120,17 +172,6 @@ function NoteDetailPane({
 
   const actions = (
     <>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={onPromote}
-        disabled={deleting}
-      >
-        <Sparkles className="h-3.5 w-3.5" />
-        <span>
-          Promote<span className="hidden sm:inline"> to Fact</span>
-        </span>
-      </Button>
       {historyButton}
       <Button
         variant="ghost"
@@ -163,37 +204,68 @@ function NoteDetailPane({
         onBack={onBack}
         actions={actions}
       />
-      <div className="lg:border-b lg:border-line lg:pb-4">
-        <div className="flex flex-wrap-reverse items-end justify-between gap-x-6 gap-y-3">
-          <h2 className="min-w-0 flex-1 basis-64 text-xl font-bold tracking-tight text-ink [overflow-wrap:anywhere]">
-            {note.title || `Note #${note.id}`}
-          </h2>
-          <div className="hidden items-center gap-1 lg:flex">{actions}</div>
-        </div>
-        <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-ink-subtle">
-          <NoteCategoryLabel category={note.category} />
-          {note.created_by === "agent" ? <span>Added by agent</span> : null}
-          <time dateTime={added.toISOString()} title={added.toLocaleString()}>
-            Added {formatDate(localDay(added))}
-          </time>
-        </div>
-        {source ? (
-          <p className="mt-1 text-sm text-ink-soft [overflow-wrap:anywhere]">
-            <SourceText source={source} />
-          </p>
-        ) : null}
-      </div>
 
-      <div className="mt-4 space-y-6 lg:-mx-4 lg:mt-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-4 lg:pb-10 lg:pt-4">
-        <RecordPeople
-          ids={parseTaggedIds(note.tagged_person_ids)}
-          onChange={onTagsChange}
-        />
-        <div className="text-[15px] leading-relaxed text-ink">
+      <div className="pb-8 lg:-mx-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-4 lg:pb-12">
+        <header className="border-b border-line-soft pb-5">
+          <div className="flex items-start justify-between gap-4">
+            <h2 className="min-w-0 flex-1 text-[22px] font-bold leading-snug tracking-tight text-ink [overflow-wrap:anywhere]">
+              {note.title || `Note #${note.id}`}
+            </h2>
+            <div className="-mt-0.5 hidden shrink-0 items-center gap-0.5 lg:flex">
+              {actions}
+            </div>
+          </div>
+
+          <dl className="mt-4 space-y-1.5">
+            <FrontMatterRow label="People" align="chips">
+              <PersonPicker
+                value={parseTaggedIds(note.tagged_person_ids)}
+                onChange={onTagsChange}
+                multiple
+                linkToProfile
+                popover
+              />
+            </FrontMatterRow>
+            <FrontMatterRow label="Added">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-ink-soft">
+                <time
+                  dateTime={added.toISOString()}
+                  title={added.toLocaleString()}
+                >
+                  {formatDate(localDay(added))}
+                </time>
+                {note.created_by === "agent" ? (
+                  <span
+                    className="inline-flex items-center gap-1 text-[11px] text-ink-faint"
+                    title="Added by agent"
+                  >
+                    <Bot className="h-3 w-3 shrink-0" />
+                    <span>by agent</span>
+                  </span>
+                ) : null}
+              </div>
+            </FrontMatterRow>
+            <FrontMatterRow label="Facts" align="chips">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="-ml-3 rounded-full"
+                onClick={onPromote}
+                disabled={deleting}
+                title="Add a fact backed by this note"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add fact</span>
+              </Button>
+            </FrontMatterRow>
+          </dl>
+        </header>
+
+        <div className="mt-6 text-[15px] leading-relaxed text-ink">
           <NoteBody text={note.body} />
         </div>
-        {citation}
-        <NoteAttachments note={note} editable />
+
+        <NoteSourceSection note={note} citation={citation} source={source} />
       </div>
     </article>
   );
