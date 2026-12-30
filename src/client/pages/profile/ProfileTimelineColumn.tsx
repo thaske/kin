@@ -1,14 +1,16 @@
 import { Pencil, Trash2 } from "lucide-react";
-import { Fragment, type MouseEvent, type ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { formatDate, isBefore } from "../../../shared/dates";
-import type { FactWithNotes, Person } from "../../../shared/types";
+import { Link } from "react-router-dom";
+import { formatDate } from "../../../shared/dates";
+import type { FactWithNotes, PersonProfile } from "../../../shared/types";
 import { api } from "../../api";
 import { LoadMore } from "../../components/ui/LoadMore";
 import { AddButton, Remarks } from "../../components/ui/primitives";
 import { useLazyItems } from "../../lib/lazyList";
+import { buildLifeStory, type LifeEvent } from "../../lib/lifeEvents";
 import { relinkNotes, useUndoableRemoval } from "../../lib/useUndoableRemoval";
-import { ageAtEvent, cn, formatFactType } from "../../lib/utils";
+import { cn, formatFactType } from "../../lib/utils";
 import { ProfileSection } from "./ProfileSection";
 
 function TimelineDot({ className }: { className: string }) {
@@ -38,23 +40,50 @@ function TimelineDate({
   );
 }
 
-/** Birth or death as recorded on the person rather than as a fact. */
-function TimelineAnchor({
-  title,
-  date,
-  age,
-  dotClass,
+function EventTitle({
+  event,
+  linkClassName,
 }: {
-  title: string;
-  date: string;
-  age: string | null;
-  dotClass: string;
+  event: LifeEvent;
+  linkClassName?: string;
 }) {
+  const { person } = event;
+  return (
+    <span className="block text-sm leading-5 text-ink">
+      <span className={cn(!person && "font-medium")}>{event.title}</span>
+      {person ? (
+        <>
+          {" "}
+          <Link
+            to={`/people/${person.slug}`}
+            className={cn(
+              "font-medium hover:text-leaf hover:underline",
+              linkClassName,
+            )}
+          >
+            {person.name}
+          </Link>
+        </>
+      ) : null}
+    </span>
+  );
+}
+
+function milestoneDotClass(type: string): string {
+  if (type === "birth") return "border-leaf bg-leaf-wash";
+  if (type === "death") return "border-ink-muted bg-line";
+  return "border-line-strong bg-page";
+}
+
+/** Vital anchor or family milestone derived from the person or their relatives. */
+function MilestoneRow({ event }: { event: LifeEvent }) {
   return (
     <li className="relative flex gap-3 pl-7.5 py-1.5">
-      <TimelineDot className={dotClass} />
-      <TimelineDate date={date} age={age} />
-      <p className="text-sm font-medium text-ink">{title}</p>
+      <TimelineDot className={milestoneDotClass(event.type)} />
+      <TimelineDate date={event.date} age={event.age} />
+      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <EventTitle event={event} />
+      </div>
     </li>
   );
 }
@@ -70,6 +99,7 @@ function shorten(value: string): string {
 }
 
 function FactRow({
+  event,
   fact,
   leading,
   selected,
@@ -78,6 +108,7 @@ function FactRow({
   onEdit,
   onDelete,
 }: {
+  event: LifeEvent;
   fact: FactWithNotes;
   leading?: ReactNode;
   selected: boolean;
@@ -87,9 +118,6 @@ function FactRow({
   onDelete: () => void;
 }) {
   const sourceCount = fact.notes.length;
-  // Imported facts often carry the place as their value too.
-  const place =
-    fact.place && !fact.value.includes(fact.place) ? fact.place : null;
   const remarks = [
     sourceCount > 0
       ? `${sourceCount} citation${sourceCount === 1 ? "" : "s"}`
@@ -107,7 +135,7 @@ function FactRow({
     <>
       <div
         className={cn(
-          "flex items-start rounded-lg transition-colors",
+          "relative flex items-start rounded-lg transition-colors",
           selected ? "bg-leaf-wash" : "hover:bg-hover",
         )}
       >
@@ -115,26 +143,36 @@ function FactRow({
           type="button"
           onClick={selectInPlace}
           aria-pressed={selected}
-          className="flex min-w-0 flex-1 gap-3 py-1.5 pl-2.5 text-left cursor-pointer [overflow-wrap:anywhere]"
-        >
+          aria-label={
+            event.person ? `${event.title} ${event.person.name}` : event.title
+          }
+          className="absolute inset-0 cursor-pointer rounded-lg"
+        />
+        <div className="pointer-events-none flex min-w-0 flex-1 gap-3 py-1.5 pl-2.5 [overflow-wrap:anywhere]">
           {leading}
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-medium text-ink">
-              {formatFactType(fact.type)}
-            </span>
-            <span className="block whitespace-pre-line text-sm text-ink-soft">
-              {splitDetails(fact.value)}
-            </span>
-            {place ? (
-              <span className="mt-0.5 block text-xs leading-5 text-ink-muted">
-                {place}
+            <EventTitle
+              event={event}
+              linkClassName="pointer-events-auto relative z-10"
+            />
+            {event.details.map((detail, index) => (
+              <span
+                key={detail}
+                className={cn(
+                  "block whitespace-pre-line",
+                  index === 0
+                    ? "text-sm text-ink-soft"
+                    : "mt-0.5 text-xs leading-5 text-ink-muted",
+                )}
+              >
+                {splitDetails(detail)}
               </span>
-            ) : null}
+            ))}
             <Remarks className="mt-0.5" items={remarks} />
           </span>
-        </button>
+        </div>
 
-        <div className="flex shrink-0 gap-0.5 p-1.5 reveal-on-hover">
+        <div className="relative z-10 flex shrink-0 gap-0.5 p-1.5 reveal-on-hover">
           <button
             type="button"
             onClick={onEdit}
@@ -163,50 +201,15 @@ function FactRow({
   );
 }
 
-/** A fact with the same date already tells it; a differing date still shows. */
-function isTold(facts: FactWithNotes[], type: "birth" | "death", date: string) {
-  return facts.some((fact) => fact.type === type && fact.date === date);
-}
-
-function DeathAnchor({
-  person: { birth_date, death_date },
-  facts,
-}: {
-  person: Person;
-  facts: FactWithNotes[];
-}) {
-  if (!death_date || isTold(facts, "death", death_date)) return null;
-  return (
-    <TimelineAnchor
-      title="Death"
-      date={death_date}
-      age={ageAtEvent(birth_date, death_date)}
-      dotClass="border-ink-muted bg-line"
-    />
-  );
-}
-
-/** A burial or a probate comes after the death, not before it. */
-function findAfterDeath(facts: FactWithNotes[], death: string | null) {
-  if (!death) return [];
-  const first = facts.findIndex(
-    ({ type, date }) =>
-      type === "burial" || (date !== null && isBefore(death, date)),
-  );
-  return first < 0 ? [] : facts.slice(first);
-}
-
 export function ProfileTimelineColumn({
-  person,
-  facts,
+  profile,
   selectedFactId,
   sources,
   onSelectFact,
   onAddFact,
   onEditFact,
 }: {
-  person: Person;
-  facts: FactWithNotes[];
+  profile: PersonProfile;
   selectedFactId: number | null;
   /** The selected fact's sources, shown under it where there is no room beside. */
   sources: ReactNode;
@@ -214,11 +217,11 @@ export function ProfileTimelineColumn({
   onAddFact: () => void;
   onEditFact: (fact: FactWithNotes) => void;
 }) {
+  const { person } = profile;
   const removal = useUndoableRemoval();
-  const datedFacts = facts.filter((fact) => Boolean(fact.date));
-  const undatedFacts = facts.filter((fact) => !fact.date);
-  const dated = useLazyItems(datedFacts);
-  const undated = useLazyItems(undatedFacts);
+  const story = buildLifeStory(profile, { includeAliases: true });
+  const dated = useLazyItems(story.dated);
+  const undated = useLazyItems(story.undated);
 
   const deleteFact = (fact: FactWithNotes) => {
     onSelectFact(null);
@@ -241,14 +244,8 @@ export function ProfileTimelineColumn({
     });
   };
 
-  const deathAnchor = <DeathAnchor person={person} facts={datedFacts} />;
-  const afterDeath = findAfterDeath(datedFacts, person.death_date);
-
-  const hasTimeline =
-    datedFacts.length > 0 ||
-    Boolean(person.birth_date) ||
-    Boolean(person.death_date);
-  const hasUndated = undatedFacts.length > 0;
+  const hasTimeline = story.dated.length > 0;
+  const hasUndated = story.undated.length > 0;
   const addAction = <AddButton label="Add fact" onClick={onAddFact} />;
 
   if (!hasTimeline && !hasUndated) {
@@ -264,19 +261,13 @@ export function ProfileTimelineColumn({
       {hasTimeline ? (
         <ProfileSection title="Timeline" action={addAction}>
           <ol className="relative space-y-2 before:absolute before:left-1.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-line-strong">
-            {person.birth_date &&
-            !isTold(datedFacts, "birth", person.birth_date) ? (
-              <TimelineAnchor
-                title="Birth"
-                date={person.birth_date}
-                age={null}
-                dotClass="border-leaf bg-leaf-wash"
-              />
-            ) : null}
-            {dated.items.map((fact) => (
-              <Fragment key={fact.id}>
-                {fact === afterDeath[0] ? deathAnchor : null}
-                <li className="group relative pl-5">
+            {dated.items.map((event) => {
+              const { fact } = event;
+              if (!fact) {
+                return <MilestoneRow key={event.key} event={event} />;
+              }
+              return (
+                <li key={event.key} className="group relative pl-5">
                   <TimelineDot
                     className={
                       selectedFactId === fact.id
@@ -285,17 +276,9 @@ export function ProfileTimelineColumn({
                     }
                   />
                   <FactRow
+                    event={event}
                     fact={fact}
-                    leading={
-                      <TimelineDate
-                        date={fact.date}
-                        age={
-                          fact.type === "birth" || afterDeath.includes(fact)
-                            ? null
-                            : ageAtEvent(person.birth_date, fact.date)
-                        }
-                      />
-                    }
+                    leading={<TimelineDate date={event.date} age={event.age} />}
                     selected={selectedFactId === fact.id}
                     sources={sources}
                     onSelect={() =>
@@ -305,11 +288,8 @@ export function ProfileTimelineColumn({
                     onDelete={() => deleteFact(fact)}
                   />
                 </li>
-              </Fragment>
-            ))}
-            {!dated.more.hasMore && afterDeath.length === 0
-              ? deathAnchor
-              : null}
+              );
+            })}
           </ol>
           <LoadMore more={dated.more} />
         </ProfileSection>
@@ -321,20 +301,25 @@ export function ProfileTimelineColumn({
           action={hasTimeline ? undefined : addAction}
         >
           <ul className="space-y-1">
-            {undated.items.map((fact) => (
-              <li key={fact.id} className="group -mx-2.5">
-                <FactRow
-                  fact={fact}
-                  selected={selectedFactId === fact.id}
-                  sources={sources}
-                  onSelect={() =>
-                    onSelectFact(selectedFactId === fact.id ? null : fact.id)
-                  }
-                  onEdit={() => onEditFact(fact)}
-                  onDelete={() => deleteFact(fact)}
-                />
-              </li>
-            ))}
+            {undated.items.map((event) => {
+              const { fact } = event;
+              if (!fact) return null;
+              return (
+                <li key={event.key} className="group -mx-2.5">
+                  <FactRow
+                    event={event}
+                    fact={fact}
+                    selected={selectedFactId === fact.id}
+                    sources={sources}
+                    onSelect={() =>
+                      onSelectFact(selectedFactId === fact.id ? null : fact.id)
+                    }
+                    onEdit={() => onEditFact(fact)}
+                    onDelete={() => deleteFact(fact)}
+                  />
+                </li>
+              );
+            })}
           </ul>
           <LoadMore more={undated.more} />
         </ProfileSection>

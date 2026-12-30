@@ -26,17 +26,17 @@ import {
   LoadError,
   Sheet,
 } from "../../components/ui/primitives";
-import { describeRelationship } from "../../lib/relationship";
-import { buildTreeGraph } from "../../lib/treeGraph";
-import { formatLifespan, fullName } from "../../lib/utils";
-import { InspectorFamily } from "./InspectorFamily";
-import { InspectorGaps, InspectorLife } from "./InspectorSections";
 import {
   buildLifeStory,
   findGaps,
   getAliases,
   type ProfileGap,
-} from "./lifeEvents";
+} from "../../lib/lifeEvents";
+import { describeRelationship } from "../../lib/relationship";
+import { buildTreeGraph } from "../../lib/treeGraph";
+import { formatLifespan, fullName } from "../../lib/utils";
+import { InspectorFamily } from "./InspectorFamily";
+import { InspectorGaps, InspectorLife } from "./InspectorSections";
 
 const RELATIONS: Array<{ relation: RelationKind; label: string }> = [
   { relation: "parent", label: "Parent" },

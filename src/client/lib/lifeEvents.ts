@@ -1,18 +1,18 @@
-import { ALIAS_TYPES } from "../../../shared/peopleSearch";
+import { ALIAS_TYPES } from "../../shared/peopleSearch";
 import type {
   FactWithNotes,
   PersonProfile,
   RelatedPerson,
-} from "../../../shared/types";
-import { ageAtEvent, formatFactType, fullName } from "../../lib/utils";
+} from "../../shared/types";
+import { ageAtEvent, formatFactType, fullName } from "./utils";
 
-/** One row of the life story shown beside the tree. */
+/** One row of the life story shown in the inspector and on the profile. */
 export interface LifeEvent {
   key: string;
   type: string;
   title: string;
   /** The relative this event is about; their name follows the title. */
-  person?: { id: number; name: string };
+  person?: { id: number; slug: string; name: string };
   date: string | null;
   age: string | null;
   details: string[];
@@ -75,10 +75,13 @@ function partnerInFact(
 type EventDraft = Omit<LifeEvent, "age">;
 
 function related(person: RelatedPerson): LifeEvent["person"] {
-  return { id: person.id, name: fullName(person) };
+  return { id: person.id, slug: person.slug, name: fullName(person) };
 }
 
-function factAndMarriageEvents(profile: PersonProfile): EventDraft[] {
+function factAndMarriageEvents(
+  profile: PersonProfile,
+  includeAliases: boolean,
+): EventDraft[] {
   const { person, partners } = profile;
   const spouses = partners.filter((p) => p.relation_type !== "partner");
   const toldByFacts = new Set<number>();
@@ -88,7 +91,7 @@ function factAndMarriageEvents(profile: PersonProfile): EventDraft[] {
   };
 
   const events = confirmedFacts(profile)
-    .filter((fact) => !isAlias(fact))
+    .filter((fact) => includeAliases || !isAlias(fact))
     .map((fact): EventDraft => {
       const title = formatFactType(fact.type);
       const spouse =
@@ -148,14 +151,20 @@ function childEvents(children: RelatedPerson[]): EventDraft[] {
     }));
 }
 
-/** Birth and death dates that are set on the person but not told by a fact. */
+/**
+ * Birth and death dates that are set on the person but not already told by a
+ * matching fact. A fact with a differing date still lets the person's date show.
+ */
 function vitalEvents(profile: PersonProfile, told: EventDraft[]): EventDraft[] {
   const { birth_date, death_date } = profile.person;
   return [
     { type: "birth", title: "Birth", date: birth_date },
     { type: "death", title: "Death", date: death_date },
   ]
-    .filter(({ type, date }) => date && !told.some((e) => e.type === type))
+    .filter(
+      ({ type, date }) =>
+        date && !told.some((e) => e.type === type && e.date === date),
+    )
     .map((vital) => ({ ...vital, key: vital.type, details: [] }));
 }
 
@@ -186,12 +195,15 @@ function isAfter(date: string, other: string | null): boolean {
  * without a date come separately, except births and deaths, whose place in the
  * order is known anyway.
  */
-export function buildLifeStory(profile: PersonProfile): {
+export function buildLifeStory(
+  profile: PersonProfile,
+  options?: { includeAliases?: boolean },
+): {
   dated: LifeEvent[];
   undated: LifeEvent[];
 } {
   const { birth_date, death_date } = profile.person;
-  const told = factAndMarriageEvents(profile);
+  const told = factAndMarriageEvents(profile, options?.includeAliases ?? false);
   const events = [
     ...told,
     ...vitalEvents(profile, told),

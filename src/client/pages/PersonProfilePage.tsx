@@ -28,6 +28,7 @@ import {
   LoadError,
 } from "../components/ui/primitives";
 import { ShowMore } from "../components/ui/ShowMore";
+import { getAliases } from "../lib/lifeEvents";
 import { describeRelationship } from "../lib/relationship";
 import { buildTreeGraph } from "../lib/treeGraph";
 import { cn, fullName } from "../lib/utils";
@@ -72,10 +73,12 @@ function ProfileBio({ bio }: { bio: string }) {
 
 function ProfileHero({
   person,
+  aliases,
   onPhotoUpload,
   onEdit,
 }: {
   person: Person;
+  aliases: string[];
   onPhotoUpload: (file: File) => void;
   onEdit: () => void;
 }) {
@@ -127,6 +130,11 @@ function ProfileHero({
                   <span>Died {formatDate(person.death_date)}</span>
                 ) : null}
               </div>
+              {aliases.length > 0 ? (
+                <p className="mt-1 text-xs text-ink-subtle">
+                  Also known as {aliases.join(", ")}
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -278,6 +286,7 @@ function ProfileContent({ profile }: { profile: PersonProfile }) {
     <>
       <ProfileHero
         person={profile.person}
+        aliases={getAliases(profile)}
         onPhotoUpload={(file) => uploadPhotoMutation.mutate(file)}
         onEdit={() => setEditOpen(true)}
       />
@@ -286,8 +295,7 @@ function ProfileContent({ profile }: { profile: PersonProfile }) {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-x-8 gap-y-10 items-start">
           <div className="lg:col-span-4">
             <ProfileTimelineColumn
-              person={profile.person}
-              facts={profile.facts}
+              profile={profile}
               selectedFactId={selectedFactId}
               sources={
                 <ProfileSourcesColumn

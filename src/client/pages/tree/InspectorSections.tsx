@@ -5,8 +5,8 @@ import type { FactWithNotes, PersonProfile } from "../../../shared/types";
 import { LoadMore } from "../../components/ui/LoadMore";
 import { AddButton, LinkedText } from "../../components/ui/primitives";
 import { useLazyItems } from "../../lib/lazyList";
+import type { LifeEvent, ProfileGap } from "../../lib/lifeEvents";
 import { cn } from "../../lib/utils";
-import type { LifeEvent, ProfileGap } from "./lifeEvents";
 
 export function Section({
   title,

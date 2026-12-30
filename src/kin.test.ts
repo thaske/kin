@@ -53,7 +53,7 @@ const {
   panCardIntoView,
 } = await import("./client/pages/tree/viewport");
 const { buildLifeStory, findGaps, getAliases } = await import(
-  "./client/pages/tree/lifeEvents"
+  "./client/lib/lifeEvents"
 );
 const { describeRelationship } = await import("./client/lib/relationship");
 const { changedFields, formatFactType, initials } = await import(
@@ -1818,7 +1818,24 @@ describe("person inspector", () => {
     ]);
     expect(dated[0].date).toBe("1900-06-01");
     expect(dated[2].age).toBe("50");
+    expect(dated[3].person?.slug).toBe("sample");
     expect(titles(undated)).toEqual(["Occupation"]);
+
+    const withAliases = buildLifeStory(
+      profile({
+        person: { birth_date: "1900-06-01" },
+        facts: [
+          fact("birth", "1901 record", { date: "1901" }),
+          fact("aka", "Adele"),
+        ],
+      }),
+      { includeAliases: true },
+    );
+    expect(withAliases.dated.map((e) => `${e.title}:${e.date}`)).toEqual([
+      "Birth:1900-06-01",
+      "Birth:1901",
+    ]);
+    expect(titles(withAliases.undated)).toEqual(["Aka"]);
   });
 
   test("does not guess which marriage a fact is about", () => {
