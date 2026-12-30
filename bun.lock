@@ -5,6 +5,9 @@
     "": {
       "name": "kin",
       "dependencies": {
+        "@fontsource-variable/geist": "^6.0.1",
+        "@fontsource-variable/geist-mono": "^6.0.1",
+        "@fontsource-variable/newsreader": "^6.0.2",
         "@modelcontextprotocol/sdk": "^1.32.3",
         "@tanstack/react-query": "^5.108.10",
         "clsx": "^2.1.1",
@@ -65,6 +68,12 @@
     "@emnapi/runtime": ["@emnapi/runtime@2.0.0-beta.3", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-ayb/PyyLzpwRyFVxeC0uoEHu59QlB1iWGcGsOpXQcaB/Dc+uGfBmNmpCHp3HmTT0t8lSsMmg3j7+tdJW/TlHjQ=="],
 
     "@emnapi/wasi-threads": ["@emnapi/wasi-threads@2.2.0", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-JP7OYH38Q7+pyTAe14raZHLQIK7BDKbdwji+Xi3pcd/6QkJYQH3SX4wu6EplGrGJWRepoNzedfm0G3B9Z4e9Rw=="],
+
+    "@fontsource-variable/geist": ["@fontsource-variable/geist@6.0.1", "", {}, "sha512-4/ativG71vj54y7bqfHT6PvSzTmKAIQSg8h9ESi0PeSIdCzwrlrcGW/H9P3yE9UkJ3V1ef6U5XSqrZyKzYzgYw=="],
+
+    "@fontsource-variable/geist-mono": ["@fontsource-variable/geist-mono@6.0.1", "", {}, "sha512-Co7agl6kVwqt2vxr8w+FNJ00PeGAwctARJOR4zEVJfQwRxIl88ZZ65CmnUhDABkdnWKF3JLh1hLUYXQCiBc8JA=="],
+
+    "@fontsource-variable/newsreader": ["@fontsource-variable/newsreader@6.0.2", "", {}, "sha512-J/tEijqr59CT1pYd9BJm9T4//7VwRXf9xJWiJGX+6UNB4NFwPFhygn+LNa39tUslAWvBQKbL4AELk/3fY1NL5w=="],
 
     "@hono/node-server": ["@hono/node-server@2.2.0", "", { "peerDependencies": { "hono": "^4 || ^5.0.0-0" } }, "sha512-eRiJ2DMgLE5RPSUmU/MApJpXf5TqK3RnGdqXldPExzX/90FdXN4o92r4TDSXowMSEJ6HSNJB6XfBiuiGsqdP4g=="],
 
