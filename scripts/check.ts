@@ -11,7 +11,7 @@ function buildSteps(fix: boolean): Record<string, string[]> {
       : [bin("biome"), "check", "."],
     arch: [bin("depcruise"), "src", "--config", ".dependency-cruiser.cjs"],
     deadcode: [bin("knip")],
-    test: ["bun", "test"],
+    test: ["bun", "test", "./src"],
   };
 }
 
