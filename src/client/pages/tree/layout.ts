@@ -27,12 +27,7 @@ const BUS_LANE_STEP = 14;
 const BUS_BAND_PADDING = 26;
 
 type NodeRole =
-  | "focus"
-  | "parent-left"
-  | "parent-right"
-  | "sibling"
-  | "child"
-  | "spouse";
+  "focus" | "parent-left" | "parent-right" | "sibling" | "child" | "spouse";
 
 type BranchSide = "left" | "right" | "center";
 

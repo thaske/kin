@@ -17,8 +17,8 @@ import {
   applyWheelPan,
   applyWheelZoom,
   type Camera,
-  panCardIntoView,
   type Point,
+  panCardIntoView,
   type ViewportSize,
   zoomAround,
 } from "./viewport";
