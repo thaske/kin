@@ -1,13 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import {
-  BookOpen,
-  Bot,
-  Paperclip,
-  Pencil,
-  Plus,
-  Trash2,
-  Users,
-} from "lucide-react";
+import { Bot, Paperclip, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { formatDate } from "../../../shared/dates";
 import type { InboxNote, Note, NoteSort } from "../../../shared/types";
@@ -103,45 +95,45 @@ function emptyNotesMessage(tab: "memory" | "source", filtered: boolean) {
   return tab === "memory" ? "No memories yet." : "No sources yet.";
 }
 
-function NoteSourceSection({
-  note,
+type DetailTab = "note" | "citation";
+
+const DETAIL_TABS: { value: DetailTab; label: string }[] = [
+  { value: "note", label: "Overview" },
+  { value: "citation", label: "Source" },
+];
+
+function NoteAttachmentsSection({ note }: { note: InboxNote }) {
+  if (!note.attachments.length) return null;
+  return (
+    <section
+      aria-label="Attachments"
+      className="mt-9 border-t border-line-soft pt-7"
+    >
+      <h3 className="mb-3 flex items-center gap-1.5 text-xs font-semibold text-ink-subtle">
+        <Paperclip className="h-3.5 w-3.5 shrink-0 text-ink-faint" />
+        <span>Attachments</span>
+      </h3>
+      <NoteAttachments note={note} editable className="mt-0" />
+    </section>
+  );
+}
+
+function NoteCitationPanel({
   citation,
   source,
 }: {
-  note: InboxNote;
   citation: ReactNode;
   source: string | null;
 }) {
-  if (!citation && !source && !note.attachments.length) return null;
-  const hasCitation = Boolean(citation || source);
-  const label = hasCitation ? "Citation" : "Attachments";
-
   return (
-    <section aria-label={label} className="mt-9 border-t border-line-soft pt-7">
-      <h3 className="mb-3 flex items-center gap-1.5 text-xs font-semibold text-ink-subtle">
-        {hasCitation ? (
-          <BookOpen className="h-3.5 w-3.5 shrink-0 text-status-inbox" />
-        ) : (
-          <Paperclip className="h-3.5 w-3.5 shrink-0 text-ink-faint" />
-        )}
-        <span>{label}</span>
-      </h3>
-      {citation}
-      {source ? (
-        <p
-          className={cn(
-            "text-xs leading-relaxed text-ink-muted [overflow-wrap:anywhere]",
-            citation && "mt-4",
-          )}
-        >
-          <SourceText source={source} />
+    <section aria-label="Source">
+      {citation ? (
+        citation
+      ) : source ? (
+        <p className="text-[13px] leading-relaxed text-ink-soft [overflow-wrap:anywhere]">
+          <SourceText source={source} pills />
         </p>
       ) : null}
-      <NoteAttachments
-        note={note}
-        editable
-        className={hasCitation ? "mt-5" : "mt-0"}
-      />
     </section>
   );
 }
@@ -165,10 +157,18 @@ function NoteDetailPane({
   onDelete: () => void;
   deleting: boolean;
 }) {
+  const [detailTab, setDetailTab] = useState<DetailTab>("note");
   const source = sourceBeyondTitle(note);
   const added = new Date(`${note.created_at.replace(" ", "T")}Z`);
-  const { historyButton, historyPane, citation } = useEvidence("note", note);
+  const { historyButton, historyPane, citation } = useEvidence(
+    "note",
+    note,
+    source,
+  );
   if (historyPane) return historyPane;
+
+  const hasCitation = Boolean(citation || source);
+  const activeTab: DetailTab = hasCitation ? detailTab : "note";
 
   const actions = (
     <>
@@ -206,7 +206,9 @@ function NoteDetailPane({
       />
 
       <div className="pb-8 lg:-mx-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-4 lg:pb-12">
-        <header className="border-b border-line-soft pb-5">
+        <header
+          className={cn("border-b border-line-soft", !hasCitation && "pb-5")}
+        >
           <div className="flex items-start justify-between gap-4">
             <h2 className="min-w-0 flex-1 text-[22px] font-bold leading-snug tracking-tight text-ink [overflow-wrap:anywhere]">
               {note.title || `Note #${note.id}`}
@@ -259,13 +261,41 @@ function NoteDetailPane({
               </Button>
             </FrontMatterRow>
           </dl>
+
+          {hasCitation ? (
+            <div className="-mb-px mt-3 flex items-center gap-5">
+              {DETAIL_TABS.map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  aria-pressed={activeTab === item.value}
+                  onClick={() => setDetailTab(item.value)}
+                  className={cn(
+                    "cursor-pointer whitespace-nowrap border-b-2 py-2.5 text-[13px] font-medium transition-colors",
+                    activeTab === item.value
+                      ? "border-leaf text-leaf-dark"
+                      : "border-transparent text-ink-muted hover:border-line-strong hover:text-ink",
+                  )}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
         </header>
 
-        <div className="mt-6 text-[15px] leading-relaxed text-ink">
-          <NoteBody text={note.body} />
-        </div>
-
-        <NoteSourceSection note={note} citation={citation} source={source} />
+        {activeTab === "note" ? (
+          <>
+            <div className="mt-6 text-[15px] leading-relaxed text-ink">
+              <NoteBody text={note.body} />
+            </div>
+            <NoteAttachmentsSection note={note} />
+          </>
+        ) : (
+          <div className="mt-6">
+            <NoteCitationPanel citation={citation} source={source} />
+          </div>
+        )}
       </div>
     </article>
   );

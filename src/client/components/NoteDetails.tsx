@@ -1,7 +1,7 @@
 import { FileText, type LucideIcon, Quote } from "lucide-react";
 import type { Note, NoteCategory } from "../../shared/types";
 import { cn, noteLabel, sourceBeyondTitle } from "../lib/utils";
-import { LinkedText } from "./ui/primitives";
+import { LinkedText, LinkPill } from "./ui/primitives";
 
 const CATEGORY_META: Record<
   NoteCategory,
@@ -48,8 +48,15 @@ export function NoteDetails({
   );
 }
 
-export function SourceText({ source }: { source: string }) {
+export function SourceText({
+  source,
+  pills = false,
+}: {
+  source: string;
+  pills?: boolean;
+}) {
   if (/^https?:\/\/\S+$/i.test(source)) {
+    if (pills) return <LinkPill url={source} />;
     try {
       return (
         <a
@@ -66,5 +73,5 @@ export function SourceText({ source }: { source: string }) {
       return <span>{source}</span>;
     }
   }
-  return <LinkedText text={source} />;
+  return <LinkedText text={source} variant={pills ? "pill" : "link"} />;
 }

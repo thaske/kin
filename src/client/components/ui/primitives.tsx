@@ -1,4 +1,4 @@
-import { Plus, X } from "lucide-react";
+import { ExternalLink, Globe, Plus, X } from "lucide-react";
 import {
   type ComponentProps,
   type InputHTMLAttributes,
@@ -7,6 +7,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
 } from "react";
 import { isSavingForm } from "../../lib/queryClient";
 import { cn, initials } from "../../lib/utils";
@@ -456,7 +457,73 @@ function trimTrailingPunctuation(raw: string): {
   return { url, trailing: raw.slice(url.length) };
 }
 
-export function LinkedText({ text }: { text: string }) {
+function linkHost(url: string): string | null {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "") || null;
+  } catch {
+    return null;
+  }
+}
+
+export function LinkPill({
+  url,
+  prominent = false,
+}: {
+  url: string;
+  prominent?: boolean;
+}) {
+  const host = linkHost(url);
+  const [failedHost, setFailedHost] = useState<string | null>(null);
+  const showFavicon = Boolean(host && failedHost !== host);
+  const iconSize = prominent ? "h-3.5 w-3.5" : "h-3 w-3";
+
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={url}
+      className={cn(
+        "inline-flex max-w-full items-center rounded-full border font-medium no-underline transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf",
+        prominent
+          ? "gap-1.5 border-leaf/25 bg-leaf-wash px-2.5 py-1 text-xs text-leaf-dark hover:border-leaf/45"
+          : "gap-1 border-line bg-panel px-2 py-px align-baseline text-[11px] leading-[1.35] text-ink-soft hover:border-leaf/40 hover:bg-leaf-wash hover:text-leaf-dark",
+      )}
+    >
+      {showFavicon && host ? (
+        <img
+          src={`https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=32`}
+          alt=""
+          aria-hidden="true"
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setFailedHost(host)}
+          className={cn(iconSize, "shrink-0 rounded-xs")}
+        />
+      ) : (
+        <Globe
+          className={cn("shrink-0", iconSize, !prominent && "text-ink-subtle")}
+        />
+      )}
+      <span className="truncate">{host ?? url}</span>
+      <ExternalLink
+        className={cn(
+          "shrink-0",
+          prominent ? "h-3 w-3 opacity-70" : "h-2.5 w-2.5 opacity-60",
+        )}
+      />
+    </a>
+  );
+}
+
+export function LinkedText({
+  text,
+  variant = "link",
+}: {
+  text: string;
+  variant?: "link" | "pill";
+}) {
   const parts: ReactNode[] = [];
   let lastIndex = 0;
 
@@ -468,15 +535,19 @@ export function LinkedText({ text }: { text: string }) {
     const raw = match[0];
     const { url, trailing } = trimTrailingPunctuation(raw);
     parts.push(
-      <a
-        key={`${start}-${url}`}
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="text-leaf underline decoration-leaf/40 underline-offset-2 hover:text-leaf-dark hover:decoration-leaf-dark [overflow-wrap:anywhere]"
-      >
-        {url}
-      </a>,
+      variant === "pill" ? (
+        <LinkPill key={`${start}-${url}`} url={url} />
+      ) : (
+        <a
+          key={`${start}-${url}`}
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-leaf underline decoration-leaf/40 underline-offset-2 hover:text-leaf-dark hover:decoration-leaf-dark [overflow-wrap:anywhere]"
+        >
+          {url}
+        </a>
+      ),
     );
     if (trailing) parts.push(trailing);
     lastIndex = start + raw.length;
