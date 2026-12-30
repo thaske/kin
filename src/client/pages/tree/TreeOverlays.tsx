@@ -213,7 +213,7 @@ export function TreeControls({
         <button
           type="button"
           onClick={onFit}
-          className="px-2 text-[11px] font-medium text-ink-muted hover:text-ink cursor-pointer tabular-nums"
+          className="w-10 text-center text-[11px] font-medium text-ink-muted hover:text-ink cursor-pointer tabular-nums"
           title="Fit tree to view"
         >
           {Math.round(scale * 100)}%
