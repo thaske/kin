@@ -98,6 +98,7 @@ export interface Note {
   category: NoteCategory | null;
   attachments: Attachment[];
   created_by: CreatedBy;
+  updated_by?: CreatedBy | null;
   created_at: string;
   updated_at?: string | null;
 }
@@ -112,6 +113,7 @@ export interface ResearchBrief {
   id: number;
   title: string;
   body: string;
+  updated_by?: CreatedBy | null;
   updated_at: string;
   tagged_people?: string | null;
   tagged_person_ids?: string | null;

@@ -5,6 +5,7 @@ import { addTimestamps } from "./004-add-timestamps";
 import { addResearchStatus } from "./005-history";
 import { dropUnusedColumns } from "./006-drop-unused-columns";
 import { dropBriefAttachments } from "./007-drop-brief-attachments";
+import { trackEditAuthor } from "./008-track-edit-author";
 
 /**
  * How to change tables that people already have. schema.sql describes a new
@@ -23,6 +24,7 @@ const MIGRATIONS: Array<(db: Database) => void> = [
   addResearchStatus,
   dropUnusedColumns,
   dropBriefAttachments,
+  trackEditAuthor,
 ];
 
 function readVersion(db: Database): number {

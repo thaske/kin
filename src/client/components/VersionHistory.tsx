@@ -1,5 +1,5 @@
 import { diffWords } from "diff";
-import { ChevronLeft } from "lucide-react";
+import { Bot, ChevronLeft, User } from "lucide-react";
 import { useState } from "react";
 import type { Note, ResearchBrief } from "../../shared/types";
 import type { api } from "../api";
@@ -111,13 +111,14 @@ export function VersionHistory({
 }) {
   const [mode, setMode] = useState<"Changes" | "Full text">("Changes");
   const { title, body } = record;
-  const current = {
+  const current: Revision = {
     id: 0,
     title,
     body,
     source: "source" in record ? record.source : null,
     recorded:
       record.updated_at ?? ("created_at" in record ? record.created_at : null),
+    updated_by: record.updated_by ?? null,
   };
   const versions = [current, ...history];
   // Citation snapshots share the timeline, but aren't drafts of the note.
@@ -191,6 +192,21 @@ export function VersionHistory({
                   </time>
                 ) : (
                   "Earlier version"
+                )}
+                {!isCitation(entry) && entry.updated_by && (
+                  <span className="ml-2 inline-flex items-center gap-1 text-[11px] text-ink-subtle @lg:ml-0 @lg:mt-1 @lg:flex">
+                    {entry.updated_by === "agent" ? (
+                      <>
+                        <Bot className="h-3 w-3 shrink-0" />
+                        <span>Agent</span>
+                      </>
+                    ) : (
+                      <>
+                        <User className="h-3 w-3 shrink-0" />
+                        <span>You</span>
+                      </>
+                    )}
+                  </span>
                 )}
               </div>
               <VersionText entry={entry} previous={previous} title={title} />

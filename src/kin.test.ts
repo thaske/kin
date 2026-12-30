@@ -3918,6 +3918,65 @@ describe("MCP server", () => {
     expect(bodies("note", id)).toEqual(kept);
     expect(bodies("brief", brief.id)).toEqual(kept);
   });
+
+  test("revisions record whether the user or an agent wrote each version", async () => {
+    const { call } = await connect();
+    const note = domain.addNote({
+      title: "Census",
+      body: "Draft 1",
+      created_by: "user",
+    });
+    expect(note.updated_by).toBe("user");
+
+    await call("rewrite_note", {
+      note_id: note.id,
+      expected_title: "Census",
+      expected_body: "Draft 1",
+      body: "Draft 2",
+    });
+    expect(domain.getNoteById(note.id)?.updated_by).toBe("agent");
+
+    // Non-text changes keep the current text's author intact.
+    domain.updateNote(note.id, { category: "memory" });
+    expect(domain.getNoteById(note.id)?.updated_by).toBe("agent");
+
+    domain.updateNote(note.id, { body: "Draft 3" });
+    expect(domain.getNoteById(note.id)?.updated_by).toBe("user");
+    expect(
+      domain
+        .evidence("note", note.id)
+        .history.map((e) => [e.body, e.updated_by]),
+    ).toEqual([
+      ["Draft 2", "agent"],
+      ["Draft 1", "user"],
+    ]);
+
+    const brief = domain.saveResearchBrief(
+      { title: "Question", body: "First take" },
+      "agent",
+    );
+    expect(brief.updated_by).toBe("agent");
+    // Status-only updates don't reassign who wrote the text.
+    const archived = domain.saveResearchBrief({
+      brief_id: brief.id,
+      title: "Question",
+      body: "First take",
+      status: "history",
+    });
+    expect(archived.updated_by).toBe("agent");
+
+    const edited = domain.saveResearchBrief({
+      brief_id: brief.id,
+      title: "Question",
+      body: "Second take",
+    });
+    expect(edited.updated_by).toBe("user");
+    expect(
+      domain
+        .evidence("brief", brief.id)
+        .history.map((e) => [e.body, e.updated_by]),
+    ).toEqual([["First take", "agent"]]);
+  });
 });
 
 describe("long lists load in pages", () => {

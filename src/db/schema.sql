@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS notes (
   source TEXT,
   category TEXT CHECK (category IN ('source', 'memory')),
   created_by TEXT NOT NULL DEFAULT 'user' CHECK (created_by IN ('user', 'agent')),
+  updated_by TEXT CHECK (updated_by IN ('user', 'agent')),
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now'))
 );
@@ -71,6 +72,7 @@ CREATE TABLE IF NOT EXISTS research_briefs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL,
   body TEXT NOT NULL,
+  updated_by TEXT CHECK (updated_by IN ('user', 'agent')),
   updated_at TEXT DEFAULT (datetime('now'))
 );
 
@@ -250,6 +252,7 @@ CREATE TABLE IF NOT EXISTS record_history (
   body TEXT NOT NULL,
   source TEXT,
   recorded TEXT,
+  updated_by TEXT CHECK (updated_by IN ('user', 'agent')),
   CHECK ((note_id IS NULL) <> (brief_id IS NULL))
 );
 CREATE INDEX IF NOT EXISTS history_note ON record_history(note_id);

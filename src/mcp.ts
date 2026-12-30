@@ -508,7 +508,7 @@ export function createMcpServer(): McpServer {
       requireNote(note_id);
       const file = await readImportFile(path);
       return withAttachments([file], (files) =>
-        updateNote(note_id, {}, files).attachments.at(-1),
+        updateNote(note_id, {}, files, "agent").attachments.at(-1),
       );
     },
   );
@@ -771,7 +771,7 @@ ${NOTE_STYLE}`,
             "Note changed. Read it again with get_note and reassess.",
           );
         limitNote(body);
-        return summarizeNote(updateNote(note_id, { title, body }));
+        return summarizeNote(updateNote(note_id, { title, body }, [], "agent"));
       })(),
   );
 

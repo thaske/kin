@@ -165,6 +165,7 @@ export const api = {
         recorded: string | null;
         body: string;
         source: string | null;
+        updated_by: CreatedBy | null;
       }[];
     }>(`/api/evidence/${kind}/${id}`),
   getTree: () => request<TreeData>("/api/tree"),

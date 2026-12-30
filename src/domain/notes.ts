@@ -281,10 +281,17 @@ export function addNote(
     const note = db
       .query<
         Note,
-        [string | null, string, string | null, NoteCategory | null, CreatedBy]
+        [
+          string | null,
+          string,
+          string | null,
+          NoteCategory | null,
+          CreatedBy,
+          CreatedBy,
+        ]
       >(
-        `INSERT INTO notes (title, body, source, category, created_by, updated_at)
-         VALUES (?, ?, ?, ?, ?, datetime('now'))
+        `INSERT INTO notes (title, body, source, category, created_by, updated_by, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
          RETURNING *`,
       )
       .get(
@@ -292,6 +299,7 @@ export function addNote(
         body,
         cleanText(input.source),
         noteCategory(input.category),
+        createdBy,
         createdBy,
       );
 
@@ -313,6 +321,7 @@ export function updateNote(
   noteId: number,
   input: UpdateNoteInput,
   files: NewAttachment[] = [],
+  editedBy: CreatedBy = "user",
 ): InboxNote {
   return getDb().transaction(() => {
     const old = requireNote(noteId);
@@ -330,12 +339,20 @@ export function updateNote(
     };
 
     syncNoteCitation(noteId, old.category, next.category, input.citation);
-    recordNoteHistory(noteId, old, next);
+    const textChanged = recordNoteHistory(noteId, old, next);
+    const updatedBy = textChanged ? editedBy : (old.updated_by ?? null);
     getDb()
       .query(
-        `UPDATE notes SET title = ?, body = ?, source = ?, category = ?, updated_at = datetime('now') WHERE id = ?`,
+        `UPDATE notes SET title = ?, body = ?, source = ?, category = ?, updated_by = ?, updated_at = datetime('now') WHERE id = ?`,
       )
-      .run(next.title, next.body, next.source, next.category, noteId);
+      .run(
+        next.title,
+        next.body,
+        next.source,
+        next.category,
+        updatedBy,
+        noteId,
+      );
     insertAttachments(noteId, files);
     return requireNote(noteId);
   })();
@@ -360,7 +377,7 @@ export function extendNote(
   const addition = cleanText(input.append);
   if (addition && !normalizeText(note.body).includes(normalizeText(addition)))
     changes.body = `${note.body}\n\n${addition}`;
-  return updateNote(noteId, changes);
+  return updateNote(noteId, changes, [], "agent");
 }
 
 export function linkNoteToPerson(noteId: number, personId: number): void {
@@ -455,17 +472,19 @@ function recordNoteHistory(
   noteId: number,
   old: Note,
   next: Pick<Note, "title" | "body" | "source">,
-) {
+): boolean {
   if (
     old.title === next.title &&
     old.body === next.body &&
     old.source === next.source
   )
-    return;
+    return false;
   recordHistory("note", noteId, {
     ...old,
     recorded: old.updated_at ?? old.created_at,
+    updated_by: old.updated_by,
   });
+  return true;
 }
 
 const CITATION_FIELDS = [

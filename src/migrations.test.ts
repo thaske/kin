@@ -233,6 +233,43 @@ test("migration 007 drops brief_id from attachments and keeps note attachments",
   expect(result.indexes).not.toContain("idx_attachments_brief");
 });
 
+test("migration 008 tracks edit authors and backfills only unedited notes", () => {
+  expect(start().ok).toBe(true);
+  edit(`
+    DROP TRIGGER IF EXISTS notes_ai;
+    DROP TRIGGER IF EXISTS notes_ad;
+    DROP TRIGGER IF EXISTS notes_au;
+    DROP TRIGGER IF EXISTS briefs_ai;
+    DROP TRIGGER IF EXISTS briefs_ad;
+    DROP TRIGGER IF EXISTS briefs_au;
+    DROP TRIGGER IF EXISTS history_ai;
+    DROP TRIGGER IF EXISTS history_ad;
+    DROP TRIGGER IF EXISTS history_au;
+    ALTER TABLE notes DROP COLUMN updated_by;
+    ALTER TABLE research_briefs DROP COLUMN updated_by;
+    ALTER TABLE record_history DROP COLUMN updated_by;
+    INSERT INTO notes (id, body, created_by) VALUES (1, 'Untouched', 'agent');
+    INSERT INTO notes (id, body, created_by) VALUES (2, 'Edited', 'agent');
+    INSERT INTO record_history (note_id, title, body) VALUES (2, NULL, 'Before');
+    INSERT INTO research_briefs (id, title, body) VALUES (1, 'Q', 'Old brief');
+    PRAGMA user_version = 7;`);
+  const { ok, error, result } = start(`{
+    notes: db.query("SELECT id, created_by, updated_by FROM notes ORDER BY id").all(),
+    briefs: db.query("SELECT id, updated_by FROM research_briefs").all(),
+    history: db.query("SELECT note_id, updated_by FROM record_history").all(),
+  }`);
+  expect(error).toBe("");
+  expect(ok).toBe(true);
+  expect(result).toEqual({
+    notes: [
+      { id: 1, created_by: "agent", updated_by: "agent" },
+      { id: 2, created_by: "agent", updated_by: null },
+    ],
+    briefs: [{ id: 1, updated_by: null }],
+    history: [{ note_id: 2, updated_by: null }],
+  });
+});
+
 test("a failed update leaves the family tree unchanged", () => {
   expect(start().ok).toBe(true);
   // A view the update doesn't know about stops it from dropping the column.

@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { Pencil, Plus, Trash2, Users } from "lucide-react";
+import { Bot, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { useState } from "react";
 import { formatDate } from "../../../shared/dates";
 import type { ResearchBrief, ResearchSort } from "../../../shared/types";
@@ -29,6 +29,7 @@ import { cn } from "../../lib/utils";
 import {
   DetailFallback,
   type DrilldownTransition,
+  FrontMatterRow,
   formatListCount,
   InboxSplitLayout,
   ListState,
@@ -36,7 +37,6 @@ import {
   localDay,
   MobileDetailHeader,
   parseTaggedIds,
-  RecordPeople,
   TimeGroupHeader,
   useSelection,
 } from "./shared";
@@ -227,31 +227,58 @@ function ResearchDetailPane({
         onBack={onBack}
         actions={actions}
       />
-      <div className="lg:border-b lg:border-line lg:pb-4">
-        <div className="flex flex-wrap-reverse items-end justify-between gap-x-6 gap-y-3">
-          <h2 className="min-w-0 flex-1 basis-64 text-xl font-bold tracking-tight text-ink [overflow-wrap:anywhere]">
-            {brief.title}
-          </h2>
-          <div className="hidden items-center gap-1 lg:flex">{actions}</div>
-        </div>
-        <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-ink-subtle">
-          {brief.status === "history" ? "Research history" : "Open question"}
-          <time
-            dateTime={updated.toISOString()}
-            title={updated.toLocaleString()}
-          >
-            Updated {formatDate(localDay(updated))}
-          </time>
-        </div>
-      </div>
 
-      <div className="mt-4 space-y-6 lg:-mx-4 lg:mt-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-4 lg:pb-10 lg:pt-4">
-        <RecordPeople
-          ids={parseTaggedIds(brief.tagged_person_ids)}
-          onChange={onTagsChange}
-        />
+      <div className="pb-8 lg:-mx-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-4 lg:pb-12">
+        <header className="border-b border-line-soft pb-5">
+          <div className="flex items-start justify-between gap-4">
+            <h2 className="min-w-0 flex-1 text-[22px] font-bold leading-snug tracking-tight text-ink [overflow-wrap:anywhere]">
+              {brief.title}
+            </h2>
+            <div className="-mt-0.5 hidden shrink-0 items-center gap-0.5 lg:flex">
+              {actions}
+            </div>
+          </div>
 
-        <div className="text-[15px] leading-relaxed text-ink">
+          <dl className="mt-4 space-y-1.5">
+            <FrontMatterRow label="People" align="chips">
+              <PersonPicker
+                value={parseTaggedIds(brief.tagged_person_ids)}
+                onChange={onTagsChange}
+                multiple
+                linkToProfile
+                popover
+              />
+            </FrontMatterRow>
+            <FrontMatterRow label="Status">
+              <span className="text-ink-soft">
+                {brief.status === "history"
+                  ? "Research history"
+                  : "Open question"}
+              </span>
+            </FrontMatterRow>
+            <FrontMatterRow label="Updated">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-ink-soft">
+                <time
+                  dateTime={updated.toISOString()}
+                  title={updated.toLocaleString()}
+                >
+                  {formatDate(localDay(updated))}
+                </time>
+                {brief.updated_by === "agent" ? (
+                  <span
+                    className="inline-flex items-center gap-1 text-[11px] text-ink-faint"
+                    title="Updated by agent"
+                  >
+                    <Bot className="h-3 w-3 shrink-0" />
+                    <span>by agent</span>
+                  </span>
+                ) : null}
+              </div>
+            </FrontMatterRow>
+          </dl>
+        </header>
+
+        <div className="mt-6 text-[15px] leading-relaxed text-ink">
           <NoteBody text={brief.body} />
           {citation}
         </div>

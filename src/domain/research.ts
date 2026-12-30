@@ -162,6 +162,31 @@ export interface SaveResearchBriefInput {
   person_ids?: number[];
 }
 
+function updateExistingBrief(
+  briefId: number,
+  title: string,
+  body: string,
+  savedBy: CreatedBy,
+): ResearchBrief {
+  const previous = requireResearchBrief(briefId);
+  const textChanged = previous.title !== title || previous.body !== body;
+  if (textChanged) {
+    recordHistory("brief", previous.id, {
+      title: previous.title,
+      body: previous.body,
+      recorded: previous.updated_at,
+      updated_by: previous.updated_by,
+    });
+  }
+  const updatedBy = textChanged ? savedBy : (previous.updated_by ?? null);
+  getDb()
+    .query(
+      `UPDATE research_briefs SET title = ?, body = ?, updated_by = ?, updated_at = datetime('now') WHERE id = ?`,
+    )
+    .run(title, body, updatedBy, briefId);
+  return previous;
+}
+
 /** Creates a new research brief or replaces an existing one in place. */
 export function saveResearchBrief(
   input: SaveResearchBriefInput,
@@ -175,26 +200,16 @@ export function saveResearchBrief(
     let briefId: number;
     let before: ResearchBrief | null = null;
     if (input.brief_id !== undefined) {
-      const previous = requireResearchBrief(input.brief_id);
-      before = previous;
-      if (previous.title !== title || previous.body !== body)
-        recordHistory("brief", previous.id, {
-          title: previous.title,
-          body: previous.body,
-          recorded: previous.updated_at,
-        });
-      db.query(
-        `UPDATE research_briefs SET title = ?, body = ?, updated_at = datetime('now') WHERE id = ?`,
-      ).run(title, body, input.brief_id);
+      before = updateExistingBrief(input.brief_id, title, body, savedBy);
       briefId = input.brief_id;
     } else {
       const found = matchingBrief(title, body, input.person_ids);
       if (found) return found;
       const inserted = db
-        .query<{ id: number }, [string, string]>(
-          `INSERT INTO research_briefs (title, body) VALUES (?, ?) RETURNING id`,
+        .query<{ id: number }, [string, string, CreatedBy]>(
+          `INSERT INTO research_briefs (title, body, updated_by) VALUES (?, ?, ?) RETURNING id`,
         )
-        .get(title, body);
+        .get(title, body, savedBy);
       if (!inserted) throw new Error("Failed to create research brief.");
       briefId = inserted.id;
     }

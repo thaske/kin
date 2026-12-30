@@ -16,6 +16,7 @@ test("history compares the current note to its last draft, skipping citation sna
         source: null,
         created_at: "2026-01-01 12:00:00",
         created_by: "user",
+        updated_by: "agent",
         category: null,
         attachments: [],
       },
@@ -26,6 +27,7 @@ test("history compares the current note to its last draft, skipping citation sna
           body: "Gazette",
           source: null,
           recorded: null,
+          updated_by: null,
         },
         {
           id: 1,
@@ -33,6 +35,7 @@ test("history compares the current note to its last draft, skipping citation sna
           body: "She studied here.",
           source: "Directory",
           recorded: null,
+          updated_by: "user",
         },
       ],
       onBack: () => {},
@@ -44,6 +47,8 @@ test("history compares the current note to its last draft, skipping citation sna
   expect(
     html.match(/<ins[^>]*>[^<]+/g)?.map((tag) => tag.split(">")[1]),
   ).toEqual(["School", "taught"]);
+  expect(html).toContain(">Agent<");
+  expect(html).toContain(">You<");
   expect(html).toContain("Gazette");
 });
 

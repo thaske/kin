@@ -1,4 +1,5 @@
 import { getDb } from "../db/database";
+import type { CreatedBy } from "../shared/types";
 
 interface Citation {
   title: string;
@@ -17,6 +18,7 @@ interface Revision {
   body: string;
   source: string | null;
   recorded: string | null;
+  updated_by: CreatedBy | null;
 }
 
 export function cite(noteId: number, citation: Citation) {
@@ -53,12 +55,20 @@ export function recordHistory(
     body: string;
     source?: string | null;
     recorded?: string | null;
+    updated_by?: CreatedBy | null;
   },
 ) {
   const db = getDb();
   db.query(
-    `INSERT INTO record_history(${kind}_id,title,body,source,recorded) VALUES(?,?,?,?,COALESCE(?,datetime('now')))`,
-  ).run(id, old.title, old.body, old.source ?? null, old.recorded ?? null);
+    `INSERT INTO record_history(${kind}_id,title,body,source,recorded,updated_by) VALUES(?,?,?,?,COALESCE(?,datetime('now')),?)`,
+  ).run(
+    id,
+    old.title,
+    old.body,
+    old.source ?? null,
+    old.recorded ?? null,
+    old.updated_by ?? null,
+  );
   db.query(
     `DELETE FROM record_history WHERE ${kind}_id=?1 AND id NOT IN
      (SELECT id FROM record_history WHERE ${kind}_id=?1 ORDER BY id DESC LIMIT ?2)`,
@@ -77,7 +87,7 @@ export function evidence(kind: "note" | "brief", id: number) {
       : null;
   const history = db
     .query<Revision, [number]>(
-      `SELECT id,title,body,source,recorded FROM record_history WHERE ${kind}_id=? ORDER BY recorded DESC,id DESC`,
+      `SELECT id,title,body,source,recorded,updated_by FROM record_history WHERE ${kind}_id=? ORDER BY recorded DESC,id DESC`,
     )
     .all(id);
   return { citation, history };

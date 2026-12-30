@@ -3,7 +3,6 @@ import { ArrowUpDown, ChevronLeft, ListFilter, Search } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { isNotFound } from "../../api";
-import { PersonPicker } from "../../components/PersonSearch";
 import { Dropdown } from "../../components/ui/Dropdown";
 import { Input, LoadError } from "../../components/ui/primitives";
 import { cn } from "../../lib/utils";
@@ -426,43 +425,5 @@ export function FrontMatterRow({
         {children}
       </dd>
     </div>
-  );
-}
-
-/** A labelled control: beside its label when there is room, otherwise below it. */
-function DetailRow({
-  title,
-  children,
-}: {
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="xl:grid xl:grid-cols-[8.5rem_minmax(0,1fr)]">
-      <h3 className="text-sm font-semibold leading-9 text-ink">{title}</h3>
-      <div className="flex min-h-9 flex-col items-start justify-center">
-        {children}
-      </div>
-    </section>
-  );
-}
-
-export function RecordPeople({
-  ids,
-  onChange,
-}: {
-  ids: number[];
-  onChange: (ids: number[]) => void;
-}) {
-  return (
-    <DetailRow title="People">
-      <PersonPicker
-        value={ids}
-        onChange={onChange}
-        multiple
-        linkToProfile
-        popover
-      />
-    </DetailRow>
   );
 }
