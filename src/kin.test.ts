@@ -3781,12 +3781,69 @@ describe("MCP server", () => {
     expect(domain.listResearchBriefsForPerson(one)).toHaveLength(8);
   });
 
-  test("agents tag sources and keep notes to one page", async () => {
+  test("rewriting a note preserves evidence and rejects stale edits", async () => {
+    const { call, fail } = await connect();
+    const person = domain.createPerson({ first_name: "Tilla" });
+    const note = domain.addNote({
+      title: "Register",
+      body: "Tilla, weaver",
+      category: "source",
+      source: "Loomwick",
+      citation: { title: "Trade register" },
+      person_ids: [person.id],
+    });
+    const edit = {
+      note_id: note.id,
+      expected_title: note.title,
+      expected_body: note.body,
+      title: "Tilla’s occupation",
+      body: "The Loomwick register lists Tilla as a weaver.",
+    };
+    await fail("rewrite_note", { ...edit, expected_title: null });
+    await fail("rewrite_note", { ...edit, expected_body: "Tilla" });
+    await fail("rewrite_note", { ...edit, body: " " });
+    await fail("rewrite_note", { ...edit, body: "x".repeat(12_001) });
+    await call("rewrite_note", edit);
+    await fail("rewrite_note", edit);
+    expect(await call("get_note", { note_id: note.id })).toMatchObject({
+      title: edit.title,
+      body: edit.body,
+      category: "source",
+      source: note.source,
+      citation: { title: "Trade register" },
+      tagged_people: "Tilla",
+      earlier_versions: 1,
+    });
+    expect(
+      await call("get_note", { note_id: note.id, revision: 1 }),
+    ).toMatchObject({
+      revision: { title: note.title },
+      body: note.body,
+    });
+  });
+
+  test("untagged sources stay searchable without appearing on a profile", async () => {
+    const { call } = await connect();
+    const person = domain.createPerson({ first_name: "Marlow" });
+    const { id } = await call("add_note", {
+      category: "source",
+      body: "The Millbrook directory lists M. Marlow as a printer.",
+      citation: { title: "Millbrook directory" },
+    });
+    const search = { query: "Millbrook", category: "source" };
+    expect((await call("search_notes", search)).notes).toMatchObject([{ id }]);
+    const byPerson = { ...search, person_id: person.id };
+    expect((await call("search_notes", byPerson)).total).toBe(0);
+    await call("link_note", { note_id: id, person_id: person.id });
+    expect((await call("search_notes", byPerson)).total).toBe(1);
+  });
+
+  test("agents keep notes to one page with or without person tags", async () => {
     const { call, fail } = await connect();
     const { id } = domain.createPerson({ first_name: "Tagged" });
     const source = { body: "Tagged in a register", person_ids: [id] };
-    await fail("add_note", { body: source.body });
-    await fail("add_note", { body: source.body, category: "source" });
+    await call("add_note", { body: "An unsigned postcard from Oakfield." });
+    await fail("add_note", { body: "x".repeat(12_001) });
     await call("add_note", { body: "Told by Nan", category: "memory" });
     await fail("add_note", { ...source, body: "x".repeat(12_001) });
     const { id: note_id } = await call("add_note", source);
