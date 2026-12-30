@@ -251,7 +251,6 @@ export function ProfileFamilyColumn({
             <FamilyMemberRow
               key={s.id}
               person={s}
-              relation={s.link_created_by ? "direct link" : "shared parent"}
               onRemove={s.link_created_by ? () => removeSibling(s) : undefined}
             />
           ))}

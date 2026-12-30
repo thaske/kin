@@ -2515,7 +2515,9 @@ describe("relatives", () => {
     const family = render(
       el(ProfileFamilyColumn, { profile, onAddRelative: () => {} }),
     );
-    expect(family).toContain("direct link");
+    expect(family).toContain("Sibling");
+    expect(family).not.toContain("direct link");
+    expect(family).not.toContain("shared parent");
     expect(family).not.toContain("Family register");
     expect(family).not.toContain("No parents named");
     const dialog = (relation: "child" | "sibling") =>
