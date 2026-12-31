@@ -34,6 +34,7 @@ import {
 } from "../../lib/lifeEvents";
 import { describeRelationship } from "../../lib/relationship";
 import { buildTreeGraph } from "../../lib/treeGraph";
+import { treePath } from "../../lib/trees";
 import { formatLifespan, fullName } from "../../lib/utils";
 import { InspectorFamily } from "./InspectorFamily";
 import { InspectorGaps, InspectorLife } from "./InspectorSections";
@@ -206,7 +207,7 @@ function InspectorIdentity({
             </p>
           ) : null}
           <Link
-            to={`/people/${person.slug}`}
+            to={treePath(`/people/${person.slug}`)}
             className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-leaf hover:underline"
           >
             Open full profile

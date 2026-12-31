@@ -1,7 +1,14 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { getDb } from "./db/database";
+import {
+  createTree,
+  getDb,
+  getTreeInfo,
+  listTrees,
+  treeExists,
+  withTree,
+} from "./db/database";
 import { evidence } from "./domain/evidence";
 import {
   addFact,
@@ -41,6 +48,7 @@ import {
 } from "./domain/research";
 import { getTreeData } from "./domain/tree";
 import {
+  DEFAULT_TREE_SLUG,
   type InboxNote,
   NOTE_CATEGORIES,
   type RelatedPerson,
@@ -54,6 +62,7 @@ import {
 import { version } from "./version";
 
 const INSTRUCTIONS = `Kin is the user's family tree and genealogy archive.
+- Multiple trees may exist. Use list_trees to see them, select_tree to switch the active tree for this session, or pass tree on any tool call.
 - Start with get_tree: self_id is the user, if they have said who they are.
 - Empty fields are left out of results. Lists show excerpts; read only the full notes or research briefs you need, a few at a time.
 - Search with list_people before adding someone, so nobody is added twice.
@@ -373,6 +382,18 @@ export function createMcpServer(): McpServer {
     { instructions: INSTRUCTIONS },
   );
 
+  let activeTree = DEFAULT_TREE_SLUG;
+
+  function resolveTree(tree?: string): string {
+    const slug = tree?.trim() || activeTree;
+    if (!treeExists(slug)) {
+      throw new Error(
+        `Tree "${slug}" not found. Call list_trees to see available trees.`,
+      );
+    }
+    return slug;
+  }
+
   type ToolResult = {
     content: ToolContent[];
     isError?: boolean;
@@ -396,20 +417,85 @@ export function createMcpServer(): McpServer {
     };
   }
 
-  function registerTypedTool<T extends z.ZodType>(
+  const treeField = z
+    .string()
+    .optional()
+    .describe("Tree slug; omit to use the active tree");
+
+  const registerRaw = server.registerTool.bind(server) as (
+    toolName: string,
+    config: { description: string; inputSchema?: unknown },
+    cb: (args: unknown) => Promise<ToolResult>,
+  ) => void;
+
+  function registerTypedTool<T extends z.AnyZodObject>(
     name: string,
     description: string,
     inputSchema: T,
     fn: (args: z.infer<T>) => unknown,
     toContent?: (data: unknown) => ToolContent[],
   ): void {
-    const register = server.registerTool.bind(server) as (
-      toolName: string,
-      config: { description: string; inputSchema: unknown },
-      cb: (args: z.infer<T>) => Promise<ToolResult>,
-    ) => void;
-    register(name, { description, inputSchema }, toolHandler(fn, toContent));
+    const withTreeParam = inputSchema.extend({ tree: treeField });
+    registerRaw(
+      name,
+      { description, inputSchema: withTreeParam },
+      toolHandler((raw) => {
+        const { tree, ...rest } = raw as z.infer<T> & { tree?: string };
+        const slug = resolveTree(tree);
+        return withTree(slug, () => fn(rest as z.infer<T>));
+      }, toContent),
+    );
   }
+
+  registerRaw(
+    "list_trees",
+    {
+      description:
+        "List all family trees in this Kin instance and show which tree is currently active for this session.",
+    },
+    toolHandler(() => ({
+      active_tree: activeTree,
+      trees: listTrees(),
+    })),
+  );
+
+  registerRaw(
+    "select_tree",
+    {
+      description:
+        "Switch the active family tree for subsequent tool calls in this session.",
+      inputSchema: z.object({
+        tree: z.string().min(1).describe("Tree slug from list_trees"),
+      }),
+    },
+    toolHandler((raw) => {
+      const { tree } = raw as { tree: string };
+      const slug = resolveTree(tree);
+      activeTree = slug;
+      return { active_tree: activeTree, tree: getTreeInfo(slug) };
+    }),
+  );
+
+  registerRaw(
+    "create_tree",
+    {
+      description:
+        "Create a new independent empty family tree. Set select to true to switch this session to it immediately.",
+      inputSchema: z.object({
+        name: z.string().min(1).describe("Display name for the new tree"),
+        select: z
+          .boolean()
+          .optional()
+          .describe("Switch this session to the new tree after creating it"),
+      }),
+    },
+    toolHandler((raw) => {
+      const { name, select } = raw as { name: string; select?: boolean };
+      const created = createTree(name);
+      if (select) activeTree = created.slug;
+      return { active_tree: activeTree, tree: created };
+    }),
+  );
 
   registerTypedTool(
     "search_notes",
@@ -806,13 +892,11 @@ ${NOTE_STYLE}`,
     (content) => content as ToolContent[],
   );
 
-  server.registerTool(
+  registerTypedTool(
     "get_tree",
-    {
-      description:
-        "Get everyone in the tree with all parent-child links and partnerships, and self_id, the person who is the user (left out if unknown). Parent links are biological, links are made by the user, and counts are 0 unless shown.",
-    },
-    toolHandler(() => readTree()),
+    "Get everyone in the tree with all parent-child links and partnerships, and self_id, the person who is the user (left out if unknown). Parent links are biological, links are made by the user, and counts are 0 unless shown.",
+    z.object({}),
+    () => readTree(),
   );
 
   registerTypedTool(
@@ -836,13 +920,11 @@ ${NOTE_STYLE}`,
     ({ updates }) => applyEdits(updates, editRelationship),
   );
 
-  server.registerTool(
+  registerTypedTool(
     "create_backup",
-    {
-      description:
-        "Save a private local archive of Kin's database and uploads before bulk changes. Returns the path and byte count.",
-    },
-    toolHandler(() => savePrivateBackup()),
+    "Save a private local archive of Kin's database and uploads before bulk changes. Returns the path and byte count.",
+    z.object({}),
+    () => savePrivateBackup(),
   );
 
   registerTypedTool(

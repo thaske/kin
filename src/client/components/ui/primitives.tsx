@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { isSavingForm } from "../../lib/queryClient";
+import { uploadUrl } from "../../lib/trees";
 import { cn, initials } from "../../lib/utils";
 import { Toaster } from "../Toaster";
 
@@ -33,8 +34,7 @@ const BUTTON_SIZES: Record<ButtonSize, string> = {
   icon: "h-8 w-8 rounded-lg justify-center",
 };
 
-/** For links that should look like buttons. */
-export function buttonClass(
+function buttonClass(
   variant: ButtonVariant = "outline",
   size: ButtonSize = "md",
   className?: string,
@@ -220,7 +220,7 @@ export function Avatar({
   if (person.photo_path) {
     return (
       <img
-        src={`/uploads/${person.photo_path}`}
+        src={uploadUrl(person.photo_path)}
         alt={`${person.first_name} ${person.last_name ?? ""}`.trim()}
         className={cn(
           "rounded-full object-cover outline-1 -outline-offset-1 outline-black/10 dark:outline-white/15 shrink-0 bg-line-soft",

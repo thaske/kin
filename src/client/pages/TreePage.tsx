@@ -6,6 +6,7 @@ import { api } from "../api";
 import { AddRelativeDialog } from "../components/AddRelativeDialog";
 import { useAppActions } from "../components/AppLayout";
 import { NoteDialog } from "../components/NoteDialog";
+import { pageTitle } from "../components/TreeSwitcher";
 import { Button, LoadError } from "../components/ui/primitives";
 import { toastError } from "../lib/toast";
 import { cn, fullName } from "../lib/utils";
@@ -112,7 +113,7 @@ function EmptyTree() {
 }
 
 export function TreePage() {
-  const { addPerson, revealId, clearReveal } = useAppActions();
+  const { addPerson, currentTree, revealId, clearReveal } = useAppActions();
   const [addNoteOpen, setAddNoteOpen] = useState(false);
   const [addingParent, setAddingParent] = useState<{
     childId: number;
@@ -298,7 +299,7 @@ export function TreePage() {
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden tree-dot-grid">
-      <title>Family Tree - kin</title>
+      <title>{pageTitle("Family Tree", currentTree)}</title>
       <div
         ref={containerRef}
         {...pointerHandlers}

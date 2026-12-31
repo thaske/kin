@@ -1,7 +1,7 @@
 import { lstatSync, realpathSync, statSync } from "node:fs";
 import { unlink, writeFile } from "node:fs/promises";
 import { basename, join, resolve, sep } from "node:path";
-import { ensureDataDirs, UPLOADS_DIR } from "../db/database";
+import { ensureDataDirs, getUploadsDir } from "../db/database";
 import type { Attachment } from "../shared/types";
 
 export const MAX_UPLOAD_BYTES = 300 * 1024 * 1024;
@@ -65,13 +65,14 @@ export async function readImportFile(path: string): Promise<File> {
 }
 
 export function resolveUploadPath(filename: string): string {
+  const uploadsDir = getUploadsDir();
   if (
     !/^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/.test(filename) ||
-    !lstatSync(UPLOADS_DIR).isDirectory()
+    !lstatSync(uploadsDir).isDirectory()
   ) {
     throw new Error("Invalid upload path.");
   }
-  const path = join(UPLOADS_DIR, filename);
+  const path = join(uploadsDir, filename);
   const stat = lstatSync(path, { throwIfNoEntry: false });
   if (stat && !stat.isFile()) throw new Error("Invalid upload file.");
   return path;

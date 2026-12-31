@@ -1,6 +1,9 @@
 import { GitFork, Inbox, Search, Users } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
+import type { TreeInfo } from "../../shared/types";
+import { stripTreePrefix, treePath } from "../lib/trees";
 import { cn } from "../lib/utils";
+import { TreeSwitcher } from "./TreeSwitcher";
 
 const NAV_ITEMS = [
   {
@@ -46,32 +49,52 @@ function SearchButton({
   );
 }
 
-export function FloatingNavPill({
-  onOpenSearch,
-}: {
+interface NavProps {
+  trees: TreeInfo[];
+  activeSlug: string;
   onOpenSearch: () => void;
-}) {
+  onNewTree: () => void;
+  onRenameTree: (tree: TreeInfo) => void;
+}
+
+export function FloatingNavPill({
+  trees,
+  activeSlug,
+  onOpenSearch,
+  onNewTree,
+  onRenameTree,
+}: NavProps) {
   const { pathname } = useLocation();
+  const subPath = stripTreePrefix(pathname);
 
   return (
-    <div className="fixed top-4 z-30 flex items-center gap-1.5 rounded-2xl border border-line-strong/80 bg-float/92 p-1.5 float-depth backdrop-blur-md max-sm:left-1/2 max-sm:-translate-x-1/2 sm:left-4">
-      <Link
-        to="/"
-        aria-label="kin"
-        className="flex shrink-0 items-center gap-1.5 rounded-xl px-2 py-1.5 text-leaf-dark transition-colors hover:bg-hover sm:px-2.5"
-      >
-        <span className="text-lg font-bold leading-none tracking-tight">
-          kin
-        </span>
-      </Link>
+    <div className="fixed top-4 z-30 flex max-w-[calc(100vw-1rem)] items-center gap-1.5 rounded-2xl border border-line-strong/80 bg-float/92 p-1.5 float-depth backdrop-blur-md max-sm:left-1/2 max-sm:-translate-x-1/2 sm:left-4">
+      <div className="flex min-w-0 items-center">
+        <Link
+          to={treePath("/", activeSlug)}
+          aria-label="kin"
+          className="flex shrink-0 items-center gap-1.5 rounded-xl px-2 py-1.5 text-leaf-dark transition-colors hover:bg-hover sm:px-2.5"
+        >
+          <span className="text-lg font-bold leading-none tracking-tight">
+            kin
+          </span>
+        </Link>
+        <TreeSwitcher
+          trees={trees}
+          activeSlug={activeSlug}
+          compact
+          onNewTree={onNewTree}
+          onRenameTree={onRenameTree}
+        />
+      </div>
 
-      <nav aria-label="Primary" className="flex items-center gap-0.5">
+      <nav aria-label="Primary" className="flex shrink-0 items-center gap-0.5">
         {NAV_ITEMS.map(({ to, label, icon: Icon, match }) => {
-          const active = match(pathname);
+          const active = match(subPath);
           return (
             <Link
               key={to}
-              to={to}
+              to={treePath(to, activeSlug)}
               aria-current={active ? "page" : undefined}
               className={cn(
                 "flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors",
@@ -87,39 +110,54 @@ export function FloatingNavPill({
         })}
       </nav>
 
-      <div className="mx-0.5 h-5 w-px bg-line" />
+      <div className="mx-0.5 h-5 w-px shrink-0 bg-line" />
 
       <SearchButton onClick={onOpenSearch} className="rounded-xl" />
     </div>
   );
 }
 
-export function TopNavBar({ onOpenSearch }: { onOpenSearch: () => void }) {
+export function TopNavBar({
+  trees,
+  activeSlug,
+  onOpenSearch,
+  onNewTree,
+  onRenameTree,
+}: NavProps) {
   const { pathname } = useLocation();
+  const subPath = stripTreePrefix(pathname);
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-panel">
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3 sm:gap-5">
-          <Link
-            to="/"
-            className="flex shrink-0 items-center text-leaf-dark hover:opacity-90"
-          >
-            <span className="text-xl font-bold leading-none tracking-tight">
-              kin
-            </span>
-          </Link>
+          <div className="flex min-w-0 items-center">
+            <Link
+              to={treePath("/", activeSlug)}
+              className="flex shrink-0 items-center text-leaf-dark hover:opacity-90"
+            >
+              <span className="text-xl font-bold leading-none tracking-tight">
+                kin
+              </span>
+            </Link>
+            <TreeSwitcher
+              trees={trees}
+              activeSlug={activeSlug}
+              onNewTree={onNewTree}
+              onRenameTree={onRenameTree}
+            />
+          </div>
 
           <nav
             aria-label="Primary"
-            className="flex items-center gap-0.5 sm:gap-1"
+            className="flex shrink-0 items-center gap-0.5 sm:gap-1"
           >
             {NAV_ITEMS.map(({ to, label, icon: Icon, match }) => {
-              const active = match(pathname);
+              const active = match(subPath);
               return (
                 <Link
                   key={to}
-                  to={to}
+                  to={treePath(to, activeSlug)}
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors sm:px-3",

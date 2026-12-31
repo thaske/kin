@@ -12,6 +12,7 @@ import {
 import { Link } from "react-router-dom";
 import type { PersonSummary } from "../../shared/types";
 import { api } from "../api";
+import { treePath } from "../lib/trees";
 import { cn, formatLifespan, fullName, markEdited } from "../lib/utils";
 import { PickerPopover } from "./ui/PickerPopover";
 import { Avatar, Button, Input } from "./ui/primitives";
@@ -354,7 +355,7 @@ function PersonChip({
     >
       {linkToProfile ? (
         <Link
-          to={`/people/${person.slug}`}
+          to={treePath(`/people/${person.slug}`)}
           className="group inline-flex items-center gap-2 rounded-l-full py-1 pl-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf"
         >
           <Avatar person={person} size="sm" className="h-6 w-6" />

@@ -186,3 +186,7 @@ export const importSchema = z.object({
   mode: z.enum(["merge", "replace"]).default("merge"),
   dry_run: z.enum(["true", "false"]).default("false"),
 });
+
+export const treeNameSchema = z.object({
+  name: z.string(),
+});

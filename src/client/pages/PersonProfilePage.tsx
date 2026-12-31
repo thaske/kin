@@ -18,9 +18,11 @@ import type {
 } from "../../shared/types";
 import { api, isNotFound } from "../api";
 import { AddRelativeDialog } from "../components/AddRelativeDialog";
+import { useAppActions } from "../components/AppLayout";
 import { FactDialog } from "../components/FactDialog";
 import { NoteDialog } from "../components/NoteDialog";
 import { PersonFormDialog } from "../components/PersonForm";
+import { pageTitle } from "../components/TreeSwitcher";
 import {
   Avatar,
   Button,
@@ -31,6 +33,7 @@ import { ShowMore } from "../components/ui/ShowMore";
 import { getAliases } from "../lib/lifeEvents";
 import { describeRelationship } from "../lib/relationship";
 import { buildTreeGraph } from "../lib/treeGraph";
+import { treePath } from "../lib/trees";
 import { cn, fullName } from "../lib/utils";
 import { ProfileFamilyColumn } from "./profile/ProfileFamilyColumn";
 import { ProfileSourcesColumn } from "./profile/ProfileSourcesColumn";
@@ -140,7 +143,7 @@ function ProfileHero({
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Link
-              to={`/?focus=${person.id}`}
+              to={treePath(`/?focus=${person.id}`)}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3.5 text-sm font-medium text-leaf-dark hover:bg-leaf-wash transition-colors shadow-2xs"
             >
               <GitFork className="h-4 w-4" />
@@ -186,7 +189,7 @@ function ProfilePlaceholder({
         </h1>
       )}
       <Link
-        to="/people"
+        to={treePath("/people")}
         className="mt-4 inline-block text-sm font-medium text-leaf hover:underline"
       >
         Back to People
@@ -196,6 +199,7 @@ function ProfilePlaceholder({
 }
 
 export function PersonProfilePage() {
+  const { currentTree } = useAppActions();
   const { slug = "" } = useParams();
   const { search, hash } = useLocation();
   const key = /^\d+$/.test(slug) ? Number(slug) : slug;
@@ -214,7 +218,7 @@ export function PersonProfilePage() {
   if (!profile || isNotFound(error)) {
     return (
       <>
-        <title>Person - kin</title>
+        <title>{pageTitle("Person", currentTree)}</title>
         <ProfilePlaceholder
           isLoading={isLoading}
           error={isNotFound(error) ? null : error}
@@ -226,13 +230,16 @@ export function PersonProfilePage() {
 
   if (slug !== profile.person.slug) {
     return (
-      <Navigate replace to={`/people/${profile.person.slug}${search}${hash}`} />
+      <Navigate
+        replace
+        to={treePath(`/people/${profile.person.slug}${search}${hash}`)}
+      />
     );
   }
 
   return (
     <>
-      <title>{`${fullName(profile.person)} - kin`}</title>
+      <title>{pageTitle(fullName(profile.person), currentTree)}</title>
       <ProfileContent key={profile.person.id} profile={profile} />
     </>
   );
@@ -259,7 +266,7 @@ function ProfileContent({ profile }: { profile: PersonProfile }) {
     mutationFn: async () => {
       const page = window.location.pathname;
       await api.deletePerson(profile.person.id);
-      if (window.location.pathname === page) navigate("/people");
+      if (window.location.pathname === page) navigate(treePath("/people"));
     },
   });
 

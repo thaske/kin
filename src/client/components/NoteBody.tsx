@@ -2,6 +2,7 @@ import Markdown, { type Components } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { GFM_OPTIONS } from "../lib/notePreview";
+import { treePrefix } from "../lib/trees";
 
 // Notes quote outside sources, so raw HTML is shown as text, images are never
 // fetched, and links may only go to the web or to Kin's own notes, people and files.
@@ -13,7 +14,7 @@ function allowedUrl(url: string): string | undefined {
   try {
     // The parser percent-encodes slugs such as /people/анна.
     const path = decodeURI(url);
-    return ALLOWED_URL.test(path) ? path : undefined;
+    return ALLOWED_URL.test(path) ? `${treePrefix()}${path}` : undefined;
   } catch {
     return undefined;
   }

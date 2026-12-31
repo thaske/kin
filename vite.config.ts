@@ -51,6 +51,17 @@ export default defineConfig({
         },
       },
       "/uploads": API_URL,
+      "^/t/[^/]+/api": {
+        target: API_URL,
+        configure: (proxy) => {
+          proxy.on("proxyRes", (proxyRes, _req, res) => {
+            proxyRes.on("close", () => {
+              if (!proxyRes.complete) res.destroy();
+            });
+          });
+        },
+      },
+      "^/t/[^/]+/uploads": API_URL,
     },
   },
 });

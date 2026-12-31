@@ -9,11 +9,12 @@ import {
 import { mkdtemp, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
-import { ensureDataDirs, getDb, UPLOADS_DIR } from "../db/database";
+import { ensureDataDirs, getDb, getUploadsDir } from "../db/database";
 import { version } from "../version";
 
 function stageSnapshot(dir: string): void {
   const db = getDb();
+  const uploadsDir = getUploadsDir();
   const uploads = join(dir, "uploads");
   mkdirSync(uploads);
   // Block other Kin writers (including MCP) only while pinning the snapshot.
@@ -21,14 +22,14 @@ function stageSnapshot(dir: string): void {
   using reader = new Database(db.filename, { readonly: true });
   db.transaction(() => {
     reader.query("VACUUM INTO ?").run(join(dir, "family.db"));
-    if (!lstatSync(UPLOADS_DIR).isDirectory())
+    if (!lstatSync(uploadsDir).isDirectory())
       throw new Error("Invalid uploads directory.");
     // Kin never edits uploads in place. Hard links survive later deletions
     // without copying gigabytes or holding the write lock during compression.
     const staged = new Set<string>();
-    for (const entry of readdirSync(UPLOADS_DIR, { withFileTypes: true })) {
+    for (const entry of readdirSync(uploadsDir, { withFileTypes: true })) {
       if (!entry.isFile()) continue;
-      linkSync(join(UPLOADS_DIR, entry.name), join(uploads, entry.name));
+      linkSync(join(uploadsDir, entry.name), join(uploads, entry.name));
       staged.add(entry.name);
     }
     const references = db.query<{ path: string | null }, []>(`
@@ -45,7 +46,7 @@ function stageSnapshot(dir: string): void {
 /** Keep agent backups outside served uploads, with no caller-selected path. */
 export async function savePrivateBackup() {
   ensureDataDirs();
-  const dir = await mkdtemp(join(dirname(UPLOADS_DIR), "kin-backup-"));
+  const dir = await mkdtemp(join(dirname(getUploadsDir()), "kin-backup-"));
   const path = join(dir, "kin.tar.gz");
   try {
     await pipeline(
@@ -65,7 +66,7 @@ export async function createBackup(
   signal?.throwIfAborted();
   ensureDataDirs();
   // Keep staging on the uploads volume so hard links work.
-  const dir = await mkdtemp(join(dirname(UPLOADS_DIR), ".kin-backup-"));
+  const dir = await mkdtemp(join(dirname(getUploadsDir()), ".kin-backup-"));
   const cleanup = () => rm(dir, { recursive: true, force: true });
   try {
     signal?.throwIfAborted();

@@ -4576,3 +4576,182 @@ describe("Archive provenance", () => {
     ]);
   });
 });
+
+describe("multiple family trees", () => {
+  test("creates, renames, isolates data & uploads, exports, and deletes independent trees", async () => {
+    const initial = await (await app.request("/api/trees")).json();
+    expect(initial.trees).toHaveLength(1);
+    expect(initial.trees[0]).toMatchObject({
+      slug: "default",
+      is_default: true,
+    });
+
+    // Create a second independent tree
+    const createdRes = await app.request("/api/trees", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Biological Family" }),
+    });
+    expect(createdRes.status).toBe(201);
+    const bio = await createdRes.json();
+    expect(bio).toMatchObject({
+      slug: "biological-family",
+      name: "Biological Family",
+      is_default: false,
+      person_count: 0,
+    });
+
+    // Add a person with a photo to the default tree and a different person + attachment to the new tree
+    const mainPersonRes = await app.request("/api/people", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ first_name: "MainOnly" }),
+    });
+    expect(mainPersonRes.status).toBe(201);
+
+    const bioForm = new FormData();
+    bioForm.set("first_name", "BioOnly");
+    bioForm.set(
+      "photo",
+      new File([new Uint8Array([137, 80, 78, 71])], "portrait.png", {
+        type: "image/png",
+      }),
+    );
+    const bioPersonRes = await app.request(`/t/${bio.slug}/api/people`, {
+      method: "POST",
+      body: bioForm,
+    });
+    expect(bioPersonRes.status).toBe(201);
+    const bioPerson = await bioPersonRes.json();
+    expect(bioPerson.photo_path).toBeTruthy();
+
+    // Verify isolation of people and uploads across trees
+    const mainTree = await (await app.request("/api/tree")).json();
+    const bioTree = await (await app.request(`/t/${bio.slug}/api/tree`)).json();
+    expect(
+      mainTree.people.map((p: { first_name: string }) => p.first_name),
+    ).toContain("MainOnly");
+    expect(
+      mainTree.people.map((p: { first_name: string }) => p.first_name),
+    ).not.toContain("BioOnly");
+    expect(
+      bioTree.people.map((p: { first_name: string }) => p.first_name),
+    ).toEqual(["BioOnly"]);
+
+    // Upload is served under the tree's own path and NOT under the default tree
+    expect(
+      (await app.request(`/t/${bio.slug}/uploads/${bioPerson.photo_path}`))
+        .status,
+    ).toBe(200);
+    expect((await app.request(`/uploads/${bioPerson.photo_path}`)).status).toBe(
+      404,
+    );
+
+    // GEDCOM export is scoped to the tree and includes its slug in the filename
+    const gedcomRes = await app.request(`/t/${bio.slug}/api/export/gedcom`);
+    expect(gedcomRes.status).toBe(200);
+    expect(gedcomRes.headers.get("Content-Disposition")).toContain(
+      `kin-${bio.slug}-`,
+    );
+    const gedcomText = await gedcomRes.text();
+    expect(gedcomText).toContain("BioOnly");
+    expect(gedcomText).not.toContain("MainOnly");
+
+    // Rename both default and secondary trees
+    const renamed = await (
+      await app.request(`/api/trees/${bio.slug}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Mom's Bio Tree" }),
+      })
+    ).json();
+    expect(renamed).toMatchObject({
+      slug: bio.slug,
+      name: "Mom's Bio Tree",
+      person_count: 1,
+    });
+
+    // Cannot delete default tree
+    expect(
+      (await app.request("/api/trees/default", { method: "DELETE" })).status,
+    ).toBe(400);
+
+    // Missing tree returns 404
+    expect((await app.request("/t/no-such-tree/api/tree")).status).toBe(404);
+
+    // Delete the secondary tree and confirm main tree is unaffected
+    expect(
+      (await app.request(`/api/trees/${bio.slug}`, { method: "DELETE" }))
+        .status,
+    ).toBe(200);
+    expect((await app.request(`/t/${bio.slug}/api/tree`)).status).toBe(404);
+    const afterDelete = await (await app.request("/api/trees")).json();
+    expect(afterDelete.trees).toHaveLength(1);
+  });
+
+  test("MCP supports list_trees, create_tree, select_tree, and per-call tree override", async () => {
+    const { createMcpServer } = await import("./mcp");
+    const { Client } = await import(
+      "@modelcontextprotocol/sdk/client/index.js"
+    );
+    const { InMemoryTransport } = await import(
+      "@modelcontextprotocol/sdk/inMemory.js"
+    );
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await createMcpServer().connect(serverSide);
+    const client = new Client({ name: "multi-tree-test", version: "1" });
+    await client.connect(clientSide);
+
+    const call = async (name: string, args: Record<string, unknown> = {}) => {
+      const result = await client.callTool({ name, arguments: args });
+      const text = (result.content as Array<{ text: string }>)[0]?.text ?? "";
+      return {
+        isError: Boolean(result.isError),
+        text,
+        json: result.isError ? null : JSON.parse(text),
+      };
+    };
+
+    const created = await call("create_tree", {
+      name: "MCP Research",
+      select: true,
+    });
+    expect(created.isError).toBe(false);
+    expect(created.json.active_tree).toBe("mcp-research");
+
+    const added = await call("create_person", { first_name: "McpOnly" });
+    expect(added.isError).toBe(false);
+
+    // Active tree now has McpOnly
+    const activeTreeData = await call("get_tree");
+    expect(
+      activeTreeData.json.people.map(
+        (p: { first_name: string }) => p.first_name,
+      ),
+    ).toEqual(["McpOnly"]);
+
+    // Explicit tree override reads default tree without changing session active_tree
+    const defaultTreeData = await call("get_tree", { tree: "default" });
+    expect(
+      defaultTreeData.json.people.map(
+        (p: { first_name: string }) => p.first_name,
+      ),
+    ).not.toContain("McpOnly");
+
+    // Unknown tree fails cleanly
+    const missing = await call("get_tree", { tree: "does-not-exist" });
+    expect(missing.isError).toBe(true);
+
+    // Switch back to default tree and clean up
+    const switched = await call("select_tree", { tree: "default" });
+    expect(switched.json.active_tree).toBe("default");
+    const listed = await call("list_trees");
+    expect(listed.json.active_tree).toBe("default");
+    expect(listed.json.trees.map((t: { slug: string }) => t.slug)).toContain(
+      "mcp-research",
+    );
+
+    await client.close();
+    await app.request("/api/trees/mcp-research", { method: "DELETE" });
+  });
+});

@@ -4,29 +4,38 @@ import {
   Download,
   GitFork,
   ListFilter,
+  MoreHorizontal,
+  Plus,
   Search,
   Upload,
   UserPlus,
+  X,
 } from "lucide-react";
+import {
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
 import type {
   PeopleFilter,
   PeopleSort,
   PersonSummary,
 } from "../../shared/types";
-import { api, BACKUP_URL, GEDCOM_EXPORT_URL } from "../api";
+import { api } from "../api";
 import { useAppActions } from "../components/AppLayout";
+import { pageTitle } from "../components/TreeSwitcher";
 import { Dropdown, type DropdownOption } from "../components/ui/Dropdown";
 import { LoadMore } from "../components/ui/LoadMore";
-import {
-  Avatar,
-  Button,
-  buttonClass,
-  Input,
-  LoadError,
-} from "../components/ui/primitives";
+import { Avatar, Button, Input, LoadError } from "../components/ui/primitives";
 import { usePagedList } from "../lib/lazyList";
 import { groupByBucket, timeBucket } from "../lib/timeBuckets";
+import { backupUrl, gedcomExportUrl, treePath } from "../lib/trees";
 import { cn, formatLifespan, formatYear, fullName } from "../lib/utils";
 
 /** Splits people already sorted by name into runs sharing a first letter. */
@@ -73,7 +82,7 @@ function PersonRow({
       <td className={cn(cell, "rounded-l-lg")}>
         {/* The link stretches over the row, so all of it opens the profile. */}
         <Link
-          to={`/people/${person.slug}`}
+          to={treePath(`/people/${person.slug}`)}
           className="flex items-center gap-3 after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-leaf"
         >
           <Avatar person={person} size="sm" />
@@ -116,7 +125,7 @@ function PersonRow({
       </td>
       <td className={cn(cell, "rounded-r-lg text-right")}>
         <Link
-          to={`/?focus=${person.id}`}
+          to={treePath(`/?focus=${person.id}`)}
           className="reveal-on-hover relative z-10 inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-subtle hover:bg-line hover:text-leaf-dark"
           title="View in tree"
           aria-label={`View ${fullName(person)} in tree`}
@@ -392,8 +401,235 @@ function formatPeopleCount(
   return `${page.total} ${page.total === 1 ? "person" : "people"}`;
 }
 
+const MENU_ITEM_CLASS =
+  "flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[15px] text-ink-soft transition-colors hover:bg-hover hover:text-ink focus-visible:bg-hover focus-visible:text-ink focus-visible:outline-none sm:min-h-0 sm:rounded-lg sm:px-2.5 sm:py-1.5 sm:text-sm";
+
+const MENU_ICON_CLASS = "h-4 w-4 shrink-0 text-ink-subtle sm:h-3.5 sm:w-3.5";
+
+function PeopleActionsMenu({
+  onCreateTree,
+  onImportGedcom,
+}: {
+  onCreateTree: () => void;
+  onImportGedcom: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    function update() {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      setPos({
+        top: Math.round(rect.bottom + 6),
+        right: Math.round(Math.max(12, window.innerWidth - rect.right)),
+      });
+    }
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(e: MouseEvent) {
+      const target = e.target as Node;
+      if (
+        !rootRef.current?.contains(target) &&
+        !menuRef.current?.contains(target)
+      ) {
+        setOpen(false);
+      }
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+      triggerRef.current?.focus();
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [open]);
+
+  function handleTriggerKeyDown(e: ReactKeyboardEvent<HTMLButtonElement>) {
+    if (e.key !== "ArrowDown" || open) return;
+    e.preventDefault();
+    setOpen(true);
+    requestAnimationFrame(() => {
+      menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    });
+  }
+
+  function handleMenuKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (e.key === "Tab") {
+      setOpen(false);
+      return;
+    }
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+    );
+    if (items.length === 0) return;
+    const current = items.indexOf(document.activeElement as HTMLElement);
+    let next: number | null = null;
+    if (e.key === "ArrowDown") next = (current + 1) % items.length;
+    else if (e.key === "ArrowUp")
+      next = (current - 1 + items.length) % items.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = items.length - 1;
+    if (next !== null) {
+      e.preventDefault();
+      items[next]?.focus();
+    }
+  }
+
+  const style: CSSProperties | undefined = pos
+    ? ({
+        "--menu-top": `${pos.top}px`,
+        "--menu-right": `${pos.right}px`,
+      } as CSSProperties)
+    : undefined;
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label="More actions"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        title="More actions"
+        onClick={() => setOpen((was) => !was)}
+        onKeyDown={handleTriggerKeyDown}
+        className={cn(
+          "inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-line-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-leaf/30",
+          open && "bg-line-soft text-ink",
+        )}
+      >
+        <MoreHorizontal className="h-4 w-4" />
+      </button>
+
+      {open && typeof document !== "undefined"
+        ? createPortal(
+            <div>
+              <div
+                aria-hidden="true"
+                onClick={() => setOpen(false)}
+                className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[1px] sm:hidden"
+              />
+              <div
+                ref={menuRef}
+                id={menuId}
+                role="menu"
+                aria-label="Tree and data actions"
+                style={style}
+                onKeyDown={handleMenuKeyDown}
+                className={cn(
+                  "fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-t border-line bg-float pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 overlay-depth",
+                  "sm:bottom-auto sm:left-auto sm:right-[var(--menu-right)] sm:top-[var(--menu-top)] sm:min-w-52 sm:rounded-xl sm:border sm:border-line-strong/80 sm:p-1 sm:float-depth",
+                )}
+              >
+                <div className="mb-1 flex flex-col items-center sm:hidden">
+                  <div className="mb-2 h-1 w-9 rounded-full bg-line-bold" />
+                  <div className="flex w-full items-center justify-between px-4 pb-1">
+                    <span className="text-xs font-semibold text-ink-subtle">
+                      Actions
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setOpen(false)}
+                      aria-label="Close"
+                      className="-mr-1.5 flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-ink-subtle hover:bg-hover hover:text-ink"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-0.5 px-2 sm:px-0">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpen(false);
+                      onCreateTree();
+                    }}
+                    className={MENU_ITEM_CLASS}
+                  >
+                    <Plus className={MENU_ICON_CLASS} />
+                    <span>New tree</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpen(false);
+                      onImportGedcom();
+                    }}
+                    className={MENU_ITEM_CLASS}
+                  >
+                    <Upload className={MENU_ICON_CLASS} />
+                    <span>Import GEDCOM</span>
+                  </button>
+
+                  <hr className="my-1 border-0 border-t border-line" />
+
+                  <a
+                    href={gedcomExportUrl()}
+                    download
+                    role="menuitem"
+                    onClick={() => setOpen(false)}
+                    className={MENU_ITEM_CLASS}
+                  >
+                    <Download className={MENU_ICON_CLASS} />
+                    <span>Export GEDCOM 5.5.1</span>
+                  </a>
+                  <a
+                    href={gedcomExportUrl("7")}
+                    download
+                    role="menuitem"
+                    onClick={() => setOpen(false)}
+                    className={MENU_ITEM_CLASS}
+                  >
+                    <Download className={MENU_ICON_CLASS} />
+                    <span>Export GEDCOM 7</span>
+                  </a>
+                  <a
+                    href={backupUrl()}
+                    download
+                    role="menuitem"
+                    onClick={() => setOpen(false)}
+                    className={MENU_ITEM_CLASS}
+                  >
+                    <Archive className={MENU_ICON_CLASS} />
+                    <span>Download backup</span>
+                  </a>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+    </div>
+  );
+}
+
 export function PeoplePage() {
-  const { addPerson, importGedcom } = useAppActions();
+  const { addPerson, importGedcom, createTree, currentTree } = useAppActions();
   const [params, setParams] = useSearchParams();
   const { query, sort, filter } = parsePeopleParams(params);
   const searching = query.trim() !== "";
@@ -433,49 +669,15 @@ export function PeoplePage() {
 
   return (
     <>
-      <title>People - kin</title>
+      <title>{pageTitle("People", currentTree)}</title>
       <div className="border-b border-line bg-page">
-        <div className="mx-auto flex max-w-4xl flex-col gap-4 px-4 py-6 sm:px-6 md:flex-row md:items-center md:justify-between">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-4 py-6 sm:px-6">
           <h1 className="text-2xl font-bold tracking-tight text-ink">People</h1>
 
-          <div className="-mx-1 flex flex-wrap items-center justify-between max-sm:[&>a]:px-1 max-sm:[&>button]:px-1 max-sm:[&_svg]:hidden sm:-ml-3 md:-mr-3 md:ml-0">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={importGedcom}
-              title="Import a GEDCOM file"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              Import
-            </Button>
-            <a
-              href={GEDCOM_EXPORT_URL}
-              download
-              className={buttonClass("ghost", "sm")}
-              title="Export a GEDCOM file for other genealogy apps"
-            >
-              <Download className="h-3.5 w-3.5" />
-              GEDCOM 5.5.1
-            </a>
-            <a
-              href={`${GEDCOM_EXPORT_URL}?version=7`}
-              download
-              className={buttonClass("ghost", "sm")}
-              title="Export GEDCOM 7"
-            >
-              <Download className="h-3.5 w-3.5" />
-              GEDCOM 7
-            </a>
-            <a
-              href={BACKUP_URL}
-              download
-              className={buttonClass("ghost", "sm")}
-              title="Download the whole database with all photos"
-            >
-              <Archive className="h-3.5 w-3.5" />
-              Backup
-            </a>
-          </div>
+          <PeopleActionsMenu
+            onCreateTree={createTree}
+            onImportGedcom={importGedcom}
+          />
         </div>
       </div>
 

@@ -1,5 +1,6 @@
 import { GitFork, User } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { treePath } from "../lib/trees";
 import { PersonSearch } from "./PersonSearch";
 import { ModalShell } from "./ui/primitives";
 
@@ -19,7 +20,7 @@ export function CommandSearch({
 
   function go(path: string) {
     onClose();
-    navigate(path);
+    navigate(treePath(path));
   }
 
   if (!open) return null;
