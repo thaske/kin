@@ -2,8 +2,60 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NoteBody } from "./client/components/NoteBody";
+import {
+  MessageFields,
+  OriginalMessages,
+} from "./client/components/OriginalMessages";
 import { VersionHistory } from "./client/components/VersionHistory";
 import { notePreview } from "./client/lib/notePreview";
+
+test("original messages appear inline as literal text and leave no empty section", () => {
+  expect(renderToStaticMarkup(createElement(OriginalMessages, {}))).toBe("");
+  const html = renderToStaticMarkup(
+    createElement(OriginalMessages, {
+      messages: [
+        {
+          sender: "Aunt Jill",
+          sent_date: "2019-05",
+          text: "I remember.\n**Yes** <img src=x>",
+        },
+        { text: "שלום" },
+      ],
+    }),
+  );
+  expect(html).toContain("Original messages");
+  expect(html).toContain("Aunt Jill");
+  expect(html).toContain("May 2019");
+  expect(html).toContain("I remember.\n**Yes** &lt;img src=x&gt;");
+  expect(html).not.toContain("<details");
+  expect(html).toContain('dir="auto"');
+});
+
+test("a profile preview shows the original words even without a sender or date", () => {
+  const html = renderToStaticMarkup(
+    createElement(OriginalMessages, {
+      preview: true,
+      messages: [{ text: "The tin was blue." }],
+    }),
+  );
+  expect(html).toContain(">Original message<");
+  expect(html).toContain("The tin was blue.");
+  expect(html).not.toContain("<details");
+});
+
+test("the editor shows all message fields together in the order received", () => {
+  const html = renderToStaticMarkup(
+    createElement(MessageFields, {
+      messages: [{ text: "First" }, { sender: "Jill", text: "Second" }],
+      change: () => {},
+    }),
+  );
+  expect(
+    html.match(/<textarea[^>]*>[^<]*/g)?.map((tag) => tag.split(">")[1]),
+  ).toEqual(["First", "Second"]);
+  expect(html).toContain('value="Jill"');
+  expect(html).not.toContain("aria-expanded");
+});
 
 test("history compares the current note to its last draft, skipping citation snapshots", () => {
   const html = renderToStaticMarkup(

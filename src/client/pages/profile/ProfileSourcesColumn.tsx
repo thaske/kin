@@ -17,6 +17,7 @@ import { api } from "../../api";
 import { NoteAttachments } from "../../components/NoteAttachments";
 import { NoteBody } from "../../components/NoteBody";
 import { NoteDetails } from "../../components/NoteDetails";
+import { OriginalMessages } from "../../components/OriginalMessages";
 import { LoadMore } from "../../components/ui/LoadMore";
 import { AddButton, Input } from "../../components/ui/primitives";
 import { ShowMore } from "../../components/ui/ShowMore";
@@ -85,6 +86,7 @@ function NoteContent({
           </ShowMore>
         )}
       </div>
+      <OriginalMessages preview={!full} messages={note.original_messages} />
       <NoteAttachments note={note} />
     </>
   );
@@ -438,7 +440,7 @@ function partitionSources(
   const visibleNotes = filtering
     ? notes.filter((n) =>
         matchesWords(
-          `${n.title ?? ""} ${n.body} ${n.source ?? ""} ${n.attachments.map((a) => a.original_name).join(" ")}`,
+          `${n.title ?? ""} ${n.body} ${n.source ?? ""} ${n.attachments.map((a) => a.original_name).join(" ")} ${n.original_messages?.flatMap((m) => [m.sender, m.sent_date, m.text]).join(" ") ?? ""}`,
           words,
         ),
       )

@@ -8,9 +8,10 @@ import {
   type Note,
   type NoteCategory,
   type NoteSort,
+  type OriginalMessage,
   type Page,
 } from "../shared/types";
-import { cite, evidence, recordHistory } from "./evidence";
+import { type Citation, cite, evidence, recordHistory } from "./evidence";
 import { requirePerson } from "./people";
 import { idsContaining, toFtsPrefixQuery } from "./search";
 import {
@@ -35,8 +36,14 @@ const TAGGED_PEOPLE_SQL = `(
   WHERE np.note_id = n.id
 ) AS tagged_person_ids`;
 
+const MESSAGE_TEXT_SQL = `COALESCE((
+  SELECT group_concat(COALESCE(m.sender,'') || ' ' || COALESCE(m.sent_date,'') || ' ' || m.text, ' ')
+  FROM memory_messages m WHERE m.note_id=n.id
+), '')`;
+
 const NOTE_TEXT_SQL = `
   COALESCE(n.category, '') || ' ' || COALESCE(n.title, '') || ' ' ||
+  ${MESSAGE_TEXT_SQL} || ' ' ||
   n.body || ' ' || COALESCE((SELECT group_concat(COALESCE(h.title,'') || ' ' || h.body,' ') FROM record_history h WHERE h.note_id=n.id),'') || ' ' || COALESCE(n.source, '') || ' ' ||
   COALESCE((
     SELECT GROUP_CONCAT(TRIM(p.first_name || ' ' || COALESCE(p.last_name, '')), ', ')
@@ -49,7 +56,8 @@ const NOTE_TEXT_SQL = `
   ), '')`;
 
 export interface CreateNoteInput {
-  citation?: Parameters<typeof cite>[1];
+  citation?: Citation;
+  original_messages?: OriginalMessage[];
   title?: string | null;
   body: string;
   source?: string | null;
@@ -60,13 +68,79 @@ export interface CreateNoteInput {
 
 type NewAttachment = Pick<Attachment, "file_path" | "original_name">;
 
-export function withAttachments<T extends Note>(note: T): T {
+export function withNoteDetails<T extends Note>(note: T): T {
   note.attachments = getDb()
     .query<Attachment, [number]>(
       "SELECT * FROM attachments WHERE note_id = ? ORDER BY id",
     )
     .all(note.id);
+  if (note.category === "memory") {
+    const messages = getDb()
+      .query<OriginalMessage, [number]>(
+        "SELECT sender, sent_date, text FROM memory_messages WHERE note_id = ? ORDER BY id",
+      )
+      .all(note.id);
+    if (messages.length) note.original_messages = messages;
+  }
   return note;
+}
+
+function messageKey(message: OriginalMessage) {
+  return JSON.stringify([
+    cleanText(message.sender),
+    cleanText(message.sent_date),
+    message.text,
+  ]);
+}
+
+/** Additions are safe to retry. Only the human editor can replace a list it has read. */
+function saveMessages(note: Note, input: UpdateNoteInput, author: CreatedBy) {
+  const current = note.original_messages ?? [];
+  const expected = input.expected_original_messages;
+  const incoming = input.original_messages;
+  const db = getDb();
+  if (expected !== undefined) {
+    if (author !== "user" || !incoming)
+      throw new Error("Only the memory editor can replace original messages.");
+    if (
+      current.length !== expected.length ||
+      current.some((m, i) => messageKey(m) !== messageKey(expected[i]))
+    )
+      throw new Error(
+        "The original messages changed. Reopen this memory before saving.",
+      );
+    db.query("DELETE FROM memory_messages WHERE note_id = ?").run(note.id);
+  }
+  const kept = expected === undefined ? current : [];
+  if (note.category !== "memory" && (kept.length || incoming?.length))
+    throw new Error(
+      "Only memories can have original messages. Keep this note as a memory or remove its messages first.",
+    );
+  if (!incoming?.length) return;
+  insertMessages(note.id, kept, incoming);
+}
+
+function insertMessages(
+  noteId: number,
+  kept: OriginalMessage[],
+  incoming: OriginalMessage[],
+) {
+  const seen = new Set(kept.map(messageKey));
+  const insert = getDb().query(
+    "INSERT INTO memory_messages (note_id, sender, sent_date, text) VALUES (?, ?, ?, ?)",
+  );
+  for (const message of incoming) {
+    requireText(message.text, "Message text");
+    const key = messageKey(message);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    insert.run(
+      noteId,
+      cleanText(message.sender),
+      cleanText(message.sent_date),
+      message.text,
+    );
+  }
 }
 
 function insertAttachments(noteId: number, files: NewAttachment[]): void {
@@ -115,9 +189,15 @@ function noteConditions(filters: NoteFilters) {
         SELECT 1 FROM record_history h
         JOIN record_history_fts ON record_history_fts.rowid = h.id
         WHERE h.note_id = n.id AND record_history_fts MATCH ?
-      ))`,
+      ) OR n.id IN (SELECT value FROM json_each(?)))`,
     );
-    whereParams.push(fts);
+    const messageHits = idsContaining(
+      searchWords(filters.q ?? ""),
+      `SELECT n.id, COALESCE(n.title,'') || ' ' || n.body || ' ' || ${MESSAGE_TEXT_SQL} AS text
+       FROM notes n WHERE n.id IN (SELECT note_id FROM memory_messages)`,
+      [],
+    );
+    whereParams.push(fts, JSON.stringify(messageHits));
   }
   if (filters.category) {
     // Notes without a type count as sources, as they do on a profile.
@@ -196,7 +276,7 @@ export function pageNotes(
       `SELECT n.*, ${TAGGED_PEOPLE_SQL} ${from} ORDER BY ${order} LIMIT ? OFFSET ?`,
     )
     .all(...params, limit, offset)
-    .map(withAttachments);
+    .map(withNoteDetails);
   const count = db
     .query<{ total: number }, (string | number)[]>(
       `SELECT COUNT(*) AS total ${from}`,
@@ -223,10 +303,11 @@ export function excerpt(body: string, query = ""): string {
 
 /** Notes without their full text or files, so a long list stays readable. */
 export function summarizeNotes<T extends Note>(notes: T[], query?: string) {
-  return notes.map(({ body, attachments, ...note }) => ({
+  return notes.map(({ body, attachments, original_messages, ...note }) => ({
     ...note,
     excerpt: excerpt(body, query),
     attachment_count: attachments.length,
+    original_message_count: original_messages?.length,
   }));
 }
 
@@ -240,7 +321,7 @@ export function listNotesForPerson(personId: number): Note[] {
        ORDER BY n.created_at DESC, n.id DESC`,
     )
     .all(personId)
-    .map(withAttachments);
+    .map(withNoteDetails);
 }
 
 export function getNoteById(id: number): InboxNote | null {
@@ -249,7 +330,7 @@ export function getNoteById(id: number): InboxNote | null {
       `SELECT n.*, ${TAGGED_PEOPLE_SQL} FROM notes n WHERE n.id = ?`,
     )
     .get(id);
-  return note ? withAttachments(note) : null;
+  return note ? withNoteDetails(note) : null;
 }
 
 export function requireNote(id: number): InboxNote {
@@ -306,16 +387,20 @@ export function addNote(
     if (!note) throw new Error("Failed to create note.");
 
     tagPeople(note.id, input.person_ids);
-    if (input.citation && note.category !== "memory")
-      cite(note.id, input.citation);
+    saveMessages(note, input, createdBy);
+    if (input.citation) cite(note.id, input.citation);
     insertAttachments(note.id, files);
-    return withAttachments(note);
+    return withNoteDetails(note);
   })();
 }
 
 export type UpdateNoteInput = Partial<
   Pick<Note, "title" | "body" | "source" | "category">
-> & { citation?: CreateNoteInput["citation"] | null };
+> & {
+  citation?: Citation | null;
+  original_messages?: OriginalMessage[];
+  expected_original_messages?: OriginalMessage[];
+};
 
 export function updateNote(
   noteId: number,
@@ -338,7 +423,8 @@ export function updateNote(
           : old.category,
     };
 
-    syncNoteCitation(noteId, old.category, next.category, input.citation);
+    saveMessages({ ...old, ...next }, input, editedBy);
+    syncNoteCitation(noteId, input.citation);
     const textChanged = recordNoteHistory(noteId, old, next);
     const updatedBy = textChanged ? editedBy : (old.updated_by ?? null);
     getDb()
@@ -358,7 +444,7 @@ export function updateNote(
   })();
 }
 
-/** Lets an agent fill in missing metadata on a note without overwriting user text. */
+/** An agent can fill blanks, append text and amend a citation it has read. */
 export function extendNote(
   noteId: number,
   input: {
@@ -366,6 +452,9 @@ export function extendNote(
     source?: string | null;
     category?: NoteCategory;
     append?: string | null;
+    citation?: Partial<Citation>;
+    expected_citation?: Citation | null;
+    original_messages?: OriginalMessage[];
   },
 ): InboxNote {
   const note = requireNote(noteId);
@@ -374,10 +463,21 @@ export function extendNote(
     source: cleanText(input.source),
     category: input.category,
   });
+  if (input.citation || input.expected_citation !== undefined)
+    changes.citation = amendCitation(
+      noteId,
+      input.citation,
+      input.expected_citation,
+    );
   const addition = cleanText(input.append);
   if (addition && !normalizeText(note.body).includes(normalizeText(addition)))
     changes.body = `${note.body}\n\n${addition}`;
-  return updateNote(noteId, changes, [], "agent");
+  return updateNote(
+    noteId,
+    { ...changes, original_messages: input.original_messages },
+    [],
+    "agent",
+  );
 }
 
 export function linkNoteToPerson(noteId: number, personId: number): void {
@@ -450,19 +550,14 @@ function tagPeople(id: number, people?: number[]) {
 
 function syncNoteCitation(
   noteId: number,
-  oldCategory: NoteCategory | null,
-  nextCategory: NoteCategory | null,
   citation: UpdateNoteInput["citation"],
 ) {
-  if (
-    citation === null ||
-    (nextCategory === "memory" && oldCategory !== "memory")
-  ) {
+  if (citation === null) {
     preserveCitation(noteId);
     getDb().query("DELETE FROM citations WHERE note_id=?").run(noteId);
     return;
   }
-  if (citation && nextCategory !== "memory") {
+  if (citation) {
     preserveCitation(noteId, citation);
     cite(noteId, citation);
   }
@@ -498,22 +593,39 @@ const CITATION_FIELDS = [
   "kind",
 ] as const;
 
-function preserveCitation(
+function sameCitation(a: Citation | null, b: Citation | null) {
+  if (!a || !b) return a === b;
+  return CITATION_FIELDS.every((k) => (a[k] || null) === (b[k] || null));
+}
+
+function amendCitation(
   noteId: number,
-  incoming?: CreateNoteInput["citation"],
-) {
+  patch: Partial<Citation> | undefined,
+  expected: Citation | null | undefined,
+): Citation {
+  if (!patch || !Object.keys(patch).length || expected === undefined)
+    throw new Error(
+      "Give citation changes and expected_citation from get_note (null if absent).",
+    );
+  const current = evidence("note", noteId).citation;
+  if (!sameCitation(current, expected))
+    throw new Error(
+      "Citation changed. Read it again with get_note and reassess.",
+    );
+  for (const key of CITATION_FIELDS) {
+    if (patch[key] !== undefined && current?.[key] && !cleanText(patch[key]))
+      throw new Error(`Cannot clear citation ${key}. Omit unchanged fields.`);
+  }
+  const title = patch.title ?? current?.title;
+  if (!title) throw new Error("A new citation needs a title.");
+  return { ...current, ...patch, title };
+}
+
+function preserveCitation(noteId: number, incoming?: Citation) {
   const { citation } = evidence("note", noteId);
-  if (!citation) return;
-  const existing = citation as Record<string, string | null>;
-  if (
-    incoming &&
-    CITATION_FIELDS.every(
-      (k) => (existing[k] || null) === (incoming[k] || null),
-    )
-  )
-    return;
+  if (!citation || (incoming && sameCitation(citation, incoming))) return;
   recordHistory("note", noteId, {
     title: "Previous citation",
-    body: Object.values(existing).filter(Boolean).join("\n"),
+    body: Object.values(citation).filter(Boolean).join("\n"),
   });
 }

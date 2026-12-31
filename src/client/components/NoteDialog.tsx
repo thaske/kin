@@ -1,10 +1,15 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { NOTE_CATEGORIES, type Note } from "../../shared/types";
+import {
+  NOTE_CATEGORIES,
+  type Note,
+  type OriginalMessage,
+} from "../../shared/types";
 import { api } from "../api";
 import { INLINE_ERROR } from "../lib/queryClient";
-import { changedFields } from "../lib/utils";
+import { changedFields, cn } from "../lib/utils";
 import { FormActions } from "./FormActions";
+import { MessageFields } from "./OriginalMessages";
 import { PersonPicker } from "./PersonSearch";
 import { Dropdown, type DropdownOption } from "./ui/Dropdown";
 import { Dialog, ErrorAlert, Field, Input, Textarea } from "./ui/primitives";
@@ -30,15 +35,7 @@ export function NoteDialog({
   open,
   ...props
 }: NoteFormProps & { open: boolean }) {
-  return (
-    <Dialog
-      open={open}
-      onClose={props.onClose}
-      title={props.note ? "Edit Note" : "New Note"}
-    >
-      <NoteForm {...props} />
-    </Dialog>
-  );
+  return open ? <NoteForm {...props} /> : null;
 }
 
 /** The fields as the form shows them; all blank for a new note. */
@@ -66,6 +63,8 @@ function NoteForm({
     opened.category || (defaultCategory ?? ""),
   );
   const [files, setFiles] = useState<File[]>([]);
+  const [openedMessages] = useState(note?.original_messages ?? []);
+  const [messages, setMessages] = useState<OriginalMessage[]>(openedMessages);
   const [personIds, setPersonIds] = useState<number[]>(
     defaultPersonId ? [defaultPersonId] : [],
   );
@@ -84,6 +83,7 @@ function NoteForm({
       for (const [name, value] of Object.entries(changedFields(opened, fields)))
         form.set(name, value);
       appendCitation(form, category, citation, Boolean(note));
+      appendMessages(form, messages, openedMessages, Boolean(note));
       for (const file of files) form.append("file", file);
       if (note) return api.updateNote(note.id, form);
       for (const id of personIds) form.append("person_ids", String(id));
@@ -91,81 +91,143 @@ function NoteForm({
     },
   });
 
+  const hasMessages = messages.length > 0;
+  const labels = note
+    ? { title: "Edit Note", files: "Add attachments", save: "Save Changes" }
+    : { title: "New Note", files: "Attachments", save: "Save Note" };
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        // Skipped once cancelled, when another form may already be open.
-        mutation.mutate(undefined, {
-          onSuccess: (saved) => {
-            onClose();
-            onSaved?.(saved);
-          },
-        });
-      }}
-      className="space-y-2.5"
+    <Dialog
+      open
+      onClose={onClose}
+      title={labels.title}
+      maxWidth={cn(
+        "@container max-w-md",
+        messages.length > 1 && "md:max-w-4xl",
+      )}
     >
-      <ErrorAlert message={mutation.error?.message} />
-
-      <Field label="Title">
-        <Input value={title} onChange={(e) => setTitle(e.target.value)} />
-      </Field>
-
-      <Field label="Note *" hint="Markdown supported">
-        <Textarea
-          required
-          rows={note ? 8 : 4}
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-        />
-      </Field>
-
-      <Field label="Source">
-        <Input value={source} onChange={(e) => setSource(e.target.value)} />
-      </Field>
-
-      <Field label="Type">
-        <Dropdown
-          variant="field"
-          label="Type"
-          value={category}
-          options={NOTE_TYPE_OPTIONS}
-          onChange={setCategory}
-        />
-      </Field>
-
-      {category === "source" && (
-        <CitationFields id={note?.id} draft={citation} change={setCitation} />
-      )}
-      <Field
-        label={note ? "Add attachments" : "Attachments"}
-        hint="Any type of file, up to 300 MB each."
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          // Skipped once cancelled, when another form may already be open.
+          mutation.mutate(undefined, {
+            onSuccess: (saved) => {
+              onClose();
+              onSaved?.(saved);
+            },
+          });
+        }}
+        className={cn(
+          "grid grid-cols-1 gap-y-2.5 @2xl:grid-cols-2 @2xl:grid-rows-[auto_1fr_auto] @2xl:gap-x-5",
+          // Leave room for the sticky Save button when tabbing through messages.
+          hasMessages && "**:scroll-mb-16",
+        )}
       >
-        <input
-          type="file"
-          multiple
-          onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
-          className="block w-full text-xs text-ink-muted file:mr-3 file:rounded-lg file:border file:border-line-strong file:bg-surface file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-ink hover:file:bg-page dark:hover:file:bg-hover"
-        />
-      </Field>
-      {note ? null : (
-        <Field label="People" group>
-          <PersonPicker
-            multiple
-            popover
-            value={personIds}
-            onChange={setPersonIds}
-          />
-        </Field>
-      )}
+        <div className="min-w-0 space-y-2.5">
+          <Field label="Title">
+            <Input value={title} onChange={(e) => setTitle(e.target.value)} />
+          </Field>
 
-      <FormActions
-        onCancel={onClose}
-        submitLabel={note ? "Save Changes" : "Save Note"}
-        pending={mutation.isPending}
-      />
-    </form>
+          <Field
+            label={category === "memory" ? "Story *" : "Note *"}
+            hint="Markdown supported"
+          >
+            <Textarea
+              required
+              rows={note ? 8 : 4}
+              className={cn(
+                "block",
+                hasMessages && "field-sizing-content min-h-24 max-h-60",
+              )}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+            />
+          </Field>
+        </div>
+        {category === "memory" && (
+          <div className="min-w-0 @2xl:col-start-2 @2xl:row-start-1 @2xl:row-span-2">
+            <MessageFields messages={messages} change={setMessages} />
+          </div>
+        )}
+
+        <div className="min-w-0 space-y-2.5">
+          <Field label="Source">
+            <Input value={source} onChange={(e) => setSource(e.target.value)} />
+          </Field>
+
+          <Field
+            label="Type"
+            hint={hasMessages ? "Remove messages to change type" : undefined}
+          >
+            <Dropdown
+              variant="field"
+              label="Type"
+              disabled={hasMessages}
+              value={category}
+              options={NOTE_TYPE_OPTIONS}
+              onChange={setCategory}
+            />
+          </Field>
+
+          {category === "source" && (
+            <CitationFields
+              id={note?.id}
+              draft={citation}
+              change={setCitation}
+            />
+          )}
+          <Field
+            label={labels.files}
+            hint="Any type of file, up to 300 MB each."
+          >
+            <input
+              type="file"
+              multiple
+              onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+              className="block w-full text-xs text-ink-muted file:mr-3 file:rounded-lg file:border file:border-line-strong file:bg-surface file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-ink hover:file:bg-page dark:hover:file:bg-hover"
+            />
+          </Field>
+          {note ? null : (
+            <Field label="People" group>
+              <PersonPicker
+                multiple
+                popover
+                value={personIds}
+                onChange={setPersonIds}
+              />
+            </Field>
+          )}
+        </div>
+
+        <div
+          className={cn(
+            "col-span-full",
+            hasMessages && "sticky -bottom-3 -mb-3 bg-panel pt-1 pb-3",
+          )}
+        >
+          <ErrorAlert message={mutation.error?.message} />
+          <FormActions
+            onCancel={onClose}
+            submitLabel={labels.save}
+            pending={mutation.isPending}
+          />
+        </div>
+      </form>
+    </Dialog>
   );
+}
+
+function appendMessages(
+  form: FormData,
+  messages: OriginalMessage[],
+  opened: OriginalMessage[],
+  editing: boolean,
+) {
+  if (messages === opened) return;
+  const missing = messages.findIndex((m) => !m.text.trim());
+  if (missing !== -1)
+    throw new Error(`Enter text for message ${missing + 1} or remove it.`);
+  form.set("original_messages", JSON.stringify(messages));
+  if (editing) form.set("expected_original_messages", JSON.stringify(opened));
 }
 
 const citationLabels = {

@@ -471,20 +471,16 @@ class GedcomImporter {
 
   loadDocuments(roots: GedNode[]) {
     for (const node of roots) {
-      if (node.xref) this.loadDocument(node, node.xref);
+      if (!node.xref) continue;
+      const memory = node.tag === "NOTE" || node.tag === "SNOTE";
+      if (memory || node.tag === "SOUR")
+        this.loadDocument(node, node.xref, memory);
     }
   }
-  private loadDocument(node: GedNode, xref: string) {
-    const memory = node.tag === "NOTE" || node.tag === "SNOTE";
+  private loadDocument(node: GedNode, xref: string, memory: boolean) {
     const work = getText(firstChild(node, "TITL"));
     const field = (tag: string) => getText(firstChild(node, tag)) || null;
-    if (
-      !memory &&
-      !(
-        node.tag === "SOUR" &&
-        (this.fromKin || field("_TITLE") || field("_SOURCE"))
-      )
-    )
+    if (!memory && !this.fromKin && !field("_TITLE") && !field("_SOURCE"))
       return;
     const body = memory ? getText(node) : field("TEXT");
     if (!body) return;
@@ -496,17 +492,19 @@ class GedcomImporter {
       personIds: [],
     });
     this.records.set(xref, id);
-    if (!memory && !this.dryRun)
-      cite(id, {
-        title: work,
-        author: field("AUTH"),
-        publication: field("PUBL"),
-        url: field("_URL"),
-        locator: field("_LOC"),
-        identifier: field("_ID"),
-        kind: field("_KIND"),
-        accessed: field("_ACCESS"),
-      });
+    if (this.dryRun || (memory && !this.fromKin)) return;
+    const citationTitle = memory ? field("_WORK") : work;
+    if (citationTitle === null) return;
+    cite(id, {
+      title: citationTitle,
+      author: field(memory ? "_AUTHOR" : "AUTH"),
+      publication: field(memory ? "_PUBLICATION" : "PUBL"),
+      url: field("_URL"),
+      locator: field("_LOC"),
+      identifier: field("_ID"),
+      kind: field("_KIND"),
+      accessed: field("_ACCESS"),
+    });
   }
 
   ensureCitationNote(sourNode: GedNode, personId: number): number | null {

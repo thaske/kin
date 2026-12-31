@@ -12,13 +12,14 @@ import type {
   RelationshipEvidence,
   RelationshipNoteInput,
 } from "../shared/types";
-import { requireNote, withAttachments } from "./notes";
+import { requireNote, withNoteDetails } from "./notes";
 import { requirePerson } from "./people";
 import {
   assertOneOf,
   cleanText,
   fillBlanks,
   parsePartialDate,
+  requireText,
   VALID_CREATED_BY,
 } from "./validation";
 
@@ -398,12 +399,34 @@ function relationshipKey(
   }
 }
 
-export function linkNoteToRelationship(input: RelationshipNoteInput): void {
-  const { person_id, relative_id, relation, note_id } = input;
+export function linkNoteToRelationship(
+  input: RelationshipNoteInput & { expected_explanation?: string | null },
+): void {
+  const { person_id, relative_id, relation, note_id, expected_explanation } =
+    input;
   const db = getDb();
   db.transaction(() => {
     requireNote(note_id);
     const link = requireRelationship(person_id, relative_id, relation);
+    const key = relationshipKey(person_id, relation, link);
+    // A revision must never recreate a citation someone removed.
+    if (expected_explanation !== undefined) {
+      const result = db
+        .query(`UPDATE relationship_notes SET explanation = ?
+        WHERE parent_id IS ? AND child_id IS ? AND partnership_id IS ?
+          AND sibling_a_id IS ? AND sibling_b_id IS ? AND note_id = ? AND explanation IS ?`)
+        .run(
+          requireText(input.explanation, "Explanation"),
+          ...key,
+          note_id,
+          expected_explanation,
+        );
+      if (!result.changes)
+        throw new Error(
+          "Citation missing or explanation changed. Read get_person_profile again and reassess.",
+        );
+      return;
+    }
     const result = db
       .query(`INSERT INTO relationship_notes
       (parent_id, child_id, partnership_id, sibling_a_id, sibling_b_id, note_id, explanation)
@@ -411,14 +434,10 @@ export function linkNoteToRelationship(input: RelationshipNoteInput): void {
       ON CONFLICT DO UPDATE SET explanation = COALESCE(relationship_notes.explanation, excluded.explanation)
       WHERE relationship_notes.explanation IS NULL OR excluded.explanation IS NULL
         OR relationship_notes.explanation = excluded.explanation`)
-      .run(
-        ...relationshipKey(person_id, relation, link),
-        note_id,
-        cleanText(input.explanation),
-      );
+      .run(...key, note_id, cleanText(input.explanation));
     if (!result.changes)
       throw new Error(
-        "This note is already linked with a different explanation.",
+        "This note is already linked with a different explanation. For an approved revision, read get_person_profile and pass expected_explanation.",
       );
   })();
 }
@@ -442,7 +461,7 @@ export function getRelativesWithEvidence(
   for (const relative of relatives) {
     relative.evidence = notes
       .all(...relationshipKey(personId, relation, relative))
-      .map(withAttachments);
+      .map(withNoteDetails);
   }
   return relatives;
 }

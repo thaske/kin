@@ -84,7 +84,7 @@ function replaceConfirmMessage(treeName?: string): string {
 
 function replaceWarningText(treeName?: string): string {
   const scope = treeName ? ` in "${treeName}"` : "";
-  return `Clears existing people, relationships, facts, and notes${scope} before importing.`;
+  return `Clears existing people, relationships, facts, notes and original messages${scope} before importing. GEDCOM files omit original messages.`;
 }
 
 function ImportForm({
