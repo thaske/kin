@@ -34,8 +34,7 @@ const BUTTON_SIZES: Record<ButtonSize, string> = {
   icon: "h-8 w-8 rounded-lg justify-center",
 };
 
-/** For links that should look like buttons. */
-export function buttonClass(
+function buttonClass(
   variant: ButtonVariant = "outline",
   size: ButtonSize = "md",
   className?: string,
