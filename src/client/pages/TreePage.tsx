@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Upload, UserPlus } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Gender } from "../../shared/types";
 import { api } from "../api";
 import { AddRelativeDialog } from "../components/AddRelativeDialog";
@@ -43,6 +43,7 @@ const EMPTY_LAYOUT: TreeLayout = {
   nodes: [],
   parentSlots: [],
   nodeByKey: new Map(),
+  nodesByPersonId: new Map(),
   positions: new Map(),
   coupleBars: [],
   familyBuses: [],
@@ -188,6 +189,23 @@ export function TreePage() {
   );
   const selectPerson = (personId: number) =>
     showPerson(personId, bringIntoView);
+  const lastOccurrenceKeyRef = useRef<string | null>(null);
+
+  const jumpToNextOccurrence = useCallback(
+    (personId: number, fromKey?: string) => {
+      const copies = layout.nodesByPersonId.get(personId);
+      if (!copies || copies.length < 2) return;
+      const currentKey = fromKey ?? lastOccurrenceKeyRef.current;
+      const idx = currentKey
+        ? copies.findIndex((n) => n.key === currentKey)
+        : -1;
+      const next = copies[(idx + 1) % copies.length];
+      lastOccurrenceKeyRef.current = next.key;
+      setSelectedId(personId);
+      centerOn({ x: next.x, y: next.y });
+    },
+    [layout, setSelectedId, centerOn],
+  );
 
   // Someone was just added or picked in search; wait until the tree has them.
   useEffect(() => {
@@ -288,6 +306,7 @@ export function TreePage() {
                 ),
               )
             }
+            onJumpToDuplicate={(n) => jumpToNextOccurrence(n.personId, n.key)}
           />
         ))}
       </div>
@@ -336,6 +355,16 @@ export function TreePage() {
         treeData={treeData}
         personId={selectedId}
         focusPersonId={viewState?.focusId ?? null}
+        occurrenceCount={
+          selectedId !== null
+            ? (layout.nodesByPersonId.get(selectedId)?.length ?? 0)
+            : 0
+        }
+        onJumpToNextOccurrence={
+          selectedId !== null
+            ? () => jumpToNextOccurrence(selectedId)
+            : undefined
+        }
         onClose={() => setSelectedId(null)}
         onSelectPerson={selectPerson}
         onSetFocusTree={(id) => centerTreeOn(id, true)}
