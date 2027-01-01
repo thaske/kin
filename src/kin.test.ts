@@ -4151,6 +4151,11 @@ describe("MCP server", () => {
       ).status,
     ).toBe(200);
     expect((await read()).original_messages).toMatchObject([corrected]);
+    const citation = { title: "Ferry interview", locator: "Tape 2" };
+    expect((await patch({ citation })).status).toBe(200);
+    const evidence = await app.request(`/api/evidence/note/${note.id}`);
+    expect((await evidence.json()).citation).toMatchObject(citation);
+    expect((await read()).original_messages).toMatchObject([corrected]);
     for (const version of ["5.5.1", "7.0"] as const) {
       const ged = domain.exportGedcom(version);
       expect(ged).toContain("Our first ferry ride.");

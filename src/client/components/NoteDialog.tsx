@@ -168,7 +168,7 @@ function NoteForm({
             />
           </Field>
 
-          {category === "source" && (
+          {category && (
             <CitationFields
               id={note?.id}
               draft={citation}
@@ -247,7 +247,7 @@ function appendCitation(
   citation: CitationDraft | undefined,
   isEditing: boolean,
 ) {
-  if (category !== "source" || !citation) return;
+  if (!category || !citation) return;
   const hasValues = Object.values(citation).some((v) => v?.trim());
   if (hasValues) form.set("citation", JSON.stringify(citation));
   else if (isEditing) form.set("citation", "null");
