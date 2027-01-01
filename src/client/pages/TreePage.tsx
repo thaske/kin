@@ -171,6 +171,8 @@ export function TreePage() {
     setSelectedId(null),
   );
 
+  const lastOccurrenceKeyRef = useRef<string | null>(null);
+
   /**
    * Selects someone, re-centring the tree if they are not currently shown.
    * The view otherwise stays put unless `move` has to bring their card in.
@@ -182,6 +184,8 @@ export function TreePage() {
         centerTreeOn(personId, true);
         return;
       }
+      lastOccurrenceKeyRef.current =
+        layout.nodesByPersonId.get(personId)?.[0]?.key ?? null;
       setSelectedId(personId);
       move(position);
     },
@@ -189,7 +193,15 @@ export function TreePage() {
   );
   const selectPerson = (personId: number) =>
     showPerson(personId, bringIntoView);
-  const lastOccurrenceKeyRef = useRef<string | null>(null);
+
+  const selectCard = useCallback(
+    (node: LayoutNode) => {
+      lastOccurrenceKeyRef.current = node.key;
+      setSelectedId(node.personId);
+      bringIntoView({ x: node.x, y: node.y });
+    },
+    [setSelectedId, bringIntoView],
+  );
 
   const jumpToNextOccurrence = useCallback(
     (personId: number, fromKey?: string) => {
@@ -284,7 +296,7 @@ export function TreePage() {
             node={node}
             selected={selectedId === node.personId}
             dimmed={Boolean(lineage && !lineage.has(node.personId))}
-            onSelect={selectPerson}
+            onSelect={selectCard}
             onRecentre={(id) => centerTreeOn(id, true)}
             onFocusTree={centerTreeOn}
             onToggleParents={(n) => {

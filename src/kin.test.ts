@@ -1159,7 +1159,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
     });
   });
 
-  test("deduplicates shared ancestors and siblings in cousin-marriage pedigree collapse", () => {
+  test("shows shared ancestors on both branches without duplicating upper generations", () => {
     const mk = (
       id: number,
       first: string,
@@ -1296,15 +1296,18 @@ describe("tree visibility, expand/collapse, and layout", () => {
       ],
     };
 
-    // In the default 4-gen window, Gen 2 (5 & 7) already have parents=true;
-    // also expand siblings on both sisters and add parents above great-grandfather 8
-    // to verify shared ancestors show on both branches without duplicating upper generations.
+    // Add parents (10 & 11) and a sibling (12) of shared ancestor 8.
     data.people.push(
       { ...makePerson(10, "GGGF"), birth_date: null, gender: "male" as const },
       {
         ...makePerson(11, "GGGM"),
         birth_date: null,
         gender: "female" as const,
+      },
+      {
+        ...makePerson(12, "GGUncle"),
+        birth_date: null,
+        gender: "male" as const,
       },
     );
     data.parent_child.push(
@@ -1320,6 +1323,18 @@ describe("tree visibility, expand/collapse, and layout", () => {
         type: "biological" as const,
         created_by: "user" as const,
       },
+      {
+        parent_id: 10,
+        child_id: 12,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 11,
+        child_id: 12,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
     );
     data.partnerships.push({
       id: 5,
@@ -1331,24 +1346,41 @@ describe("tree visibility, expand/collapse, and layout", () => {
       end_date: null,
     });
 
+    // While 8's parents are collapsed, only the canonical copy offers parents/siblings expanders.
     let state = createInitialTreeViewState(data, 1);
+    const collapsed = computeTreeLayout(data, state);
+    const collapsedCopiesOf8 = collapsed.nodesByPersonId.get(8) ?? [];
+    expect(collapsedCopiesOf8.length).toBe(2);
+    expect(collapsedCopiesOf8[0].expanders.parents?.expanded).toBe(false);
+    expect(collapsedCopiesOf8[0].expanders.siblings?.expanded).toBe(false);
+    expect(collapsedCopiesOf8[1].expanders.parents).toBeUndefined();
+    expect(collapsedCopiesOf8[1].expanders.siblings).toBeUndefined();
+
+    // Expanding 8's parents (which also opens siblings) draws upper ancestors (10 & 11)
+    // and sibling (12) once under the canonical copy, never floating disconnected beside the second copy.
     state = toggleNodeSiblings(state, 5, 2);
     state = toggleNodeSiblings(state, 7, 2);
     state = toggleNodeParents(state, 8, 3);
     const layout = computeTreeLayout(data, state);
 
-    // Shared parents (8 & 9) appear above both sisters with duplicateCount === 2
     const copiesOf8 = layout.nodesByPersonId.get(8) ?? [];
     expect(copiesOf8.length).toBe(2);
     expect(copiesOf8.every((n) => n.duplicateCount === 2)).toBe(true);
     expect(layout.nodesByPersonId.get(9)?.length).toBe(2);
-
-    // Upper ancestors (10 & 11) are expanded only once, and the second copy of 8
-    // has no dead parents expander button.
     expect(layout.nodesByPersonId.get(10)?.length).toBe(1);
     expect(layout.nodesByPersonId.get(11)?.length).toBe(1);
+    expect(layout.nodesByPersonId.get(12)?.length).toBe(1);
     expect(copiesOf8[0].expanders.parents?.expanded).toBe(true);
+    expect(copiesOf8[0].expanders.siblings?.expanded).toBe(true);
     expect(copiesOf8[1].expanders.parents).toBeUndefined();
+    expect(copiesOf8[1].expanders.siblings).toBeUndefined();
+
+    const upperBus = layout.familyBuses.find(
+      (b) => b.parentIds.includes(10) && b.parentIds.includes(11),
+    );
+    expect(upperBus?.drops.map((d) => d.childId).sort((a, b) => a - b)).toEqual(
+      [8, 12],
+    );
     assertNoOverlaps(layout);
   });
 
@@ -1436,6 +1468,51 @@ describe("tree visibility, expand/collapse, and layout", () => {
     expect(bakerBus?.drops.map((d) => d.childId).sort((a, b) => a - b)).toEqual(
       [2, 12, 13, 14],
     );
+    assertNoOverlaps(layout);
+
+    // Expanding a shared child (30) and their child (31) keeps 30 visible under
+    // both Sam and Lucy while expanding 31 only once.
+    data.people.push(
+      mk(30, "Baby Baker", "male"),
+      mk(31, "Grandkid", "female"),
+    );
+    data.parent_child.push(pc(14, 30), pc(22, 30), pc(30, 31));
+    let withKids = toggleNodeChildren(state, 14, 1);
+    withKids = toggleNodeChildren(withKids, 22, 1);
+    withKids = toggleNodeChildren(withKids, 30, 0);
+    const kidsLayout = computeTreeLayout(data, withKids);
+    expect(kidsLayout.nodesByPersonId.get(30)?.length).toBe(2);
+    expect(kidsLayout.nodesByPersonId.get(31)?.length).toBe(1);
+    assertNoOverlaps(kidsLayout);
+  });
+
+  test("terminates cleanly on cyclic parent-child data", () => {
+    const data = {
+      people: [makePerson(1, "Alpha"), makePerson(2, "Beta")],
+      parent_child: [
+        {
+          parent_id: 2,
+          child_id: 1,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 1,
+          child_id: 2,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+      ],
+      partnerships: [],
+      self_id: null,
+    };
+    const state = toggleNodeChildren(
+      createInitialTreeViewState(data, 1),
+      2,
+      -1,
+    );
+    const layout = computeTreeLayout(data, state);
+    expect(layout.nodes.length).toBeGreaterThan(0);
     assertNoOverlaps(layout);
   });
 

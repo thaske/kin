@@ -218,8 +218,9 @@ function InspectorIdentity({
               {onJumpToNextOccurrence ? (
                 <button
                   type="button"
+                  aria-label="Jump to next occurrence"
                   onClick={onJumpToNextOccurrence}
-                  className="cursor-pointer font-medium text-leaf hover:underline"
+                  className="hidden cursor-pointer font-medium text-leaf hover:underline md:inline"
                 >
                   Next
                 </button>

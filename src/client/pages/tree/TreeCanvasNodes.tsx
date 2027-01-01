@@ -577,7 +577,7 @@ export function TreePersonCard({
   node: LayoutNode;
   selected: boolean;
   dimmed: boolean;
-  onSelect: (id: number) => void;
+  onSelect: (node: LayoutNode) => void;
   /** Double-click: draw the tree around this person. */
   onRecentre: (id: number) => void;
   onToggleParents: (node: LayoutNode) => void;
@@ -606,7 +606,7 @@ export function TreePersonCard({
         type="button"
         onClick={(e) => {
           e.stopPropagation();
-          onSelect(person.id);
+          onSelect(node);
         }}
         onDoubleClick={() => onRecentre(person.id)}
         aria-label={fullName(person)}

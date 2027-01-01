@@ -140,7 +140,7 @@ interface ContourSpan {
 }
 
 interface CoupleUnit {
-  childNodes: MutableNode[];
+  childNode: MutableNode;
   branchSide: BranchSide;
   generation: number;
   nodes: MutableBox[];
@@ -258,18 +258,47 @@ interface BuildContext {
   allNodes: MutableNode[];
   slots: MutableSlot[];
   nodeMap: Map<string, MutableNode>;
+  canonicalParentKey: Map<number, string>;
   visitedAnc: Set<number>;
   visitedDesc: Set<number>;
+  activeDescPath: Set<number>;
   siblingsByAncKey: Map<string, MutableNode[]>;
 }
 
+function isCanonicalParent(ctx: BuildContext, node: MutableNode): boolean {
+  return ctx.canonicalParentKey.get(node.personId) === node.key;
+}
+
+function hasAncestorPerson(
+  ctx: BuildContext,
+  node: MutableNode,
+  targetPersonId: number,
+): boolean {
+  const seen = new Set<string>();
+  const stack = [...node.parentNodeKeys];
+  while (stack.length > 0) {
+    const key = stack.pop();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const parent = ctx.nodeMap.get(key);
+    if (!parent) continue;
+    if (parent.personId === targetPersonId) return true;
+    for (const spKey of parent.spouseNodeKeys) {
+      if (ctx.nodeMap.get(spKey)?.personId === targetPersonId) return true;
+    }
+    stack.push(...parent.parentNodeKeys);
+  }
+  return false;
+}
+
 function resolveSiblingExpanderSide(
-  graph: TreeGraph,
+  ctx: BuildContext,
   node: MutableNode,
 ): "left" | "right" | null {
   const isParent = node.role === "parent-left" || node.role === "parent-right";
   if (node.role !== "focus" && !isParent) return null;
-  if (getSiblingIds(graph, node.personId).length === 0) return null;
+  if (isParent && !isCanonicalParent(ctx, node)) return null;
+  if (getSiblingIds(ctx.graph, node.personId).length === 0) return null;
   return node.role === "parent-right" ||
     (node.role === "focus" && node.person.gender === "female")
     ? "right"
@@ -277,7 +306,11 @@ function resolveSiblingExpanderSide(
 }
 
 function registerNode(ctx: BuildContext, node: MutableNode): MutableNode {
-  node.siblingExpanderSide = resolveSiblingExpanderSide(ctx.graph, node);
+  const isParent = node.role === "parent-left" || node.role === "parent-right";
+  if (isParent && !ctx.canonicalParentKey.has(node.personId)) {
+    ctx.canonicalParentKey.set(node.personId, node.key);
+  }
+  node.siblingExpanderSide = resolveSiblingExpanderSide(ctx, node);
   ctx.allNodes.push(node);
   ctx.nodeMap.set(node.key, node);
   return node;
@@ -373,6 +406,7 @@ function placeDownwardBlock(
   if (!vis.children || ctx.visitedDesc.has(personId)) return block;
 
   ctx.visitedDesc.add(personId);
+  ctx.activeDescPath.add(personId);
   const childIds = getChildrenOfGroup(
     ctx.graph,
     group.map((n) => n.personId),
@@ -381,7 +415,7 @@ function placeDownwardBlock(
   const placedChildren: MutableNode[] = [];
 
   for (const cid of childIds) {
-    if (ctx.visitedDesc.has(cid)) continue;
+    if (ctx.activeDescPath.has(cid)) continue;
     const cBlock = placeDownwardBlock(
       ctx,
       cid,
@@ -404,6 +438,7 @@ function placeDownwardBlock(
     childBlocks.push(cBlock);
     placedChildren.push(...cBlock);
   }
+  ctx.activeDescPath.delete(personId);
 
   if (childBlocks.length > 0) {
     const childrenMid =
@@ -540,6 +575,7 @@ function attachUnitSideSiblings(
   onLeft: boolean,
   extraObstacles: MutableBox[] = [],
 ): void {
+  if (!isCanonicalParent(ctx, ancNode)) return;
   const vis = getNodeVisibility(
     ctx.state,
     ancNode.personId,
@@ -628,7 +664,7 @@ function createSingleParentUnit(
     onLeft ? -1 : 1,
   );
   return {
-    childNodes: [childNode],
+    childNode,
     branchSide: side,
     generation: pNode.generation,
     nodes: [pNode, ...extras],
@@ -673,7 +709,7 @@ function createEmptyUnit(
     childNode.x,
   );
   return {
-    childNodes: [childNode],
+    childNode,
     branchSide: childNode.branchSide,
     generation: slot.generation,
     nodes: [slot],
@@ -763,7 +799,7 @@ function createParentCoupleUnit(
   const rightExtras = attachExtraParentSpouses(ctx, rightNode, pLeft.id, 1);
 
   return {
-    childNodes: [childNode],
+    childNode,
     branchSide: childNode.branchSide,
     generation: parentGen,
     nodes: [...leftExtras, leftNode, rightNode, ...rightExtras],
@@ -807,12 +843,6 @@ function computeUnitShift(
       : Math.max(shift, oSpan.maxX + gap - uSpan.minX);
   }
   return shift;
-}
-
-function avgChildX(unit: CoupleUnit): number {
-  return (
-    unit.childNodes.reduce((sum, c) => sum + c.x, 0) / unit.childNodes.length
-  );
 }
 
 function packSideUnits(
@@ -873,10 +903,10 @@ function packCoupleUnits(
 
   const leftUnits = units
     .filter((u) => u.branchSide === "left")
-    .sort((a, b) => avgChildX(b) - avgChildX(a));
+    .sort((a, b) => b.childNode.x - a.childNode.x);
   const rightUnits = units
     .filter((u) => u.branchSide === "right")
-    .sort((a, b) => avgChildX(a) - avgChildX(b));
+    .sort((a, b) => a.childNode.x - b.childNode.x);
 
   packSideUnits(leftUnits, parentGen, belowContour, centerSpan, true);
   packSideUnits(rightUnits, parentGen, belowContour, centerSpan, false);
@@ -890,8 +920,11 @@ function collectFrontierUnits(
   const units: CoupleUnit[] = [];
 
   for (const child of frontier) {
+    const canExpand = child.role === "focus" || isCanonicalParent(ctx, child);
     const vis = getNodeVisibility(ctx.state, child.personId, child.generation);
-    if (!vis.parents || ctx.visitedAnc.has(child.personId)) continue;
+    if (!canExpand || !vis.parents || ctx.visitedAnc.has(child.personId)) {
+      continue;
+    }
     ctx.visitedAnc.add(child.personId);
     const unit = createParentCoupleUnit(ctx, child);
     if (unit) units.push(unit);
@@ -1013,7 +1046,7 @@ function computeChildrenExpander(
   // Already expanded on another copy of this person.
   if (ctx.visitedDesc.has(node.personId)) return undefined;
   const expandableCount = childIds.filter(
-    (id) => !ctx.visitedDesc.has(id),
+    (id) => !hasAncestorPerson(ctx, node, id),
   ).length;
   return expandableCount > 0
     ? { expanded: false, count: expandableCount }
@@ -1025,7 +1058,7 @@ function computeParentsExpander(
   node: MutableNode,
 ): NodeExpanders["parents"] {
   const isParent = node.role === "parent-left" || node.role === "parent-right";
-  if (!isParent) return undefined;
+  if (!isParent || !isCanonicalParent(ctx, node)) return undefined;
   const drewParents =
     node.parentNodeKeys.length > 0 ||
     ctx.slots.some((slot) => slot.child === node);
@@ -1046,7 +1079,7 @@ function computeExpandersForNode(
   expanders.parents = computeParentsExpander(ctx, node);
   expanders.children = computeChildrenExpander(ctx, node, vis.children);
 
-  if (node.role === "focus" || isParent) {
+  if (node.role === "focus" || (isParent && isCanonicalParent(ctx, node))) {
     const sibIds = getSiblingIds(ctx.graph, node.personId);
     const count = vis.siblings
       ? sibIds.filter((id) => drewRelative(ctx, node, "K", id)).length
@@ -1378,8 +1411,10 @@ export function computeTreeLayout(
     allNodes: [],
     slots: [],
     nodeMap: new Map(),
+    canonicalParentKey: new Map(),
     visitedAnc: new Set(),
     visitedDesc: new Set(),
+    activeDescPath: new Set(),
     siblingsByAncKey: new Map(),
   };
 
