@@ -90,6 +90,12 @@ export interface Attachment {
   original_name: string;
 }
 
+export interface OriginalMessage {
+  sender?: string | null;
+  sent_date?: string | null;
+  text: string;
+}
+
 export interface Note {
   id: number;
   title: string | null;
@@ -97,6 +103,7 @@ export interface Note {
   source: string | null;
   category: NoteCategory | null;
   attachments: Attachment[];
+  original_messages?: OriginalMessage[];
   created_by: CreatedBy;
   updated_by?: CreatedBy | null;
   created_at: string;

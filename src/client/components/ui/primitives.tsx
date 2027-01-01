@@ -3,7 +3,6 @@ import {
   type ComponentProps,
   type InputHTMLAttributes,
   type ReactNode,
-  type TextareaHTMLAttributes,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -102,10 +101,7 @@ export function Input({
   );
 }
 
-export function Textarea({
-  className,
-  ...props
-}: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
   return (
     <textarea
       className={cn(

@@ -142,6 +142,9 @@ class GedcomWriter {
     for (const row of this.documents.values()) {
       if (row.category === "memory") {
         this.add(0, `@M${row.id}@ ${this.seven ? "SNOTE" : "NOTE"}`, row.body);
+        this.addIf(1, "_WORK", row.work);
+        this.addIf(1, "_AUTHOR", row.author);
+        this.addIf(1, "_PUBLICATION", row.publication);
       } else {
         this.add(0, `@S${row.id}@`, "SOUR");
         this.add(
@@ -159,12 +162,12 @@ class GedcomWriter {
             .filter(Boolean)
             .join("\n"),
         );
-        this.addIf(1, "_LOC", row.locator);
-        this.addIf(1, "_URL", row.url);
-        this.addIf(1, "_ID", row.identifier);
-        this.addIf(1, "_ACCESS", row.accessed);
-        this.addIf(1, "_KIND", row.kind);
       }
+      this.addIf(1, "_LOC", row.locator);
+      this.addIf(1, "_URL", row.url);
+      this.addIf(1, "_ID", row.identifier);
+      this.addIf(1, "_ACCESS", row.accessed);
+      this.addIf(1, "_KIND", row.kind);
       this.addIf(1, "_TITLE", row.title);
       this.addIf(1, "_SOURCE", row.source);
     }
@@ -509,6 +512,9 @@ export function exportGedcom(version: "5.5.1" | "7.0" = "5.5.1"): string {
     out.add(1, "SOUR", "KIN");
     out.add(1, "SCHMA");
     for (const tag of [
+      "_WORK",
+      "_AUTHOR",
+      "_PUBLICATION",
       "_LOC",
       "_URL",
       "_ID",

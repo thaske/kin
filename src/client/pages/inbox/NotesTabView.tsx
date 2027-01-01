@@ -1,5 +1,13 @@
 import { useMutation } from "@tanstack/react-query";
-import { Bot, Paperclip, Pencil, Plus, Trash2, Users } from "lucide-react";
+import {
+  ArrowDown,
+  Bot,
+  Paperclip,
+  Pencil,
+  Plus,
+  Trash2,
+  Users,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { formatDate } from "../../../shared/dates";
 import type { InboxNote, Note, NoteSort } from "../../../shared/types";
@@ -11,6 +19,7 @@ import { NoteBody } from "../../components/NoteBody";
 import { SourceText } from "../../components/NoteDetails";
 import { NoteDialog } from "../../components/NoteDialog";
 import { NotePreview } from "../../components/NotePreview";
+import { OriginalMessages } from "../../components/OriginalMessages";
 import { PersonPicker } from "../../components/PersonSearch";
 import { LoadMore } from "../../components/ui/LoadMore";
 import { Button } from "../../components/ui/primitives";
@@ -169,9 +178,19 @@ function NoteDetailPane({
 
   const hasCitation = Boolean(citation || source);
   const activeTab: DetailTab = hasCitation ? detailTab : "note";
+  const messageCount = note.original_messages?.length;
 
   const actions = (
     <>
+      {activeTab === "note" && messageCount ? (
+        <a
+          href="#original-messages"
+          className="mr-1 inline-flex shrink-0 items-center gap-1 py-2 text-xs font-medium text-leaf hover:underline"
+        >
+          {formatListCount(messageCount, "message", "messages")}
+          <ArrowDown className="size-3" />
+        </a>
+      ) : null}
       {historyButton}
       <Button
         variant="ghost"
@@ -289,6 +308,10 @@ function NoteDetailPane({
             <div className="mt-6 text-[15px] leading-relaxed text-ink">
               <NoteBody text={note.body} />
             </div>
+            <OriginalMessages
+              id="original-messages"
+              messages={note.original_messages}
+            />
             <NoteAttachmentsSection note={note} />
           </>
         ) : (

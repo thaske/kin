@@ -67,6 +67,16 @@ CREATE TABLE IF NOT EXISTS notes (
   updated_at TEXT DEFAULT (datetime('now'))
 );
 
+-- Preserve original wording independently of edits to the memory's narrative.
+CREATE TABLE IF NOT EXISTS memory_messages (
+  id INTEGER PRIMARY KEY,
+  note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+  sender TEXT,
+  sent_date TEXT,
+  text TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_memory_messages_note ON memory_messages(note_id);
+
 CREATE TABLE IF NOT EXISTS research_briefs (
   status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','history')),
   id INTEGER PRIMARY KEY AUTOINCREMENT,

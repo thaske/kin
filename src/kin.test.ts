@@ -2815,6 +2815,13 @@ describe("API input, uploads and downloads", () => {
   test("backup restores a database and its attachments after live deletion", async () => {
     const form = new FormData();
     form.set("body", "Backup fixture");
+    form.set("category", "memory");
+    const message = {
+      sender: "Jun",
+      sent_date: "2012",
+      text: "Kept in the blue box.\nDo you remember?",
+    };
+    form.set("original_messages", JSON.stringify([message]));
     form.append("file", new File(["letter"], "Family letter.txt"));
     form.append("file", new File(["scan"], "Scan.pdf"));
     const created = await app.request("/api/notes", {
@@ -2848,6 +2855,13 @@ describe("API input, uploads and downloads", () => {
       kinVersion: version,
     });
     using db = new Database(join(restored, "family.db"), { readonly: true });
+    expect(
+      db
+        .query(
+          "SELECT sender, sent_date, text FROM memory_messages WHERE note_id=?",
+        )
+        .get(note.id),
+    ).toEqual(message);
     expect(db.query("PRAGMA integrity_check").get()).toEqual({
       integrity_check: "ok",
     });
@@ -3120,6 +3134,49 @@ describe("MCP server", () => {
     expect(domain.getSiblingsOf(first.id)).toEqual([]);
     domain.addSibling(second.id, first.id);
     expect(domain.getPersonProfile(first.id)?.siblings[0].evidence).toEqual([]);
+  });
+
+  test("revising an explanation checks the exact citation and keeps the same link", async () => {
+    const { call, fail } = await connect();
+    const a = domain.createPerson({ first_name: "Rilla" });
+    const b = domain.createPerson({ first_name: "Theo" });
+    domain.addPartnership(a.id, b.id, "married");
+    const { id: note_id } = domain.addNote({
+      body: "Signed by Rilla and Theo.",
+    });
+    const link = { person_id: a.id, relative_id: b.id, relation: "partner" };
+    const read = () =>
+      domain.getPersonProfile(b.id)?.partners[0].evidence ?? [];
+    const edit = (
+      expected_explanation: string | null,
+      explanation: string,
+    ) => ({
+      note_id,
+      relationship: { ...link, expected_explanation, explanation },
+    });
+    await fail("link_note", edit(null, "Missing link"));
+    expect(read()).toEqual([]);
+    await call("link_note", { note_id, relationship: link });
+    const original = read()[0];
+    await call("link_note", edit(null, "Index only"));
+    await fail("link_note", edit(null, "Stale"));
+    await fail("link_note", edit("Index only", "   "));
+    const other = domain.addNote({ body: "Second witness." });
+    await call("link_note", {
+      note_id: other.id,
+      relationship: { ...link, explanation: "Index only" },
+    });
+    const revision = edit("Index only", "Both signed on May 9.");
+    await call("link_note", revision);
+    await fail("link_note", revision);
+    expect(read()).toMatchObject([
+      { id: other.id, explanation: "Index only" },
+      {
+        id: note_id,
+        link_id: original.link_id,
+        explanation: "Both signed on May 9.",
+      },
+    ]);
   });
 
   test("agents grow the tree under their own name", async () => {
@@ -3841,6 +3898,273 @@ describe("MCP server", () => {
     });
   });
 
+  test("citation revisions preserve unedited fields and reject stale changes atomically", async () => {
+    const { call, fail } = await connect();
+    const { id: note_id } = domain.addNote({
+      body: "Register of marriages",
+      category: "source",
+    });
+    const read = () => call("get_note", { note_id });
+    const citation = {
+      title: "West Ferry register",
+      author: "Town clerk",
+      locator: "page 3",
+      url: "https://example.org/register/3",
+    };
+    await fail("update_note", { note_id, citation });
+    await fail("update_note", {
+      note_id,
+      expected_citation: null,
+      citation: { locator: "page 1" },
+    });
+    const initial = { note_id, expected_citation: null, citation };
+    await call("update_note", initial);
+    await fail("update_note", initial);
+    const expected_citation = (await read()).citation;
+    const change = {
+      note_id,
+      expected_citation,
+      citation: { locator: "page 33" },
+    };
+    await fail("update_note", {
+      ...change,
+      expected_citation: { title: citation.title },
+    });
+    await fail("update_note", { ...change, citation: { author: " " } });
+    await fail("update_note", { ...change, citation: { url: "invalid" } });
+    await call("update_note", change);
+    await fail("update_note", { ...change, append: "Stale draft" });
+    const saved = await read();
+    expect(saved).toMatchObject({
+      body: "Register of marriages",
+      citation: { ...citation, locator: "page 33" },
+      earlier_versions: 1,
+    });
+    const previous = await call("get_note", { note_id, revision: 1 });
+    expect(previous.revision.title).toBe("Previous citation");
+    expect(previous.body).toContain("page 3");
+    await call("update_note", { ...change, expected_citation: saved.citation });
+    expect((await read()).earlier_versions).toBe(1);
+  });
+
+  test("a memory retains its citation without becoming documentary proof", async () => {
+    const { call, fail } = await connect();
+    const { id: person_id } = domain.createPerson({ first_name: "Elsa" });
+    const citation = {
+      title: "Recollections of the mill",
+      author: "Elsa",
+      kind: "Interview",
+    };
+    const { id: note_id } = await call("add_note", {
+      category: "memory",
+      body: "I wove linen on Saturdays.",
+      source: "Elsa speaking to her nephew",
+      citation,
+      person_ids: [person_id],
+    });
+    const note = await call("get_note", { note_id });
+    expect(note.citation).toMatchObject(citation);
+    await call("update_note", {
+      note_id,
+      expected_citation: note.citation,
+      citation: { locator: "Tape 1" },
+    });
+    expect(await call("get_note", { note_id })).toMatchObject({
+      category: "memory",
+      source: note.source,
+      citation: { ...citation, locator: "Tape 1" },
+    });
+    await fail("add_fact", {
+      person_id,
+      type: "occupation",
+      value: "Weaver",
+      confidence: "verified",
+      note_ids: [note_id],
+    });
+    const uncategorized = domain.addNote({
+      body: "Another interview",
+      citation,
+    });
+    await call("update_note", {
+      note_id: uncategorized.id,
+      category: "memory",
+    });
+    expect(
+      (await call("get_note", { note_id: uncategorized.id })).citation,
+    ).toMatchObject(citation);
+  });
+
+  test("memory originals stay separate from the story across follow-ups, retries and rewrites", async () => {
+    const { call, fail } = await connect();
+    const person = domain.createPerson({ first_name: "Aldora" });
+    const first = {
+      sender: "José",
+      sent_date: "2018-03",
+      text: "  Помню вокзал.\nSecond platform.  ",
+    };
+    const followUp = {
+      sender: "Aunt Nell",
+      text: "The suitcase was amethyst.",
+    };
+    const body = "Aldora left by train.";
+    const { id: note_id } = await call("add_note", {
+      category: "memory",
+      body,
+      person_ids: [person.id],
+      original_messages: [first],
+    });
+    const read = () => call("get_note", { note_id });
+    expect((await read()).original_messages).toEqual([first]);
+    const update = { note_id, original_messages: [first, followUp] };
+    await call("update_note", update);
+    await call("update_note", update);
+    expect((await read()).original_messages).toEqual([first, followUp]);
+    expect((await read()).body).toBe(body);
+    expect((await read()).earlier_versions).toBeUndefined();
+    const query = await call("search_notes", {
+      category: "memory",
+      query: "Jose вокзал",
+    });
+    expect(query).toMatchObject({
+      total: 1,
+      notes: [{ id: note_id, original_message_count: 2 }],
+    });
+    expect(query.notes[0].original_messages).toBeUndefined();
+    const profile = await call("get_person_profile", { person_id: person.id });
+    expect(profile.notes).toHaveLength(1);
+    expect(profile.notes[0].original_messages).toBeUndefined();
+    const revised = {
+      note_id,
+      expected_body: body,
+      expected_title: null,
+      body: "Aldora took a suitcase on the train.",
+    };
+    const later = { text: "I think it was raining." };
+    await call("rewrite_note", { ...revised, original_messages: [later] });
+    await fail("rewrite_note", {
+      ...revised,
+      original_messages: [{ text: "Stale" }],
+    });
+    await fail("update_note", {
+      note_id,
+      append: "Invalid",
+      original_messages: [{ text: "Unsaved" }, { text: "  " }],
+    });
+    expect(await read()).toMatchObject({
+      body: revised.body,
+      original_messages: [first, followUp, later],
+      earlier_versions: 1,
+    });
+    expect(
+      (await call("get_note", { note_id, revision: 1 })).original_messages,
+    ).toBeUndefined();
+    expect(() =>
+      domain.updateNote(
+        note_id,
+        {
+          original_messages: [],
+          expected_original_messages: [first, followUp, later],
+        },
+        [],
+        "agent",
+      ),
+    ).toThrow();
+    await fail("add_note", {
+      category: "source",
+      body: "No messages here",
+      original_messages: [first],
+    });
+    const { id } = domain.addNote({
+      category: "source",
+      body: "Printed railway schedule",
+    });
+    await fail("update_note", { note_id: id, original_messages: [first] });
+    expect(
+      (await call("search_notes", { query: "No messages here" })).total,
+    ).toBe(0);
+  });
+
+  test("get_note pages long sets of originals without breaking a quote", async () => {
+    const { call } = await connect();
+    const original_messages = [
+      { text: "a".repeat(8000) },
+      { text: "b".repeat(8000) },
+    ];
+    const { id: note_id } = await call("add_note", {
+      category: "memory",
+      body: "Remembering the vineyard",
+      original_messages,
+    });
+    const first = await call("get_note", { note_id });
+    expect(first.next_message_offset).toBe(1);
+    const second = await call("get_note", {
+      note_id,
+      message_offset: first.next_message_offset,
+    });
+    expect([...first.original_messages, ...second.original_messages]).toEqual(
+      original_messages,
+    );
+    expect(second.next_message_offset).toBeUndefined();
+  });
+
+  test("the editor safely corrects original messages, searches them and keeps private text out of GEDCOM", async () => {
+    const msg = { sender: "Jo", text: "First trip to Hornbeam Quay." };
+    const form = new FormData();
+    form.set("category", "memory");
+    form.set("body", "Our first ferry ride.");
+    form.set("original_messages", JSON.stringify([msg]));
+    const created = await app.request("/api/notes", {
+      method: "POST",
+      body: form,
+    });
+    expect(created.status).toBe(201);
+    const note = await created.json();
+    const path = `/api/notes/${note.id}`;
+    const read = async () => (await app.request(path)).json();
+    const patch = (input: object) =>
+      app.request(path, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(input),
+      });
+    const found = await (
+      await app.request("/api/notes?contains=hornbeam")
+    ).json();
+    expect(found.items.map((n: { id: number }) => n.id)).toEqual([note.id]);
+    expect((await patch({ category: "source" })).status).toBe(400);
+    const second = { text: "At noon." };
+    await patch({ original_messages: [second] });
+    const stale = await patch({
+      body: "Lost update",
+      expected_original_messages: [msg],
+      original_messages: [],
+    });
+    expect(stale.status).toBe(400);
+    expect((await read()).body).toBe("Our first ferry ride.");
+    const corrected = { ...msg, sender: "Joan" };
+    expect(
+      (
+        await patch({
+          expected_original_messages: [msg, second],
+          original_messages: [corrected],
+        })
+      ).status,
+    ).toBe(200);
+    expect((await read()).original_messages).toMatchObject([corrected]);
+    for (const version of ["5.5.1", "7.0"] as const) {
+      const ged = domain.exportGedcom(version);
+      expect(ged).toContain("Our first ferry ride.");
+      expect(ged).not.toContain("Hornbeam Quay");
+    }
+    await app.request(path, { method: "DELETE" });
+    const { getDb } = await import("./db/database");
+    expect(
+      getDb()
+        .query("SELECT 1 FROM memory_messages WHERE note_id = ?")
+        .get(note.id),
+    ).toBeNull();
+  });
+
   test("untagged sources stay searchable without appearing on a profile", async () => {
     const { call } = await connect();
     const person = domain.createPerson({ first_name: "Marlow" });
@@ -4520,8 +4844,19 @@ describe("Archive provenance", () => {
     );
     domain.addParentChild(a.id, b.id, "unspecified");
     const body = `@home\n${"л".repeat(350)} @ x`;
+    const citation = {
+      title: "Orla's interview",
+      author: "Faye",
+      publication: "Family collection",
+      locator: "Part 2",
+      identifier: "Tape 4",
+      url: "https://example.org/tape/4",
+      accessed: "2024-06-08",
+      kind: "Recording",
+    };
     const n = domain.addNote({
       title: "Family testimony",
+      citation,
       body,
       category: "memory",
       source: "A relative",
@@ -4544,6 +4879,10 @@ describe("Archive provenance", () => {
         category: "memory",
         explanation: "Family account",
       });
+      const memory = profile?.parents[0].evidence?.[0];
+      expect(domain.evidence("note", memory?.id ?? 0).citation).toEqual(
+        citation,
+      );
       expect(profile?.research_briefs).toHaveLength(0);
     }
   });

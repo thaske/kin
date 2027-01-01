@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { originalMessages } from "../shared/originalMessages";
 import { NOTE_CATEGORIES } from "../shared/types";
 
 /** Shapes of API input. The domain layer still checks what the values mean. */
@@ -147,7 +148,13 @@ const updateCitation = z
   )
   .optional();
 
+const messageList = z.preprocess(
+  (v) => (typeof v === "string" ? JSON.parse(v) : v),
+  originalMessages,
+);
+
 export const addNoteSchema = z.object({
+  original_messages: messageList.optional(),
   citation,
   title: text,
   body: z.string(),
@@ -157,6 +164,8 @@ export const addNoteSchema = z.object({
 });
 export const updateNoteSchema = z
   .object({
+    original_messages: messageList,
+    expected_original_messages: messageList,
     citation: updateCitation,
     title: z.string().nullable(),
     body: z.string(),

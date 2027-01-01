@@ -1,7 +1,7 @@
 import { getDb } from "../db/database";
 import type { CreatedBy } from "../shared/types";
 
-interface Citation {
+export interface Citation {
   title: string;
   author?: string | null;
   publication?: string | null;
@@ -80,7 +80,7 @@ export function evidence(kind: "note" | "brief", id: number) {
   const citation =
     kind === "note"
       ? db
-          .query(
+          .query<Citation, [number]>(
             `SELECT title,author,publication,locator,url,accessed,identifier,kind FROM citations JOIN sources ON source_id=sources.id WHERE note_id=?`,
           )
           .get(id)
