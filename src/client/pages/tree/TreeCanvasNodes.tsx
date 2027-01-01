@@ -4,6 +4,7 @@ import {
   ChevronRight,
   ChevronUp,
   GitFork,
+  Link2,
   Plus,
   Users,
 } from "lucide-react";
@@ -456,6 +457,30 @@ function ExtraSpousesButton({
   );
 }
 
+function DuplicateLinkButton({
+  count,
+  onClick,
+}: {
+  count: number;
+  onClick: () => void;
+}) {
+  const label = `Appears ${count} times in this view — jump to next`;
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      aria-label={label}
+      title={label}
+      className={cn(EXPANDER_BASE, "-right-2 -top-2 h-5 w-5")}
+    >
+      <Link2 className="h-2.5 w-2.5" />
+    </button>
+  );
+}
+
 function NodeExpanderButtons({
   node,
   onToggleParents,
@@ -463,6 +488,7 @@ function NodeExpanderButtons({
   onToggleSiblings,
   onFocusTree,
   onToggleExtraSpouses,
+  onJumpToDuplicate,
 }: {
   node: LayoutNode;
   onToggleParents: (node: LayoutNode) => void;
@@ -470,6 +496,7 @@ function NodeExpanderButtons({
   onToggleSiblings: (node: LayoutNode) => void;
   onFocusTree: (personId: number) => void;
   onToggleExtraSpouses: (node: LayoutNode) => void;
+  onJumpToDuplicate: (node: LayoutNode) => void;
 }) {
   const { parents, children, siblings, focusTree, extraSpouses } =
     node.expanders;
@@ -478,6 +505,12 @@ function NodeExpanderButtons({
 
   return (
     <>
+      {node.duplicateCount > 1 ? (
+        <DuplicateLinkButton
+          count={node.duplicateCount}
+          onClick={() => onJumpToDuplicate(node)}
+        />
+      ) : null}
       {parents ? (
         <ParentsExpanderButton
           expanded={parents.expanded}
@@ -539,11 +572,12 @@ export function TreePersonCard({
   onToggleSiblings,
   onFocusTree,
   onToggleExtraSpouses,
+  onJumpToDuplicate,
 }: {
   node: LayoutNode;
   selected: boolean;
   dimmed: boolean;
-  onSelect: (id: number) => void;
+  onSelect: (node: LayoutNode) => void;
   /** Double-click: draw the tree around this person. */
   onRecentre: (id: number) => void;
   onToggleParents: (node: LayoutNode) => void;
@@ -551,6 +585,7 @@ export function TreePersonCard({
   onToggleSiblings: (node: LayoutNode) => void;
   onFocusTree: (personId: number) => void;
   onToggleExtraSpouses: (node: LayoutNode) => void;
+  onJumpToDuplicate: (node: LayoutNode) => void;
 }) {
   const { person, x, y } = node;
   const isFocus = node.role === "focus";
@@ -571,7 +606,7 @@ export function TreePersonCard({
         type="button"
         onClick={(e) => {
           e.stopPropagation();
-          onSelect(person.id);
+          onSelect(node);
         }}
         onDoubleClick={() => onRecentre(person.id)}
         aria-label={fullName(person)}
@@ -629,6 +664,7 @@ export function TreePersonCard({
         onToggleSiblings={onToggleSiblings}
         onFocusTree={onFocusTree}
         onToggleExtraSpouses={onToggleExtraSpouses}
+        onJumpToDuplicate={onJumpToDuplicate}
       />
     </div>
   );

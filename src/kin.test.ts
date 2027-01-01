@@ -1159,7 +1159,7 @@ describe("tree visibility, expand/collapse, and layout", () => {
     });
   });
 
-  test("deduplicates shared ancestors and siblings in cousin-marriage pedigree collapse", () => {
+  test("shows shared ancestors on both branches without duplicating upper generations", () => {
     const mk = (
       id: number,
       first: string,
@@ -1296,26 +1296,223 @@ describe("tree visibility, expand/collapse, and layout", () => {
       ],
     };
 
-    // In the default 4-gen window, Gen 2 (5 & 7) already have parents=true;
-    // also expand siblings on both sisters to verify neither sister is duplicated.
+    // Add parents (10 & 11) and a sibling (12) of shared ancestor 8.
+    data.people.push(
+      { ...makePerson(10, "GGGF"), birth_date: null, gender: "male" as const },
+      {
+        ...makePerson(11, "GGGM"),
+        birth_date: null,
+        gender: "female" as const,
+      },
+      {
+        ...makePerson(12, "GGUncle"),
+        birth_date: null,
+        gender: "male" as const,
+      },
+    );
+    data.parent_child.push(
+      {
+        parent_id: 10,
+        child_id: 8,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 11,
+        child_id: 8,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 10,
+        child_id: 12,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+      {
+        parent_id: 11,
+        child_id: 12,
+        type: "biological" as const,
+        created_by: "user" as const,
+      },
+    );
+    data.partnerships.push({
+      id: 5,
+      person_a_id: 10,
+      person_b_id: 11,
+      type: "married" as const,
+      created_by: "user" as const,
+      start_date: null,
+      end_date: null,
+    });
+
+    // While 8's parents are collapsed, only the canonical copy offers parents/siblings expanders.
     let state = createInitialTreeViewState(data, 1);
+    const collapsed = computeTreeLayout(data, state);
+    const collapsedCopiesOf8 = collapsed.nodesByPersonId.get(8) ?? [];
+    expect(collapsedCopiesOf8.length).toBe(2);
+    expect(collapsedCopiesOf8[0].expanders.parents?.expanded).toBe(false);
+    expect(collapsedCopiesOf8[0].expanders.siblings?.expanded).toBe(false);
+    expect(collapsedCopiesOf8[1].expanders.parents).toBeUndefined();
+    expect(collapsedCopiesOf8[1].expanders.siblings).toBeUndefined();
+
+    // Expanding 8's parents (which also opens siblings) draws upper ancestors (10 & 11)
+    // and sibling (12) once under the canonical copy, never floating disconnected beside the second copy.
     state = toggleNodeSiblings(state, 5, 2);
     state = toggleNodeSiblings(state, 7, 2);
+    state = toggleNodeParents(state, 8, 3);
     const layout = computeTreeLayout(data, state);
 
-    // Every person appears at most once (zero duplicate nodes)
-    const ids = layout.nodes.map((n) => n.personId);
-    expect(new Set(ids).size).toBe(ids.length);
-    expect(ids.length).toBe(9);
+    const copiesOf8 = layout.nodesByPersonId.get(8) ?? [];
+    expect(copiesOf8.length).toBe(2);
+    expect(copiesOf8.every((n) => n.duplicateCount === 2)).toBe(true);
+    expect(layout.nodesByPersonId.get(9)?.length).toBe(2);
+    expect(layout.nodesByPersonId.get(10)?.length).toBe(1);
+    expect(layout.nodesByPersonId.get(11)?.length).toBe(1);
+    expect(layout.nodesByPersonId.get(12)?.length).toBe(1);
+    expect(copiesOf8[0].expanders.parents?.expanded).toBe(true);
+    expect(copiesOf8[0].expanders.siblings?.expanded).toBe(true);
+    expect(copiesOf8[1].expanders.parents).toBeUndefined();
+    expect(copiesOf8[1].expanders.siblings).toBeUndefined();
 
-    // Shared parents (8 + 9) connect via a single family bus dropping to both sisters (5 and 7)
-    const sharedBus = layout.familyBuses.find(
-      (b) => b.parentIds.includes(8) && b.parentIds.includes(9),
+    const upperBus = layout.familyBuses.find(
+      (b) => b.parentIds.includes(10) && b.parentIds.includes(11),
     );
-    expect(sharedBus).toBeDefined();
-    expect(
-      sharedBus?.drops.map((d) => d.childId).sort((a, b) => a - b),
-    ).toEqual([5, 7]);
+    expect(upperBus?.drops.map((d) => d.childId).sort((a, b) => a - b)).toEqual(
+      [8, 12],
+    );
+    assertNoOverlaps(layout);
+  });
+
+  test("shows a person in both places when two branches marry into each other", () => {
+    const mk = (id: number, first: string, gender: "male" | "female") => ({
+      ...makePerson(id, first),
+      gender,
+    });
+    const pc = (parent_id: number, child_id: number) => ({
+      parent_id,
+      child_id,
+      type: "biological" as const,
+      created_by: "user" as const,
+    });
+    const mar = (id: number, person_a_id: number, person_b_id: number) => ({
+      id,
+      person_a_id,
+      person_b_id,
+      type: "married" as const,
+      created_by: "user" as const,
+      start_date: null,
+      end_date: null,
+    });
+
+    // Focus (1) -> Tom Baker (2) + Ann Carter (3)
+    // Ed Baker (10) + Rose Kline (11) -> Tom (2), Nora (12), Pete (13), Sam (14)
+    // Mae Carter (20) + Joe Hill (21) -> Ann (3), Lucy Hill (22), Carl Hill (23)
+    // Sam Baker (14) married Lucy Hill (22)
+    const data = {
+      people: [
+        mk(1, "Focus", "male"),
+        mk(2, "Tom Baker", "male"),
+        mk(3, "Ann Carter", "female"),
+        mk(10, "Ed Baker", "male"),
+        mk(11, "Rose Kline", "female"),
+        mk(12, "Nora Baker", "female"),
+        mk(13, "Pete Baker", "male"),
+        mk(14, "Sam Baker", "male"),
+        mk(20, "Mae Carter", "female"),
+        mk(21, "Joe Hill", "male"),
+        mk(22, "Lucy Hill", "female"),
+        mk(23, "Carl Hill", "male"),
+      ],
+      parent_child: [
+        pc(2, 1),
+        pc(3, 1),
+        pc(10, 2),
+        pc(11, 2),
+        pc(10, 12),
+        pc(11, 12),
+        pc(10, 13),
+        pc(11, 13),
+        pc(10, 14),
+        pc(11, 14),
+        pc(20, 3),
+        pc(21, 3),
+        pc(20, 22),
+        pc(21, 22),
+        pc(20, 23),
+        pc(21, 23),
+      ],
+      partnerships: [
+        mar(1, 2, 3),
+        mar(2, 10, 11),
+        mar(3, 20, 21),
+        mar(4, 14, 22),
+      ],
+      self_id: null,
+    };
+
+    const state = createInitialTreeViewState(data, 1);
+    const layout = computeTreeLayout(data, state);
+
+    // Sam Baker (14) appears both in the Baker sibling row and beside Lucy Hill
+    const samCopies = layout.nodesByPersonId.get(14) ?? [];
+    expect(samCopies.length).toBe(2);
+    expect(samCopies.every((n) => n.duplicateCount === 2)).toBe(true);
+    expect(samCopies.some((n) => n.role === "sibling")).toBe(true);
+    expect(samCopies.some((n) => n.role === "spouse")).toBe(true);
+
+    // All 4 Baker children are connected to Ed + Rose's family bus
+    const bakerBus = layout.familyBuses.find(
+      (b) => b.parentIds.includes(10) && b.parentIds.includes(11),
+    );
+    expect(bakerBus?.drops.map((d) => d.childId).sort((a, b) => a - b)).toEqual(
+      [2, 12, 13, 14],
+    );
+    assertNoOverlaps(layout);
+
+    // Expanding a shared child (30) and their child (31) keeps 30 visible under
+    // both Sam and Lucy while expanding 31 only once.
+    data.people.push(
+      mk(30, "Baby Baker", "male"),
+      mk(31, "Grandkid", "female"),
+    );
+    data.parent_child.push(pc(14, 30), pc(22, 30), pc(30, 31));
+    let withKids = toggleNodeChildren(state, 14, 1);
+    withKids = toggleNodeChildren(withKids, 22, 1);
+    withKids = toggleNodeChildren(withKids, 30, 0);
+    const kidsLayout = computeTreeLayout(data, withKids);
+    expect(kidsLayout.nodesByPersonId.get(30)?.length).toBe(2);
+    expect(kidsLayout.nodesByPersonId.get(31)?.length).toBe(1);
+    assertNoOverlaps(kidsLayout);
+  });
+
+  test("terminates cleanly on cyclic parent-child data", () => {
+    const data = {
+      people: [makePerson(1, "Alpha"), makePerson(2, "Beta")],
+      parent_child: [
+        {
+          parent_id: 2,
+          child_id: 1,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+        {
+          parent_id: 1,
+          child_id: 2,
+          type: "biological" as const,
+          created_by: "user" as const,
+        },
+      ],
+      partnerships: [],
+      self_id: null,
+    };
+    const state = toggleNodeChildren(
+      createInitialTreeViewState(data, 1),
+      2,
+      -1,
+    );
+    const layout = computeTreeLayout(data, state);
+    expect(layout.nodes.length).toBeGreaterThan(0);
     assertNoOverlaps(layout);
   });
 
@@ -4648,10 +4845,16 @@ describe("found by GUI fuzzing", () => {
     const stepfamily = smallFamily(["1 2", "2 3"], ["1 3"]);
     expect(expandersOf(stepfamily, 3, 2)?.children).toBeUndefined();
 
-    // 5 is drawn as a sibling of 3, so 2 has no siblings left to show.
+    // 5 is a half-sibling of both 3 and 2; expanding 2's siblings shows 5 in both rows.
     const tangled = smallFamily(["1 2", "2 3", "3 4", "1 5", "2 5"], []);
+    const initial = createInitialTreeViewState(tangled, 4);
     expect(expandersOf(tangled, 4, 3)?.siblings?.expanded).toBe(true);
-    expect(expandersOf(tangled, 4, 2)?.siblings).toBeUndefined();
+    expect(expandersOf(tangled, 4, 2)?.siblings?.expanded).toBe(false);
+    const expanded = computeTreeLayout(
+      tangled,
+      toggleNodeSiblings(initial, 2, 2),
+    );
+    expect(expanded.nodesByPersonId.get(5)?.length).toBe(2);
   });
 
   test("hiding a parent's extra partner keeps the other parent", () => {

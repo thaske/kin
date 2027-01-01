@@ -3,6 +3,7 @@ import {
   ArrowUpRight,
   ChevronDown,
   GitFork,
+  Link2,
   Pencil,
   UserPlus,
   X,
@@ -172,6 +173,8 @@ function InspectorIdentity({
   profile,
   treeData,
   isFocusPerson,
+  occurrenceCount,
+  onJumpToNextOccurrence,
   onClose,
   onEdit,
   onAddRelative,
@@ -180,6 +183,8 @@ function InspectorIdentity({
   profile: PersonProfile;
   treeData: TreeData;
   isFocusPerson: boolean;
+  occurrenceCount: number;
+  onJumpToNextOccurrence?: () => void;
   onClose: () => void;
   onEdit: () => void;
   onAddRelative: (relation: RelationKind) => void;
@@ -204,6 +209,22 @@ function InspectorIdentity({
           {aliases.length > 0 ? (
             <p className="mt-0.5 text-xs text-ink-subtle">
               Also known as {aliases.join(", ")}
+            </p>
+          ) : null}
+          {occurrenceCount > 1 ? (
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-muted">
+              <Link2 className="h-3 w-3 shrink-0 text-ink-subtle" />
+              <span>Appears {occurrenceCount} times in this view</span>
+              {onJumpToNextOccurrence ? (
+                <button
+                  type="button"
+                  aria-label="Jump to next occurrence"
+                  onClick={onJumpToNextOccurrence}
+                  className="hidden cursor-pointer font-medium text-leaf hover:underline md:inline"
+                >
+                  Next
+                </button>
+              ) : null}
             </p>
           ) : null}
           <Link
@@ -298,6 +319,8 @@ function InspectorBody({
   profile,
   treeData,
   isFocusPerson,
+  occurrenceCount,
+  onJumpToNextOccurrence,
   onClose,
   onSelectPerson,
   onSetFocusTree,
@@ -305,6 +328,8 @@ function InspectorBody({
   profile: PersonProfile;
   treeData: TreeData;
   isFocusPerson: boolean;
+  occurrenceCount: number;
+  onJumpToNextOccurrence?: () => void;
   onClose: () => void;
   onSelectPerson: (id: number) => void;
   onSetFocusTree: (id: number) => void;
@@ -323,6 +348,8 @@ function InspectorBody({
           profile={profile}
           treeData={treeData}
           isFocusPerson={isFocusPerson}
+          occurrenceCount={occurrenceCount}
+          onJumpToNextOccurrence={onJumpToNextOccurrence}
           onClose={onClose}
           onEdit={onEdit}
           onAddRelative={addRelative}
@@ -355,6 +382,8 @@ export function PersonInspectorSheet({
   treeData,
   personId,
   focusPersonId,
+  occurrenceCount = 0,
+  onJumpToNextOccurrence,
   onClose,
   onSelectPerson,
   onSetFocusTree,
@@ -362,6 +391,8 @@ export function PersonInspectorSheet({
   treeData: TreeData | undefined;
   personId: number | null;
   focusPersonId: number | null;
+  occurrenceCount?: number;
+  onJumpToNextOccurrence?: () => void;
   onClose: () => void;
   onSelectPerson: (id: number) => void;
   onSetFocusTree: (id: number) => void;
@@ -403,6 +434,8 @@ export function PersonInspectorSheet({
         profile={profile}
         treeData={treeData}
         isFocusPerson={focusPersonId === profile.person.id}
+        occurrenceCount={occurrenceCount}
+        onJumpToNextOccurrence={onJumpToNextOccurrence}
         onClose={onClose}
         onSelectPerson={onSelectPerson}
         onSetFocusTree={onSetFocusTree}
